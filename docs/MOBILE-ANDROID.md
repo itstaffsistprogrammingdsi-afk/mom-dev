@@ -5,17 +5,19 @@
 APK memakai **Capacitor + remote URL** ke aplikasi Laravel yang sudah ada. Ini menjaga session, CSRF, route, dan authorization Laravel tanpa menulis ulang API.
 
 - App ID: `id.mom.notulensi`
-- App name: `MoM`
+- App name: `Meet-Go`
+- Version: `1.1` (`versionCode` 2)
 - Min SDK: 24
 - Target SDK: 36
 - Web dir: `mobile/www` (fallback lokal)
 - Server URL: `CAPACITOR_SERVER_URL` saat `cap sync`
-- Debug APK: `storage/app/builds/mom-debug-2026-11-26.apk`
+- Debug APK: `storage/app/builds/meet-go-debug-2026-12-01.apk`
 
 ## Build
 
 ```bash
 # dari root proyek
+php artisan serve --host=0.0.0.0 --port=8100   # terminal 1
 export CAPACITOR_SERVER_URL=http://192.168.10.145:8100
 npm run mobile:sync
 cd android
@@ -26,6 +28,12 @@ APK debug:
 
 ```text
 android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Di Windows, izinkan port dev sekali saja (PowerShell sebagai Administrator):
+
+```powershell
+New-NetFirewallRule -DisplayName "Meet-Go Dev Server (8100)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8100 -Profile Public,Private,Domain
 ```
 
 Untuk produksi:
