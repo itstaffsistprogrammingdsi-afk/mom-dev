@@ -109,7 +109,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
         </div>
 
         <div v-if="mode === 'docs'" class="rounded-b-lg border border-t-0 border-border bg-muted/20 p-3 sm:p-6">
-            <div class="mx-auto max-w-[860px] rounded-lg border border-border bg-card p-5 shadow-sm sm:p-8">
+            <div class="mx-auto max-w-[960px] rounded-lg border border-border bg-card p-5 shadow-sm sm:p-8">
                 <div class="grid items-center gap-4 border-b border-border pb-4 sm:grid-cols-[140px_1fr_140px]">
                     <img src="/company-logo.png" alt="Derma Semulia Indonesia" class="h-12 w-auto rounded-sm bg-white object-contain p-1 sm:h-14" />
                     <div class="text-center">
@@ -190,7 +190,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
         </div>
 
         <div v-else class="rounded-b-lg border border-t-0 border-border bg-muted/20 p-3 sm:p-6">
-            <div class="mx-auto max-w-[1100px] overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+            <div class="mx-auto max-w-[1320px] overflow-hidden rounded-lg border border-border bg-card shadow-sm">
                 <div class="flex flex-wrap items-center justify-center gap-3 border-b border-border bg-warning-soft/60 p-3">
                     <img src="/company-logo.png" alt="Derma Semulia Indonesia" class="h-10 w-auto rounded-sm bg-white object-contain p-1" />
                     <div class="text-center">

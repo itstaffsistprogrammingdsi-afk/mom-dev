@@ -94,7 +94,7 @@ class MeetingController extends Controller
 
         $templates = MeetingTemplate::query()
             ->where('is_active', true)
-            ->orderBy('document_type')
+            ->orderByRaw("CASE document_type WHEN 'meeting' THEN 1 WHEN 'proposal' THEN 2 WHEN 'report' THEN 3 WHEN 'brochure' THEN 4 ELSE 5 END")
             ->orderBy('name')
             ->get()
             ->each(function (MeetingTemplate $template) use ($contentFactory) {

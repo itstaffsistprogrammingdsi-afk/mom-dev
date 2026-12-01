@@ -932,7 +932,7 @@ function restoreVersion(version: Version) {
     <Head :title="props.meeting.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.meeting.title">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:hidden">
@@ -997,7 +997,10 @@ function restoreVersion(version: Version) {
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                    v-if="(props.meeting.status === 'final' && props.can.lock) || (props.meeting.status === 'locked' && props.can.unlock)"
+                                    v-if="
+                                        (props.meeting.status === 'final' && props.can.lock) ||
+                                        (props.meeting.status === 'locked' && props.can.unlock)
+                                    "
                                     @click="props.meeting.status === 'final' ? lockMeeting() : unlockMeeting()"
                                 >
                                     <Lock class="size-4" />
@@ -1065,7 +1068,9 @@ function restoreVersion(version: Version) {
                             <CheckCircle2 class="size-4" />
                             {{ t('meetings.detail.finalize') }}
                         </Button>
-                        <DropdownMenu v-if="(props.meeting.status === 'final' && props.can.lock) || (props.meeting.status === 'locked' && props.can.unlock)">
+                        <DropdownMenu
+                            v-if="(props.meeting.status === 'final' && props.can.lock) || (props.meeting.status === 'locked' && props.can.unlock)"
+                        >
                             <DropdownMenuTrigger as-child>
                                 <Button variant="ghost" size="icon" aria-label="Aksi dokumen lainnya">
                                     <MoreHorizontal class="size-4" />
@@ -1191,7 +1196,7 @@ function restoreVersion(version: Version) {
                 </div>
             </div>
 
-            <div id="meeting-tab-content" class="grid scroll-mt-28 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div id="meeting-tab-content" class="grid scroll-mt-28 items-start gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
                 <div class="flex min-w-0 flex-col gap-6">
                     <section class="order-1 space-y-2 xl:order-2" :class="tabClass('content')">
                         <div class="flex flex-wrap items-center justify-between gap-2">

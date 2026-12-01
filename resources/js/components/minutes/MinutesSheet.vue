@@ -30,14 +30,14 @@ const emit = defineEmits<{
 }>();
 
 const defaultHeaders = [
-    { title: 'Point Diskusi', guidance: '', width: 140 },
-    { title: 'Keterangan', guidance: '', width: 140 },
-    { title: 'Action Plan', guidance: '', width: 140 },
-    { title: 'Skala Prioritas', guidance: 'High Priority / Medium Priority / Low Priority. Diisi Pimpinan Rapat atau saat rapat.', width: 140 },
-    { title: 'Divisi', guidance: '', width: 140 },
-    { title: 'PIC', guidance: 'Wajib diisi nama penanggung jawab.', width: 140 },
-    { title: 'Deadline', guidance: 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.', width: 140 },
-    { title: 'Output', guidance: 'Dapat berupa aturan, laporan, dan sebagainya.', width: 140 },
+    { title: 'Point Diskusi', guidance: '', width: 150 },
+    { title: 'Keterangan', guidance: '', width: 150 },
+    { title: 'Action Plan', guidance: '', width: 150 },
+    { title: 'Skala Prioritas', guidance: 'High Priority / Medium Priority / Low Priority. Diisi Pimpinan Rapat atau saat rapat.', width: 150 },
+    { title: 'Divisi', guidance: '', width: 150 },
+    { title: 'PIC', guidance: 'Wajib diisi nama penanggung jawab.', width: 150 },
+    { title: 'Deadline', guidance: 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.', width: 150 },
+    { title: 'Output', guidance: 'Dapat berupa aturan, laporan, dan sebagainya.', width: 150 },
 ];
 
 function textFromNode(node: TableCellNode | undefined): string {
@@ -69,7 +69,7 @@ const headers =
               const paragraphs = cell.content ?? [];
               const title = textFromNode({ content: paragraphs.slice(0, 1) });
               const guidance = textFromNode({ content: paragraphs.slice(1) });
-              const width = Number(cell.attrs?.colwidth?.[0] ?? 140);
+              const width = Number(cell.attrs?.colwidth?.[0] ?? 150);
 
               return { title, guidance, width };
           })
@@ -82,7 +82,7 @@ if (rows.value.length === 0) {
 }
 
 const rowsCount = computed(() => rows.value.length);
-const columnWidths = ref<number[]>(headers.map((header) => (Number.isFinite(header.width) ? header.width : 140)));
+const columnWidths = ref<number[]>(headers.map((header) => (Number.isFinite(header.width) ? header.width : 150)));
 const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
 const cellRefs = new Map<string, HTMLTextAreaElement>();
 
@@ -150,14 +150,14 @@ function syncContent() {
     const header = headerRowNode();
     header.content = header.content?.map((cell, index) => ({
         ...cell,
-        attrs: { ...(cell.attrs ?? {}), colwidth: [columnWidths.value[index] ?? 140] },
+        attrs: { ...(cell.attrs ?? {}), colwidth: [columnWidths.value[index] ?? 150] },
     }));
 
     const dataRows: TableRowNode[] = rows.value.map((row) => ({
         type: 'tableRow',
         content: row.map((value, index) => ({
             type: 'tableCell',
-            attrs: { colwidth: [columnWidths.value[index] ?? 140] },
+            attrs: { colwidth: [columnWidths.value[index] ?? 150] },
             content: cellParagraphs(value),
         })),
     }));
@@ -185,7 +185,7 @@ let resizeIndex = 0;
 function startResize(index: number, event: MouseEvent) {
     resizeIndex = index;
     resizeStartX = event.clientX;
-    resizeStartWidth = columnWidths.value[index] ?? 140;
+    resizeStartWidth = columnWidths.value[index] ?? 150;
 
     window.addEventListener('mousemove', onResizeMove);
     window.addEventListener('mouseup', onResizeEnd);
@@ -194,7 +194,7 @@ function startResize(index: number, event: MouseEvent) {
 
 function onResizeMove(event: MouseEvent) {
     columnWidths.value = columnWidths.value.map((width, index) =>
-        index === resizeIndex ? Math.max(80, resizeStartWidth + event.clientX - resizeStartX) : width,
+        index === resizeIndex ? Math.max(100, resizeStartWidth + event.clientX - resizeStartX) : width,
     );
 }
 
@@ -241,10 +241,10 @@ function columnLetter(index: number): string {
         </div>
 
         <div class="overflow-auto">
-            <table class="w-full min-w-[1100px] table-fixed border-collapse text-sm">
+            <table class="w-full min-w-[1280px] table-fixed border-collapse text-sm">
                 <colgroup>
                     <col style="width: 40px" />
-                    <col v-for="(_header, index) in headers" :key="`col-${index}`" :style="{ width: `${columnWidths[index] ?? 140}px` }" />
+                    <col v-for="(_header, index) in headers" :key="`col-${index}`" :style="{ width: `${columnWidths[index] ?? 150}px` }" />
                 </colgroup>
                 <thead class="sticky top-0 z-10">
                     <tr>

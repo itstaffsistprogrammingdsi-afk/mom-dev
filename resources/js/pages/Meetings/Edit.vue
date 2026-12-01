@@ -294,7 +294,7 @@ function submit() {
     <Head :title="`Sunting ${props.meeting.title}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
+        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
             <PageHeader
                 :title="props.meeting.document_type === 'meeting' ? t('editor.title') : t('editor.titleDocument')"
                 :description="t('editor.description')"
@@ -322,7 +322,7 @@ function submit() {
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">

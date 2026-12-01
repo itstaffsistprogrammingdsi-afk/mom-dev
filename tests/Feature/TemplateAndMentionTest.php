@@ -44,7 +44,7 @@ class TemplateAndMentionTest extends TestCase
         $meeting = Meeting::query()->where('title', 'Proposal Digitalisasi')->firstOrFail();
 
         $this->assertSame(DocumentType::Proposal, $meeting->document_type);
-        $this->assertStringContainsString('Ringkasan Proyek', $meeting->content_text);
+        $this->assertStringContainsString('Ringkasan Eksekutif', $meeting->content_text);
     }
 
     public function test_admin_can_update_template_content(): void
