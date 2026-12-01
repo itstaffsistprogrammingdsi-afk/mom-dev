@@ -78,6 +78,19 @@ Dijalankan pada `https://mom.techfiqs.com/login`:
 
 Kegagalan aksesibilitas: kontras copyright login **4.27:1** (target 4.5:1).
 
+## Lighthouse sesudah
+
+Dijalankan pada `https://mom.techfiqs.com/login` setelah perbaikan:
+
+| Kategori | Sebelum | Sesudah |
+|---|---:|---:|
+| Performance | 88 | 93 |
+| Accessibility | 96 | 100 |
+| Best Practices | 100 | 100 |
+| PWA | Manual: manifest, service worker, ikon, theme-color tersedia | Manual: aset tersedia dan MIME manifest diperbaiki menjadi `application/manifest+json` |
+
+Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan.
+
 ## Perbaikan yang diterapkan pada pass ini
 
 - Kontras copyright login diperbaiki.
@@ -86,6 +99,7 @@ Kegagalan aksesibilitas: kontras copyright login **4.27:1** (target 4.5:1).
 - Empty state notifikasi mendapat CTA yang jelas.
 - Token spacing dan elevation ditambahkan ke design system.
 - Workspace dokumen dan catatan cepat diperlebar dan breakpoint sidebar diseragamkan.
+- MIME `manifest.webmanifest` diperbaiki di nginx agar PWA valid.
 
 ## Pekerjaan lanjutan
 
