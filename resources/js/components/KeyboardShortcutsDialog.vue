@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 defineProps<{
     open: boolean;
@@ -10,24 +12,26 @@ const emit = defineEmits<{
     'update:open': [value: boolean];
 }>();
 
-const shortcuts = [
-    { keys: ['Ctrl', 'K'], label: 'Buka pencarian global' },
-    { keys: ['Ctrl', 'Shift', 'F'], label: 'Aktifkan atau keluar dari mode fokus editor' },
-    { keys: ['Esc'], label: 'Tutup dialog, popover, atau mode fokus' },
-    { keys: ['@'], label: 'Sisipkan mention orang atau divisi' },
-    { keys: ['#'], label: 'Sisipkan tag topik' },
-    { keys: ['/'], label: 'Buka slash command di awal baris' },
-    { keys: ['Tab'], label: 'Pindah fokus ke kontrol berikutnya' },
-    { keys: ['Enter'], label: 'Pilih hasil saran mention atau slash command' },
-];
+const { t } = useI18n();
+
+const shortcuts = computed(() => [
+    { keys: ['Ctrl', 'K'], label: t('shortcuts.items.0') },
+    { keys: ['Ctrl', 'Shift', 'F'], label: t('shortcuts.items.1') },
+    { keys: ['Esc'], label: t('shortcuts.items.2') },
+    { keys: ['@'], label: t('shortcuts.items.3') },
+    { keys: ['#'], label: t('shortcuts.items.4') },
+    { keys: ['/'], label: t('shortcuts.items.5') },
+    { keys: ['Tab'], label: t('shortcuts.items.6') },
+    { keys: ['Enter'], label: t('shortcuts.items.7') },
+]);
 </script>
 
 <template>
     <Dialog :open="open" @update:open="emit('update:open', $event)">
         <DialogContent class="sm:max-w-lg">
             <DialogHeader>
-                <DialogTitle>Pintasan keyboard</DialogTitle>
-                <DialogDescription>Gunakan pintasan ini untuk bekerja lebih cepat tanpa mouse.</DialogDescription>
+                <DialogTitle>{{ t('shortcuts.title') }}</DialogTitle>
+                <DialogDescription>{{ t('shortcuts.description') }}</DialogDescription>
             </DialogHeader>
 
             <ul class="divide-y divide-border/60">
@@ -46,7 +50,7 @@ const shortcuts = [
             </ul>
 
             <DialogFooter>
-                <Button type="button" @click="emit('update:open', false)">Mengerti</Button>
+                <Button type="button" @click="emit('update:open', false)">{{ t('shortcuts.gotIt') }}</Button>
             </DialogFooter>
         </DialogContent>
     </Dialog>

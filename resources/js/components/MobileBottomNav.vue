@@ -16,7 +16,7 @@ const items = computed(() => [
     { key: 'dashboard', title: t('nav.dashboard'), url: '/dashboard', icon: LayoutGrid },
     { key: 'documents', title: t('nav.documents'), url: '/notulen', icon: FileText },
     { key: 'tasks', title: t('nav.tasks'), url: '/tugas', icon: ListChecks },
-    { key: 'quickNotes', title: t('nav.quickNotes'), url: '/quick-notes', icon: StickyNote },
+    { key: 'quickNotes', title: t('nav.shortQuickNotes'), url: '/quick-notes', icon: StickyNote },
 ]);
 
 const morePaths = ['/terkait-saya', '/topik', '/notifikasi', '/settings', '/admin'];

@@ -9,6 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface TopicRow {
     id: number;
@@ -18,11 +20,13 @@ interface TopicRow {
     meetings_count: number;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     topics: TopicRow[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Topik', href: '/admin/topik' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.topics.title'), href: '/admin/topik' }]);
 
 const form = useForm({ name: '', description: '' });
 
@@ -39,27 +43,29 @@ function toggleStatus(topic: TopicRow) {
 </script>
 
 <template>
-    <Head title="Kelola topik" />
+    <Head :title="t('admin.topics.headTitle')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Topik" description="Topik terkelola mencegah duplikasi dan menjaga akurasi pencarian." />
+            <PageHeader :title="t('admin.topics.title')" :description="t('admin.topics.description')" />
 
             <div class="grid gap-4 lg:grid-cols-3">
                 <Card class="h-fit">
-                    <CardHeader><CardTitle class="text-base">Tambah topik</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('admin.topics.createTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent>
                         <form class="space-y-3" @submit.prevent="submit">
                             <div class="space-y-1">
-                                <Label for="topic-name">Nama</Label>
-                                <Input id="topic-name" v-model="form.name" placeholder="Contoh: Anggaran" />
+                                <Label for="topic-name">{{ t('admin.topics.name') }}</Label>
+                                <Input id="topic-name" v-model="form.name" :placeholder="t('admin.topics.namePlaceholder')" />
                                 <p v-if="form.errors.name" class="text-xs font-medium text-destructive-strong">{{ form.errors.name }}</p>
                             </div>
                             <div class="space-y-1">
-                                <Label for="topic-description">Deskripsi</Label>
+                                <Label for="topic-description">{{ t('admin.topics.descriptionLabel') }}</Label>
                                 <Textarea id="topic-description" v-model="form.description" rows="2" />
                             </div>
-                            <Button type="submit" class="w-full" :loading="form.processing">Simpan topik</Button>
+                            <Button type="submit" class="w-full" :loading="form.processing">{{ t('admin.topics.save') }}</Button>
                         </form>
                     </CardContent>
                 </Card>
@@ -69,9 +75,9 @@ function toggleStatus(topic: TopicRow) {
                         <table class="w-full min-w-[520px] text-sm">
                             <thead class="border-b border-border/60 text-left">
                                 <tr class="text-xs font-medium text-subtle-foreground">
-                                    <th class="p-3">Topik</th>
-                                    <th class="p-3">Notulen</th>
-                                    <th class="p-3">Status</th>
+                                    <th class="p-3">{{ t('admin.topics.colTopic') }}</th>
+                                    <th class="p-3">{{ t('admin.topics.colMinutes') }}</th>
+                                    <th class="p-3">{{ t('admin.topics.colStatus') }}</th>
                                     <th class="p-3"></th>
                                 </tr>
                             </thead>
@@ -84,12 +90,12 @@ function toggleStatus(topic: TopicRow) {
                                     <td class="p-3">{{ topic.meetings_count }}</td>
                                     <td class="p-3">
                                         <Badge :variant="topic.status === 'active' ? 'success' : 'neutral'">
-                                            {{ topic.status === 'active' ? 'Aktif' : 'Arsip' }}
+                                            {{ topic.status === 'active' ? t('admin.topics.active') : t('admin.topics.archived') }}
                                         </Badge>
                                     </td>
                                     <td class="p-3 text-right">
                                         <Button variant="outline" size="sm" @click="toggleStatus(topic)">
-                                            {{ topic.status === 'active' ? 'Arsipkan' : 'Aktifkan' }}
+                                            {{ topic.status === 'active' ? t('admin.topics.archive') : t('admin.topics.activate') }}
                                         </Button>
                                     </td>
                                 </tr>

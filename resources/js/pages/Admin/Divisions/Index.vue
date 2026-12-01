@@ -9,6 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface DivisionRow {
     id: number;
@@ -19,12 +21,14 @@ interface DivisionRow {
     head?: { id: number; name: string } | null;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     divisions: DivisionRow[];
     users: { id: number; name: string }[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Divisi', href: '/admin/divisi' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.divisions.title'), href: '/admin/divisi' }]);
 
 const form = useForm({
     name: '',
@@ -41,34 +45,36 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Divisi" />
+    <Head :title="t('admin.divisions.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Divisi" description="Kelola daftar divisi dan kepala divisi." />
+            <PageHeader :title="t('admin.divisions.title')" :description="t('admin.divisions.description')" />
 
             <div class="grid gap-4 lg:grid-cols-3">
                 <Card class="h-fit">
-                    <CardHeader><CardTitle class="text-base">Tambah divisi</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('admin.divisions.createTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent>
                         <form class="space-y-3" @submit.prevent="submit">
                             <div class="space-y-1">
-                                <Label for="division-name">Nama</Label>
-                                <Input id="division-name" v-model="form.name" placeholder="Contoh: Teknologi Informasi" />
+                                <Label for="division-name">{{ t('admin.divisions.name') }}</Label>
+                                <Input id="division-name" v-model="form.name" :placeholder="t('admin.divisions.namePlaceholder')" />
                                 <p v-if="form.errors.name" class="text-xs font-medium text-destructive-strong">{{ form.errors.name }}</p>
                             </div>
                             <div class="space-y-1">
-                                <Label for="division-description">Deskripsi</Label>
+                                <Label for="division-description">{{ t('admin.divisions.descriptionLabel') }}</Label>
                                 <Textarea id="division-description" v-model="form.description" rows="2" />
                             </div>
                             <div class="space-y-1">
-                                <Label for="division-head">Kepala divisi</Label>
+                                <Label for="division-head">{{ t('admin.divisions.head') }}</Label>
                                 <Select id="division-head" v-model="form.head_id">
-                                    <option value="">Belum ditentukan</option>
+                                    <option value="">{{ t('admin.divisions.noHead') }}</option>
                                     <option v-for="user in props.users" :key="user.id" :value="String(user.id)">{{ user.name }}</option>
                                 </Select>
                             </div>
-                            <Button type="submit" class="w-full" :loading="form.processing">Simpan divisi</Button>
+                            <Button type="submit" class="w-full" :loading="form.processing">{{ t('admin.divisions.save') }}</Button>
                         </form>
                     </CardContent>
                 </Card>
@@ -78,10 +84,10 @@ function submit() {
                         <table class="w-full min-w-[520px] text-sm">
                             <thead class="border-b border-border/60 text-left">
                                 <tr class="text-xs font-medium text-subtle-foreground">
-                                    <th class="p-3">Divisi</th>
-                                    <th class="p-3">Kepala</th>
-                                    <th class="p-3">Anggota</th>
-                                    <th class="p-3">Notulen</th>
+                                    <th class="p-3">{{ t('admin.divisions.colDivision') }}</th>
+                                    <th class="p-3">{{ t('admin.divisions.colHead') }}</th>
+                                    <th class="p-3">{{ t('admin.divisions.colMembers') }}</th>
+                                    <th class="p-3">{{ t('admin.divisions.colMinutes') }}</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-border/60">

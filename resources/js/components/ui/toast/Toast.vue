@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import type { ToastItem } from '@/composables/useToast';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-vue-next';
 import type { Component } from 'vue';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     toast: ToastItem;
@@ -61,7 +64,7 @@ function runAction() {
         <button
             type="button"
             class="rounded-md p-0.5 opacity-70 transition-opacity duration-fast ease-out-soft hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
-            aria-label="Tutup notifikasi"
+            :aria-label="t('common.closeNotification')"
             @click="emit('close')"
         >
             <X class="size-4" aria-hidden="true" />

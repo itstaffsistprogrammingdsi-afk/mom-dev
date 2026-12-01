@@ -7,6 +7,8 @@ import { formatDateTime } from '@/lib/labels';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
 import { ScrollText } from 'lucide-vue-next';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface AuditRow {
     id: number;
@@ -26,37 +28,39 @@ interface Paginated<T> {
     total: number;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     logs: Paginated<AuditRow>;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Audit Log', href: '/admin/audit' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.audit.title'), href: '/admin/audit' }]);
 </script>
 
 <template>
-    <Head title="Audit Log" />
+    <Head :title="t('admin.audit.headTitle')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Audit Log" description="Jejak akses dan perubahan notulen untuk kebutuhan kepatuhan." />
+            <PageHeader :title="t('admin.audit.title')" :description="t('admin.audit.description')" />
 
-            <EmptyState v-if="props.logs.data.length === 0" :icon="ScrollText" title="Belum ada aktivitas" />
+            <EmptyState v-if="props.logs.data.length === 0" :icon="ScrollText" :title="t('admin.audit.empty')" />
 
             <div v-else class="min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card">
                 <table class="w-full min-w-[720px] text-sm">
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
-                            <th class="p-3">Waktu</th>
-                            <th class="p-3">Pengguna</th>
-                            <th class="p-3">Aksi</th>
-                            <th class="p-3">Notulen</th>
-                            <th class="p-3">IP</th>
+                            <th class="p-3">{{ t('admin.audit.colTime') }}</th>
+                            <th class="p-3">{{ t('admin.audit.colUser') }}</th>
+                            <th class="p-3">{{ t('admin.audit.colAction') }}</th>
+                            <th class="p-3">{{ t('admin.audit.colMinutes') }}</th>
+                            <th class="p-3">{{ t('admin.audit.colIp') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border/60">
                         <tr v-for="log in props.logs.data" :key="log.id" class="transition-colors hover:bg-muted/20">
                             <td class="whitespace-nowrap p-3">{{ formatDateTime(log.created_at) }}</td>
-                            <td class="p-3">{{ log.user?.name ?? 'Sistem' }}</td>
+                            <td class="p-3">{{ log.user?.name ?? t('admin.audit.system') }}</td>
                             <td class="p-3">
                                 <p class="font-mono text-xs">{{ log.action }}</p>
                                 <p class="text-xs text-muted-foreground">{{ log.description }}</p>
@@ -75,7 +79,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Audit Log', href: '/admin/audit
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-muted-foreground">
-                    Menampilkan {{ props.logs.from ?? 0 }}–{{ props.logs.to ?? 0 }} dari {{ props.logs.total }} catatan
+                    {{ t('admin.audit.showing', { from: props.logs.from ?? 0, to: props.logs.to ?? 0, total: props.logs.total }) }}
                 </p>
                 <Pagination :links="props.logs.links" />
             </div>

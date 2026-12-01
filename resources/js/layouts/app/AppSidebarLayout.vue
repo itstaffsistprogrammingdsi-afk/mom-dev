@@ -7,6 +7,9 @@ import MobileBottomNav from '@/components/MobileBottomNav.vue';
 import MobileFab from '@/components/MobileFab.vue';
 import PwaInstallPrompt from '@/components/PwaInstallPrompt.vue';
 import type { BreadcrumbItemType } from '@/types';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 interface Props {
     breadcrumbs?: BreadcrumbItemType[];
@@ -23,7 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
             href="#main-content"
             class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[110] focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-popover focus:outline-none focus:ring-2 focus:ring-ring"
         >
-            Lewati ke konten utama
+            {{ t('common.skipToContent') }}
         </a>
         <AppSidebar />
         <AppContent variant="sidebar">
