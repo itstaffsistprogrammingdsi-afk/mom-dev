@@ -139,6 +139,8 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 - Skeleton loading ditambahkan untuk daftar catatan cepat dan tindak lanjut.
 - Label `sr-only` pada sidebar, dialog, sheet, dan breadcrumb ikut diterjemahkan.
 - Uji keyboard mention picker: `@`, panah bawah, Enter berhasil memilih orang.
+- Uji keyboard dialog: Escape menutup dialog dan fokus kembali ke halaman.
+- Uji keyboard editor tabel: Tab berpindah kolom (1 → 2), Enter berpindah baris (2 → 3).
 - Audit aksesibilitas Lighthouse: **100** untuk dashboard, dokumen, detail dokumen, tindak lanjut, catatan cepat, pengguna admin, dan pengaturan pada tema terang maupun gelap.
 
 ## Verifikasi aksesibilitas
@@ -155,10 +157,14 @@ Lighthouse aksesibilitas dijalankan pada aplikasi lokal setelah login:
 | Pengguna admin | 100 | 100 |
 | Pengaturan profil | 100 | — |
 
+## Keputusan desain
+
+- **Bahasa konten dokumen tetap Indonesia.** UI, tombol, navigasi, dan pesan sistem mengikuti locale pengguna, tetapi isi dokumen resmi, template, dan header tabel notulen tetap dalam bahasa dokumen organisasi. Ini mencegah dokumen resmi berubah bahasa saat pengguna berganti locale. Dokumen baru mengikuti template; dokumen lama mempertahankan bahasa saat disimpan.
+- **Audit log lama tetap menampilkan deskripsi aslinya.** Deskripsi tersimpan sebagai teks bebas di database; menerjemahkan ulang akan mengubah makna historis.
+- **Aset build di-cache permanen.** Nginx memakai `Cache-Control: public, max-age=31536000, immutable` untuk `/build/` dan HTTP/2 diaktifkan. Nama file ber-hash membuat cache aman.
+
 ## Pekerjaan lanjutan
 
-- Uji keyboard dan screen reader pada dialog hapus serta editor tabel MinutesSheet.
-- Terjemahkan label dokumen yang tersimpan sebagai konten (mis. header tabel MinutesSheet) untuk dokumen lama.
-- Terjemahkan deskripsi audit log lama yang tersimpan sebagai teks bebas di database.
-- Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login.
+- Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login (Radix dropdown dan locale bundle adalah kandidat utama).
 - Pertimbangkan virtualisasi daftar bila jumlah dokumen sudah sangat besar.
+- Audit berkala aksesibilitas saat menambah komponen baru.

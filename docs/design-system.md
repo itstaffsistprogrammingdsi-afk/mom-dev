@@ -114,7 +114,7 @@ Skala 4/8px tersedia sebagai `--space-1` … `--space-16`. Tailwind juga menyedi
 - Tanggal dan waktu memakai locale aktif.
 - Karakter `@` pada pesan vue-i18n harus ditulis `{'@'}` agar tidak dianggap linked message.
 - Label yang berasal dari server (mis. nama peran) dipetakan ulang di klien melalui `roleLabels` atau namespace status.
-- Teks yang menjadi konten dokumen (header tabel template) diterjemahkan saat dokumen baru dibuat; dokumen lama mempertahankan bahasa saat disimpan.
+- Teks yang menjadi konten dokumen (header tabel template, isi template) **tidak** diterjemahkan mengikuti locale UI. Dokumen resmi memakai bahasa dokumen organisasi agar tidak berubah saat pengguna berganti bahasa. Yang diterjemahkan hanya chrome aplikasi.
 
 ## 6. Checklist komponen baru
 
