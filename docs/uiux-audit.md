@@ -28,9 +28,12 @@ Prioritas perbaikan:
 
 | Halaman | Temuan | Dampak ke pengguna | Tingkat | Usulan perbaikan | Status |
 |---|---|---|---|---|---|
-| Settings, Action Items, Create Document, Admin | Judul dan navigasi Inggris, tetapi label form dan aksi Indonesia dalam satu layar | Pengguna bingung, terasa tidak selesai, dan kepercayaan turun | Kritis | Pindahkan seluruh string ke namespace i18n; tambahkan keys ID/EN; jangan hardcode teks baru | Sebagian; lihat catatan |
-| Quick Notes (list, create, edit, detail) | Seluruh halaman dan composer hardcoded Indonesia; pengalih bahasa tidak berpengaruh | Pengguna Inggris tidak bisa memakai fitur dalam bahasanya | Kritis | Tambahkan namespace `quickNotes`; refactor semua teks ke `t()`; uji kedua locale | Belum |
-| Admin (Divisions, Users, Roles, Templates, Topics, Audit) | Sebagian besar teks dan pesan validasi hardcoded Indonesia | Pengalaman admin tidak konsisten dengan halaman lain | Tinggi | Terapkan pola i18n yang sama; prioritas setelah modul inti | Belum |
+| Settings, Action Items, Create Document, Admin | Judul dan navigasi Inggris, tetapi label form dan aksi Indonesia dalam satu layar | Pengguna bingung, terasa tidak selesai, dan kepercayaan turun | Kritis | Pindahkan seluruh string ke namespace i18n; tambahkan keys ID/EN; jangan hardcode teks baru | Selesai |
+| Quick Notes (list, create, edit, detail) | Seluruh halaman dan composer hardcoded Indonesia; pengalih bahasa tidak berpengaruh | Pengguna Inggris tidak bisa memakai fitur dalam bahasanya | Kritis | Tambahkan namespace `quickNotes`; refactor semua teks ke `t()`; uji kedua locale | Selesai |
+| Admin (Divisions, Users, Roles, Templates, Topics, Audit) | Sebagian besar teks dan pesan validasi hardcoded Indonesia | Pengalaman admin tidak konsisten dengan halaman lain | Tinggi | Terapkan pola i18n yang sama; prioritas setelah modul inti | Selesai |
+| Auth (daftar, lupa sandi, reset, verifikasi, konfirmasi) | Halaman selain login masih hardcoded Indonesia | Pengguna Inggris tidak dapat menyelesaikan alur akun | Tinggi | Tambahkan keys `auth.*`; gunakan `useI18n()` di semua halaman auth | Selesai |
+| Dokumen detail, topik, terkait saya, orang, divisi | Label, empty state, dialog, dan toast masih Indonesia | Navigasi dan aksi terasa campur bahasa | Tinggi | Refactor ke `t()`; tambahkan keys untuk dialog, toast, dan AI summary | Selesai |
+| Komponen global (editor, command palette, pintasan, tanda tangan, Tracko, notifikasi) | Teks dan aria-label hardcoded Indonesia | Pengguna Inggris masih melihat Indonesia di komponen inti | Tinggi | Refactor komponen ke `t()`; pastikan aria-label juga diterjemahkan | Selesai |
 | Tindak lanjut (768–1279px) | Tabel 8 kolom dipaksakan; kolom status dan Tracko terpotong | Aksi utama sulit ditemukan di tablet | Tinggi | Tampilkan kartu sampai `xl`; tabel hanya ≥1280px | Selesai |
 | Notifikasi (kosong) | Empty state besar tanpa aksi, hanya teks | Pengguna tidak tahu cara mengatur atau kembali | Sedang | Tambahkan CTA “Atur notifikasi” dan “Kembali ke dashboard” | Selesai |
 | Login | Copyright `© 2026 Meet-Go` kontras 4.27:1 | Gagal WCAG AA untuk teks kecil | Sedang | Gunakan warna muted yang lebih gelap | Selesai |
@@ -38,6 +41,8 @@ Prioritas perbaikan:
 | Layout antarhalaman | Lebar konten 1152 / 1280 / 1440 / 1800px tanpa aturan | Halaman terasa berpindah-pindah dan ruang terbuang | Sedang | Gunakan shell konsisten: 1800px untuk workspace, 1280px untuk daftar/reading | Sebagian |
 | Daftar notulen / catatan cepat | Loading state tidak konsisten; sebagian memakai skeleton, sebagian progress bar Inertia | Persepsi kecepatan berbeda-beda | Rendah | Standarkan skeleton daftar dan editor | Belum |
 | Semua halaman | Beberapa label kecil 11px dan meta bertumpuk | Sulit dibaca di layar terang dan HP | Rendah | Naikkan meta penting ke 12px, pertahankan 11px hanya untuk label sekunder | Sebagian |
+| Navigasi bawah mobile | Label “Quick notes” terpotong menjadi “Quick not…” pada 360px | Label navigasi tidak terbaca | Sedang | Gunakan label pendek “Catatan” / “Notes” khusus bottom nav | Selesai |
+| Tabel pengguna admin (mobile) | Tabel 820px hanya bisa digeser horizontal | Sulit mengubah peran/divisi dari HP | Sedang | Tampilkan kartu pengguna di bawah `md` | Selesai |
 
 ## Bukti screenshot sebelum
 
@@ -64,6 +69,18 @@ Prioritas perbaikan:
 ![Notifikasi sesudah](audit/after-notifications.jpg)
 
 ![Responsif sesudah](audit/after-responsive.jpg)
+
+![Catatan cepat EN](audit/after-quick-notes-en.jpg)
+
+![Tindak lanjut EN](audit/after-tasks-en.jpg)
+
+![Detail dokumen EN](audit/after-document-detail-en.jpg)
+
+![Pengaturan EN](audit/after-settings-en.jpg)
+
+![Pengguna admin EN](audit/after-admin-users-en.jpg)
+
+![Mobile EN](audit/after-mobile-en.jpg)
 
 ## Lighthouse sebelum
 
@@ -93,6 +110,8 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 
 ## Perbaikan yang diterapkan pada pass ini
 
+### Pass 1 — visual dan aksesibilitas
+
 - Kontras copyright login diperbaiki.
 - Tabel tindak lanjut diganti kartu pada layar <1280px.
 - Tab scope catatan cepat dan dokumen memiliki target sentuh ≥44px di mobile.
@@ -101,11 +120,24 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 - Workspace dokumen dan catatan cepat diperlebar dan breakpoint sidebar diseragamkan.
 - MIME `manifest.webmanifest` diperbaiki di nginx agar PWA valid.
 
+### Pass 2 — internasionalisasi penuh
+
+- Namespace baru `quickNotes` (ID/EN) untuk daftar, composer, detail, dialog respons, dan chip mention.
+- Seluruh teks Action Items, dialog feedback, dan status massal dipindahkan ke i18n.
+- Settings (profil, kata sandi, 2FA, notifikasi) dan seluruh halaman auth diterjemahkan.
+- Dokumen (buat, sunting, daftar, detail), AI summary, keputusan, tindak lanjut, lampiran, versi, dan dialog bagikan diterjemahkan.
+- Admin (pengguna, divisi, peran, topik, template, audit) diterjemahkan.
+- Komponen global: editor, command palette, pintasan keyboard, tanda tangan, foto, Tracko, avatar, pagination, toast, dan skeleton.
+- Halaman error 403/404/500 mengikuti locale aktif.
+- Perbaikan `@` pada pesan vue-i18n agar placeholder email dan mention tidak memicu parse error.
+- Label bottom nav dipendekkan agar tidak terpotong di 360px.
+- Tabel pengguna admin berubah menjadi kartu di bawah `md`.
+
 ## Pekerjaan lanjutan
 
-- Refactor i18n menyeluruh untuk Quick Notes, Action Items, Settings, Create Document, dan Admin.
 - Skeleton loading untuk daftar notulen dan catatan cepat.
-- Audit kontras penuh pada tema terang.
+- Audit kontras penuh pada tema terang di semua halaman.
 - Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login.
 - Uji keyboard dan screen reader pada mention picker, dialog hapus, dan editor tabel.
-- Dokumentasikan komponen yang belum masuk katalog design system.
+- Terjemahkan label dokumen yang tersimpan sebagai konten (mis. header tabel MinutesSheet) untuk dokumen lama.
+- Tambahkan kartu mobile untuk tabel admin Divisi, Topik, Template, dan Audit.

@@ -110,9 +110,11 @@ Skala 4/8px tersedia sebagai `--space-1` … `--space-16`. Tailwind juga menyedi
 ## 5. Tema dan bahasa
 
 - Tema: terang, gelap, sistem. Preferensi disimpan di profil dan diterapkan sebelum render.
-- Bahasa: Indonesia dan Inggris. Semua teks baru wajib masuk `resources/js/i18n/locales/id.json` dan `en.json`.
+- Bahasa: Indonesia dan Inggris. Semua teks baru wajib masuk `resources/js/i18n/locales/id.json` dan `en.json`; modul besar boleh memakai file namespace terpisah seperti `quickNotes.id.json`.
 - Tanggal dan waktu memakai locale aktif.
-- Modul yang masih hardcoded dicatat sebagai utang teknis di `docs/uiux-audit.md`.
+- Karakter `@` pada pesan vue-i18n harus ditulis `{'@'}` agar tidak dianggap linked message.
+- Label yang berasal dari server (mis. nama peran) dipetakan ulang di klien melalui `roleLabels` atau namespace status.
+- Teks yang menjadi konten dokumen (header tabel template) diterjemahkan saat dokumen baru dibuat; dokumen lama mempertahankan bahasa saat disimpan.
 
 ## 6. Checklist komponen baru
 
