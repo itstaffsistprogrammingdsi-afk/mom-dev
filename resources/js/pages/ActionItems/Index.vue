@@ -319,7 +319,7 @@ function overdueText(hours?: number | null): string {
                     <Button type="button" variant="ghost" @click="selectedIds = []">Bersihkan</Button>
                 </div>
 
-                <div class="hidden overflow-x-auto rounded-lg border border-border/80 bg-card md:block">
+                <div class="hidden overflow-x-auto rounded-lg border border-border/80 bg-card xl:block">
                     <table class="w-full min-w-[1000px] text-sm">
                         <thead class="border-b border-border/60 text-left">
                             <tr class="text-xs font-medium text-subtle-foreground">
@@ -432,7 +432,7 @@ function overdueText(hours?: number | null): string {
                     </table>
                 </div>
 
-                <div class="space-y-2 md:hidden">
+                <div class="space-y-2 xl:hidden">
                     <div v-for="task in props.items.data" :key="task.id" class="rounded-lg border border-border/80 bg-card p-3">
                         <div class="flex items-start gap-3">
                             <input

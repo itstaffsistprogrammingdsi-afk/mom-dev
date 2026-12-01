@@ -241,6 +241,8 @@
                           "markAll":  "Tandai semua terbaca",
                           "emptyTitle":  "Belum ada notifikasi",
                           "emptyBody":  "Anda akan menerima pemberitahuan saat di-tag, diberi tugas, atau notulen difinalkan.",
+                          "settingsAction":  "Atur notifikasi",
+                          "dashboardAction":  "Kembali ke dashboard",
                           "new":  "Baru",
                           "groups":  {
                                          "today":  "Hari ini",

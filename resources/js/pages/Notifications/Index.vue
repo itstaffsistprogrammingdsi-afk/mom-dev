@@ -8,7 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/labels';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { Bell } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -77,7 +77,9 @@ const groups = computed(() => {
         <div class="flex flex-col gap-section p-page pb-24 lg:p-page-lg">
             <PageHeader :title="t('notifications.title')" :description="t('notifications.description', { n: props.unreadCount })">
                 <template #actions>
-                    <Button v-if="props.unreadCount > 0" variant="outline" :loading="markingAll" @click="markAllRead"> {{ t('notifications.markAll') }} </Button>
+                    <Button v-if="props.unreadCount > 0" variant="outline" :loading="markingAll" @click="markAllRead">
+                        {{ t('notifications.markAll') }}
+                    </Button>
                 </template>
             </PageHeader>
 
@@ -86,7 +88,16 @@ const groups = computed(() => {
                 :icon="Bell"
                 :title="t('notifications.emptyTitle')"
                 :description="t('notifications.emptyBody')"
-            />
+            >
+                <div class="flex flex-wrap justify-center gap-2">
+                    <Button as-child variant="outline">
+                        <Link :href="route('notification-preferences.edit')">{{ t('notifications.settingsAction') }}</Link>
+                    </Button>
+                    <Button as-child variant="ghost">
+                        <Link :href="route('dashboard')">{{ t('notifications.dashboardAction') }}</Link>
+                    </Button>
+                </div>
+            </EmptyState>
 
             <div v-else class="space-y-4">
                 <section v-for="group in groups" :key="group.label" class="space-y-2">

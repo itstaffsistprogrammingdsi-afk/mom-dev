@@ -335,7 +335,7 @@ function resetFilters() {
                         role="tab"
                         :aria-selected="filters.scope === tab.value"
                         :title="tab.description"
-                        class="inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        class="inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-3"
                         :class="
                             filters.scope === tab.value
                                 ? 'bg-secondary text-secondary-foreground'

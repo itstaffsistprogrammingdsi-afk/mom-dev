@@ -241,6 +241,8 @@
                           "markAll":  "Mark all as read",
                           "emptyTitle":  "No notifications",
                           "emptyBody":  "You will be notified when you are tagged, assigned a task, or minutes are finalized.",
+                          "settingsAction":  "Notification settings",
+                          "dashboardAction":  "Back to dashboard",
                           "new":  "New",
                           "groups":  {
                                          "today":  "Today",
