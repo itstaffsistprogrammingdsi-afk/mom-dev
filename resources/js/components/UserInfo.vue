@@ -1,29 +1,23 @@
 <script setup lang="ts">
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useInitials } from '@/composables/useInitials';
-import { userAvatarUrl } from '@/lib/avatar';
 import type { User } from '@/types';
-import { computed } from 'vue';
+import { User as UserIcon } from 'lucide-vue-next';
 
 interface Props {
     user: User;
     showEmail?: boolean;
 }
 
-const props = withDefaults(defineProps<Props>(), {
+withDefaults(defineProps<Props>(), {
     showEmail: false,
 });
-
-const { getInitials } = useInitials();
-
-const avatarSrc = computed(() => userAvatarUrl(props.user));
 </script>
 
 <template>
     <Avatar size="sm" shape="square">
-        <AvatarImage :src="avatarSrc" :alt="user.name" />
-        <AvatarFallback class="bg-secondary text-secondary-foreground">
-            {{ getInitials(user.name) }}
+        <AvatarImage v-if="user.avatar" :src="user.avatar" :alt="user.name" />
+        <AvatarFallback class="bg-secondary text-muted-foreground">
+            <UserIcon class="size-4" aria-hidden="true" />
         </AvatarFallback>
     </Avatar>
 
