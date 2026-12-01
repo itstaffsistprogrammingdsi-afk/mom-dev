@@ -1,0 +1,152 @@
+{
+    "index": {
+        "title": "Quick notes",
+        "description": "Capture a quick idea or finding, then decide who should respond and by when.",
+        "new": "New note",
+        "stats": {
+            "accessible": "I can access",
+            "mine": "I created",
+            "pending": "Waiting for my response",
+            "overdue": "Late responses"
+        },
+        "tabs": {
+            "aria": "Quick note scope",
+            "all": "All notes",
+            "mentions": "Mentions me",
+            "mine": "I created",
+            "allDescription": "Every note you can access.",
+            "mentionsDescription": "Notes from others that mention you and may need a response.",
+            "mineDescription": "Notes you created yourself."
+        },
+        "filters": {
+            "division": "Filter division",
+            "allDivisions": "All divisions",
+            "search": "Search notes",
+            "clearSearch": "Clear search"
+        },
+        "list": {
+            "count": "{n} notes",
+            "showing": "Showing {from}–{to} of {total} notes",
+            "createdBy": "by {name}",
+            "noDivision": "No division",
+            "pending": "{n} waiting for response",
+            "overdue": "{n} overdue",
+            "emptyContent": "No content yet."
+        },
+        "empty": {
+            "allTitle": "No notes yet",
+            "allBody": "Notes you create or notes that mention you will appear here.",
+            "mentionsTitle": "No notes mention you yet",
+            "mentionsBody": "When someone tags you in a quick note, it will appear here.",
+            "mineTitle": "You have not created a quick note",
+            "mineBody": "Capture an idea, finding, or short instruction before it slips away.",
+            "create": "Create quick note"
+        },
+        "statsAria": "Quick note summary"
+    },
+    "create": {
+        "title": "New quick note",
+        "description": "Capture a quick idea or finding, then decide who should respond and within how many hours."
+    },
+    "edit": {
+        "title": "Edit quick note",
+        "description": "Update the note, recipients, or response limits. Responses that already arrived stay intact."
+    },
+    "show": {
+        "edit": "Edit",
+        "delete": "Delete",
+        "createdBy": "Created by {name}",
+        "recipients": "{n} recipients",
+        "overdue": "{n} overdue",
+        "content": "Note content",
+        "recipientsTitle": "Recipients and responses",
+        "recipientsHint": "Response limits appear next to each tag.",
+        "responded": "{responded}/{total} responded",
+        "noRecipients": "This note has no tagged recipients yet.",
+        "updateResponse": "Update response",
+        "giveResponse": "Respond",
+        "responseDue": "Response due:",
+        "respondedAt": "Responded:",
+        "status": "Status:",
+        "overdueStatus": "Overdue",
+        "waitingStatus": "Waiting for response",
+        "summary": "Response summary",
+        "progressAria": "Quick note response progress",
+        "respondedLabel": "Responded",
+        "waitingLabel": "Waiting",
+        "overdueLabel": "Late",
+        "info": "Information",
+        "created": "Created",
+        "updated": "Updated",
+        "visibility": "Visibility",
+        "visibilityValue": "Creator, tagged recipients, and admins.",
+        "deleteTitle": "Delete quick note?",
+        "deleteBody": "The note and its response data will be permanently deleted.",
+        "deleteConfirm": "Delete note",
+        "unknownUser": "User",
+        "hoursUnderOne": "< 1 hour",
+        "hoursValue": "{n} hours"
+    },
+    "composer": {
+        "title": "Title",
+        "titlePlaceholder": "Example: Improve the approval flow",
+        "titleHint": "Leave blank to use the note content as the title.",
+        "photos": "Idea photos",
+        "photosHint": "Take a photo or choose an image. Photos are inserted into the note. Maximum 5 MB.",
+        "takePhoto": "Take photo",
+        "chooseImage": "Choose image",
+        "cameraInputAria": "Take a photo with the camera",
+        "galleryInputAria": "Choose an image from the gallery",
+        "photosAdded": "{n} photos added to the note. Add a caption or tag below a photo, for example {'@'}name looks great.",
+        "removePhotos": "Remove all photos",
+        "photoHint": "After capturing, the photo is inserted into the note and the cursor is placed below it so you can add a caption or tag someone.",
+        "content": "Note content",
+        "contentHint": "Tag people with {'@'}name and topics with #topic.",
+        "contentPlaceholder": "Write a quick idea or finding here...",
+        "recipientsTitle": "Recipients and response limits",
+        "recipientsHint": "Each tagged person has their own response limit. The value appears next to their tag.",
+        "noRecipientsTitle": "No one tagged yet",
+        "noRecipientsBody": "Type {'@'} in the editor and choose a team member. This panel will show their response limit settings.",
+        "teamMember": "Team member",
+        "responseLimitAria": "Response limit for {name}",
+        "responseDefault": "The response limit starts when the note is saved. Default is 24 hours.",
+        "noteTitle": "Note",
+        "noteBody": "Quick notes are visible only to you, tagged recipients, and admins. Use them for quick ideas, not formal documents.",
+        "cancel": "Cancel",
+        "save": "Save changes",
+        "saveNew": "Save quick note",
+        "cameraTitle": "Capture an idea",
+        "cameraDescription": "Place the subject in front of the camera, then capture. The photo is inserted into this quick note.",
+        "capture": "Capture",
+        "useDeviceCamera": "Use device camera",
+        "cameraError": "The camera cannot be accessed. Allow camera access in the browser or use the device camera.",
+        "hours": "{n} hours"
+    },
+    "response": {
+        "title": "Response for {'@'}{name}",
+        "description": "Provide a status and a short reply. The response is due by {due} ({hours} hours).",
+        "status": "Response status",
+        "body": "Short reply",
+        "bodyPlaceholder": "Example: I have read it and will add it to this week's agenda.",
+        "cancel": "Cancel",
+        "submit": "Send response",
+        "options": {
+            "acknowledged": "Acknowledged",
+            "scheduled": "Scheduled",
+            "in_progress": "In progress",
+            "blocked": "Blocked",
+            "done": "Done",
+            "need_help": "Need help"
+        },
+        "descriptionNoDue": "Provide a status and a short reply. The response limit is {hours} hours."
+    },
+    "mention": {
+        "user": "User",
+        "responded": "responded",
+        "respondedUnderHour": "responded < 1 hour",
+        "respondedHours": "responded in {n} hours",
+        "overdue": "{n} hours late",
+        "maxHours": "max {n} hours",
+        "statusSr": "Status {status}"
+    }
+}

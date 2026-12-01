@@ -1,6 +1,13 @@
 import { createI18n } from 'vue-i18n';
-import id from './locales/id.json';
 import en from './locales/en.json';
+import id from './locales/id.json';
+import quickNotesEn from './locales/quickNotes.en.json';
+import quickNotesId from './locales/quickNotes.id.json';
+
+const messages = {
+    id: { ...id, quickNotes: quickNotesId },
+    en: { ...en, quickNotes: quickNotesEn },
+};
 
 export type Locale = 'id' | 'en';
 
@@ -26,7 +33,7 @@ export const i18n = createI18n({
     legacy: false,
     locale: detectLocale(),
     fallbackLocale: 'id',
-    messages: { id, en },
+    messages,
 });
 
 export function currentLocale(): Locale {

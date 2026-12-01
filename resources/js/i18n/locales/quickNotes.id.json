@@ -1,0 +1,152 @@
+{
+    "index": {
+        "title": "Catatan cepat",
+        "description": "Catat ide atau temuan singkat, lalu tentukan siapa yang perlu meresponsnya dengan batas waktu yang jelas.",
+        "new": "Catatan baru",
+        "stats": {
+            "accessible": "Dapat saya akses",
+            "mine": "Saya buat",
+            "pending": "Menunggu respons saya",
+            "overdue": "Respons terlambat"
+        },
+        "tabs": {
+            "aria": "Cakupan Catatan cepat",
+            "all": "Semua catatan",
+            "mentions": "Menyebut saya",
+            "mine": "Saya buat",
+            "allDescription": "Semua catatan yang dapat Anda akses.",
+            "mentionsDescription": "Catatan orang lain yang menyebut Anda dan mungkin perlu respons.",
+            "mineDescription": "Catatan yang Anda buat sendiri."
+        },
+        "filters": {
+            "division": "Filter divisi",
+            "allDivisions": "Semua divisi",
+            "search": "Cari catatan",
+            "clearSearch": "Hapus pencarian"
+        },
+        "list": {
+            "count": "{n} catatan",
+            "showing": "Menampilkan {from}–{to} dari {total} catatan",
+            "createdBy": "oleh {name}",
+            "noDivision": "Tanpa divisi",
+            "pending": "{n} menunggu respons",
+            "overdue": "{n} lewat batas",
+            "emptyContent": "Belum ada isi catatan."
+        },
+        "empty": {
+            "allTitle": "Belum ada catatan",
+            "allBody": "Catatan yang Anda buat atau yang menyebut Anda akan muncul di sini.",
+            "mentionsTitle": "Belum ada catatan yang menyebut Anda",
+            "mentionsBody": "Saat seseorang menandai Anda di Catatan cepat, catatan tersebut akan muncul di sini.",
+            "mineTitle": "Anda belum membuat Catatan cepat",
+            "mineBody": "Mulai catat ide, temuan, atau instruksi singkat agar tidak hilang.",
+            "create": "Buat Catatan cepat"
+        },
+        "statsAria": "Ringkasan Catatan cepat"
+    },
+    "create": {
+        "title": "Catatan cepat baru",
+        "description": "Catat ide atau temuan cepat, lalu tentukan siapa yang perlu merespons dan dalam berapa jam."
+    },
+    "edit": {
+        "title": "Sunting Catatan cepat",
+        "description": "Perbarui isi catatan, penerima, atau batas respons. Respons yang sudah masuk tetap tersimpan."
+    },
+    "show": {
+        "edit": "Sunting",
+        "delete": "Hapus",
+        "createdBy": "Dibuat oleh {name}",
+        "recipients": "{n} penerima",
+        "overdue": "{n} lewat batas",
+        "content": "Isi catatan",
+        "recipientsTitle": "Penerima dan respons",
+        "recipientsHint": "Batas respons tampil di samping setiap tag.",
+        "responded": "{responded}/{total} merespons",
+        "noRecipients": "Catatan ini belum memiliki penerima yang di-tag.",
+        "updateResponse": "Perbarui respons",
+        "giveResponse": "Beri respons",
+        "responseDue": "Batas respons:",
+        "respondedAt": "Direspons:",
+        "status": "Status:",
+        "overdueStatus": "Lewat batas",
+        "waitingStatus": "Menunggu respons",
+        "summary": "Ringkasan respons",
+        "progressAria": "Progres respons Catatan cepat",
+        "respondedLabel": "Merrespons",
+        "waitingLabel": "Menunggu",
+        "overdueLabel": "Lewat",
+        "info": "Informasi",
+        "created": "Dibuat",
+        "updated": "Diperbarui",
+        "visibility": "Visibilitas",
+        "visibilityValue": "Pembuat, penerima tag, dan admin.",
+        "deleteTitle": "Hapus Catatan cepat?",
+        "deleteBody": "Catatan beserta data responsnya akan dihapus permanen.",
+        "deleteConfirm": "Hapus catatan",
+        "unknownUser": "Pengguna",
+        "hoursUnderOne": "< 1 jam",
+        "hoursValue": "{n} jam"
+    },
+    "composer": {
+        "title": "Judul",
+        "titlePlaceholder": "Contoh: Ide perbaikan alur approval",
+        "titleHint": "Kosongkan untuk mengambil judul dari isi catatan.",
+        "photos": "Foto ide",
+        "photosHint": "Ambil foto langsung dari kamera atau pilih gambar. Foto akan masuk ke isi catatan. Maksimal 5 MB.",
+        "takePhoto": "Ambil foto",
+        "chooseImage": "Pilih gambar",
+        "cameraInputAria": "Ambil foto dengan kamera",
+        "galleryInputAria": "Pilih gambar dari galeri",
+        "photosAdded": "{n} foto sudah masuk ke isi catatan. Tambahkan keterangan atau tag di bawah foto, misalnya {'@'}nama yang kaya gini bagus.",
+        "removePhotos": "Hapus semua foto",
+        "photoHint": "Setelah Jepret, foto langsung masuk ke isi catatan. Kursor berada di bawah foto agar Anda bisa langsung menulis keterangan atau men-tag orang.",
+        "content": "Isi catatan",
+        "contentHint": "Tag orang dengan {'@'}nama, topik dengan #topik.",
+        "contentPlaceholder": "Tulis inspirasi atau temuan cepat di sini...",
+        "recipientsTitle": "Penerima dan batas respons",
+        "recipientsHint": "Setiap orang yang di-tag punya batas respons sendiri. Nilai tampil di samping tag pada catatan.",
+        "noRecipientsTitle": "Belum ada orang yang di-tag",
+        "noRecipientsBody": "Ketik {'@'} di editor lalu pilih anggota tim. Panel ini akan menampilkan pengaturan batas respons.",
+        "teamMember": "Anggota tim",
+        "responseLimitAria": "Batas respons {name}",
+        "responseDefault": "Batas respons mulai dihitung saat catatan disimpan. Default 24 jam.",
+        "noteTitle": "Catatan",
+        "noteBody": "Quick Note hanya terlihat oleh Anda, orang yang di-tag, dan admin. Gunakan untuk ide cepat, bukan dokumen resmi.",
+        "cancel": "Batal",
+        "save": "Simpan perubahan",
+        "saveNew": "Simpan Quick Note",
+        "cameraTitle": "Ambil foto ide",
+        "cameraDescription": "Posisikan objek di depan kamera, lalu tekan Jepret. Foto akan langsung masuk ke Quick Note ini.",
+        "capture": "Jepret",
+        "useDeviceCamera": "Gunakan kamera perangkat",
+        "cameraError": "Kamera tidak dapat diakses. Izinkan akses kamera di browser atau gunakan kamera perangkat.",
+        "hours": "{n} jam"
+    },
+    "response": {
+        "title": "Respons untuk {'@'}{name}",
+        "description": "Berikan status dan balasan singkat. Batas respons sampai {due} ({hours} jam).",
+        "status": "Status respons",
+        "body": "Balasan singkat",
+        "bodyPlaceholder": "Contoh: Sudah saya baca, akan saya masukkan ke agenda minggu ini.",
+        "cancel": "Batal",
+        "submit": "Kirim respons",
+        "options": {
+            "acknowledged": "Diterima",
+            "scheduled": "Akan diagendakan",
+            "in_progress": "Sedang ditindaklanjuti",
+            "blocked": "Terhambat",
+            "done": "Selesai",
+            "need_help": "Butuh bantuan"
+        },
+        "descriptionNoDue": "Berikan status dan balasan singkat. Batas respons {hours} jam."
+    },
+    "mention": {
+        "user": "Pengguna",
+        "responded": "sudah direspons",
+        "respondedUnderHour": "direspons < 1 jam",
+        "respondedHours": "direspons {n} jam",
+        "overdue": "lewat {n} jam",
+        "maxHours": "maks {n} jam",
+        "statusSr": "Status {status}"
+    }
+}

@@ -4,6 +4,10 @@ import QuickNoteComposer from '@/components/QuickNoteComposer.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BreadcrumbItem, Division, QuickNote } from '@/types';
 import { Head } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     note: QuickNote;
@@ -14,22 +18,19 @@ const props = defineProps<{
     emptyContent: Record<string, unknown>;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Catatan cepat', href: '/quick-notes' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.quickNotes'), href: '/quick-notes' },
     { title: props.note.title, href: `/quick-notes/${props.note.id}` },
-    { title: 'Sunting', href: `/quick-notes/${props.note.id}/sunting` },
-];
+    { title: t('quickNotes.show.edit'), href: `/quick-notes/${props.note.id}/sunting` },
+]);
 </script>
 
 <template>
-    <Head :title="`Sunting ${props.note.title}`" />
+    <Head :title="`${t('quickNotes.show.edit')} ${props.note.title}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-            <PageHeader
-                title="Sunting Catatan cepat"
-                description="Perbarui isi catatan, penerima, atau batas respons. Respons yang sudah masuk tetap tersimpan."
-            />
+            <PageHeader :title="t('quickNotes.edit.title')" :description="t('quickNotes.edit.description')" />
 
             <QuickNoteComposer
                 :note="props.note"

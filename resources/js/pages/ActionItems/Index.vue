@@ -38,8 +38,8 @@ const props = defineProps<{
 }>();
 
 const page = usePage<SharedData>();
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.tasks'), href: '/tugas' }]);
 const { t } = useI18n();
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.tasks'), href: '/tugas' }]);
 
 const filters = reactive({
     search: props.filters.search ?? '',
@@ -106,12 +106,12 @@ async function applyBulkStatus() {
             }
         }
 
-        toast.success('Status diperbarui', `${ids.length} tugas berhasil diubah.`);
+        toast.success(t('tasks.bulkSuccessTitle'), t('tasks.bulkSuccessBody', { n: ids.length }));
         selectedIds.value = [];
         bulkStatus.value = '';
         router.reload();
     } catch {
-        toast.error('Gagal memperbarui', 'Sebagian tugas mungkin belum berubah. Muat ulang lalu coba lagi.');
+        toast.error(t('tasks.bulkErrorTitle'), t('tasks.bulkErrorBody'));
     } finally {
         bulkProcessing.value = false;
     }
@@ -149,16 +149,16 @@ function canEdit(task: ActionItem) {
 
 function overdueText(hours?: number | null): string {
     if (!hours) {
-        return 'Terlambat';
+        return t('tasks.overdueUnknown');
     }
 
     const days = Math.floor(hours / 24);
 
     if (days >= 1) {
-        return `${days} hari`;
+        return t('tasks.durationDays', { days });
     }
 
-    return `${Math.max(1, Math.round(hours))} jam`;
+    return t('tasks.durationHours', { hours: Math.max(1, Math.round(hours)) });
 }
 </script>
 
@@ -185,7 +185,7 @@ function overdueText(hours?: number | null): string {
                             class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                             aria-hidden="true"
                         />
-                        <Input id="task-search" v-model="filters.search" placeholder="Cari judul tugas" class="h-10 pl-9" />
+                        <Input id="task-search" v-model="filters.search" :placeholder="t('tasks.searchPlaceholder')" class="h-10 pl-9" />
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -197,14 +197,14 @@ function overdueText(hours?: number | null): string {
                             @click="showFilters = !showFilters"
                         >
                             <SlidersHorizontal class="size-4" aria-hidden="true" />
-                            Filter
+                            {{ t('common.filter') }}
                             <span v-if="activeFilterCount" class="rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{{
                                 activeFilterCount
                             }}</span>
                         </Button>
                         <Button type="submit" class="flex-1 sm:flex-none">
                             <Search class="size-4" aria-hidden="true" />
-                            Cari
+                            {{ t('common.search') }}
                         </Button>
                     </div>
                 </div>
@@ -233,9 +233,9 @@ function overdueText(hours?: number | null): string {
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <div class="space-y-1.5">
-                            <Label for="task-status">Status</Label>
+                            <Label for="task-status">{{ t('tasks.status') }}</Label>
                             <Select id="task-status" v-model="filters.status">
-                                <option value="">Semua status</option>
+                                <option value="">{{ t('tasks.filters.statusAll') }}</option>
                                 <option v-for="(label, value) in actionStatusLabels" :key="value" :value="value">{{ label }}</option>
                             </Select>
                         </div>
@@ -243,15 +243,15 @@ function overdueText(hours?: number | null): string {
                         <div class="space-y-1.5">
                             <Label for="task-pic">PIC</Label>
                             <Select id="task-pic" v-model="filters.pic">
-                                <option value="">Semua PIC</option>
+                                <option value="">{{ t('tasks.filters.picAll') }}</option>
                                 <option v-for="user in props.users" :key="user.id" :value="String(user.id)">{{ user.name }}</option>
                             </Select>
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="task-division">Divisi</Label>
+                            <Label for="task-division">{{ t('tasks.filters.division') }}</Label>
                             <Select id="task-division" v-model="filters.division">
-                                <option value="">Semua divisi</option>
+                                <option value="">{{ t('tasks.filters.divisionAll') }}</option>
                                 <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
                                     {{ division.name }}
                                 </option>
@@ -259,19 +259,19 @@ function overdueText(hours?: number | null): string {
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="task-overdue">Tenggat</Label>
+                            <Label for="task-overdue">{{ t('tasks.filters.due') }}</Label>
                             <Select id="task-overdue" v-model="filters.overdue">
-                                <option value="">Semua tenggat</option>
-                                <option value="1">Hanya terlambat</option>
+                                <option value="">{{ t('tasks.filters.dueAll') }}</option>
+                                <option value="1">{{ t('tasks.filters.dueOverdue') }}</option>
                             </Select>
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="task-owner">Owner</Label>
+                            <Label for="task-owner">{{ t('tasks.owner') }}</Label>
                             <Select id="task-owner" v-model="filters.owner">
-                                <option value="">Semua owner</option>
-                                <option value="1">Sudah ada owner</option>
-                                <option value="0">Belum ada owner</option>
+                                <option value="">{{ t('tasks.filters.ownerAll') }}</option>
+                                <option value="1">{{ t('tasks.filters.ownerHas') }}</option>
+                                <option value="0">{{ t('tasks.filters.ownerNone') }}</option>
                             </Select>
                         </div>
                     </div>
@@ -281,45 +281,42 @@ function overdueText(hours?: number | null): string {
                     >
                         <Button type="button" variant="outline" @click="resetFilters">
                             <RotateCcw class="size-4" aria-hidden="true" />
-                            Reset
+                            {{ t('tasks.filters.reset') }}
                         </Button>
                         <Button type="submit">
                             <Search class="size-4" aria-hidden="true" />
-                            Terapkan filter
+                            {{ t('tasks.filters.apply') }}
                         </Button>
                     </div>
                 </div>
             </form>
 
-            <EmptyState
-                v-if="props.items.data.length === 0"
-                :icon="ListChecks"
-                title="Tidak ada tugas"
-                description="Ubah filter atau tambahkan Tindak lanjut dari halaman notulen."
-            >
+            <EmptyState v-if="props.items.data.length === 0" :icon="ListChecks" :title="t('tasks.emptyTitle')" :description="t('tasks.emptyBody')">
                 <div class="flex flex-wrap justify-center gap-2">
-                    <Button variant="outline" @click="resetFilters">Reset filter</Button>
+                    <Button variant="outline" @click="resetFilters">{{ t('tasks.emptyReset') }}</Button>
                     <Button as-child>
-                        <Link :href="route('meetings.index')">Buka dokumen</Link>
+                        <Link :href="route('meetings.index')">{{ t('tasks.emptyOpen') }}</Link>
                     </Button>
                 </div>
             </EmptyState>
 
             <template v-else>
                 <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-surface p-3">
-                    <p class="mr-auto text-sm font-medium">{{ selectedIds.length }} tugas dipilih</p>
-                    <Select v-model="bulkStatus" class="h-9 w-40 text-xs" aria-label="Status massal">
-                        <option value="">Pilih status</option>
-                        <option value="new">Baru</option>
-                        <option value="in_progress">Berjalan</option>
-                        <option value="done">Selesai</option>
-                        <option value="cancelled">Dibatalkan</option>
+                    <p class="mr-auto text-sm font-medium">{{ t('tasks.bulkSelected', { n: selectedIds.length }) }}</p>
+                    <Select v-model="bulkStatus" class="h-9 w-40 text-xs" :aria-label="t('tasks.bulkStatus')">
+                        <option value="">{{ t('tasks.bulkStatusPlaceholder') }}</option>
+                        <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                        <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                        <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                        <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                     </Select>
-                    <Button type="button" :disabled="!bulkStatus" :loading="bulkProcessing" @click="applyBulkStatus">Terapkan</Button>
-                    <Button type="button" variant="ghost" @click="selectedIds = []">Bersihkan</Button>
+                    <Button type="button" :disabled="!bulkStatus" :loading="bulkProcessing" @click="applyBulkStatus">{{
+                        t('tasks.bulkApply')
+                    }}</Button>
+                    <Button type="button" variant="ghost" @click="selectedIds = []">{{ t('tasks.bulkClear') }}</Button>
                 </div>
 
-                <div class="hidden overflow-x-auto rounded-lg border border-border/80 bg-card xl:block">
+                <div class="hidden overflow-x-auto rounded-lg border border-border/80 bg-card 2xl:block">
                     <table class="w-full min-w-[1000px] text-sm">
                         <thead class="border-b border-border/60 text-left">
                             <tr class="text-xs font-medium text-subtle-foreground">
@@ -328,16 +325,16 @@ function overdueText(hours?: number | null): string {
                                         type="checkbox"
                                         class="size-4 rounded border-input accent-primary"
                                         :checked="allSelected"
-                                        aria-label="Pilih semua tugas"
+                                        :aria-label="t('tasks.selectAll')"
                                         @change="toggleAll"
                                     />
                                 </th>
-                                <th class="p-3">Tugas</th>
-                                <th class="p-3">Notulen</th>
-                                <th class="p-3">PIC</th>
-                                <th class="p-3">Tenggat</th>
-                                <th class="p-3">Respons</th>
-                                <th class="p-3">Status</th>
+                                <th class="p-3">{{ t('tasks.table.task') }}</th>
+                                <th class="p-3">{{ t('tasks.notulen') }}</th>
+                                <th class="p-3">{{ t('tasks.pic') }}</th>
+                                <th class="p-3">{{ t('tasks.due') }}</th>
+                                <th class="p-3">{{ t('tasks.response') }}</th>
+                                <th class="p-3">{{ t('tasks.status') }}</th>
                                 <th class="p-3">Tracko</th>
                             </tr>
                         </thead>
@@ -349,15 +346,15 @@ function overdueText(hours?: number | null): string {
                                         type="checkbox"
                                         :value="task.id"
                                         class="size-4 rounded border-input accent-primary"
-                                        :aria-label="`Pilih ${task.title}`"
+                                        :aria-label="t('tasks.table.selectTask', { title: task.title })"
                                     />
                                 </td>
                                 <td class="p-3">
                                     <p class="font-medium leading-snug">{{ task.title }}</p>
-                                    <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? 'Tanpa divisi' }}</p>
+                                    <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                                     <Button size="sm" variant="ghost" class="mt-1 h-7 px-2 text-xs" @click="openFeedback(task)">
                                         <MessageSquare class="size-3.5" aria-hidden="true" />
-                                        {{ task.feedback?.length ?? 0 }} respons
+                                        {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                                     </Button>
                                 </td>
                                 <td class="p-3">
@@ -366,7 +363,7 @@ function overdueText(hours?: number | null): string {
                                     </Link>
                                     <span v-else>-</span>
                                 </td>
-                                <td class="p-3">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? 'Belum ada owner' }}</td>
+                                <td class="p-3">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</td>
                                 <td class="p-3">
                                     <div class="space-y-1">
                                         <span :class="task.is_overdue ? 'font-medium text-destructive-strong' : ''">{{
@@ -374,7 +371,7 @@ function overdueText(hours?: number | null): string {
                                         }}</span>
                                         <Badge v-if="task.is_overdue" variant="danger" class="gap-1">
                                             <AlertTriangle class="size-3" aria-hidden="true" />
-                                            Terlambat {{ overdueText(task.overdue_hours) }}
+                                            {{ t('tasks.overdueBadge', { value: overdueText(task.overdue_hours) }) }}
                                         </Badge>
                                     </div>
                                 </td>
@@ -384,15 +381,19 @@ function overdueText(hours?: number | null): string {
                                             v-if="task.response_time_hours !== null && task.response_time_hours !== undefined"
                                             class="text-xs font-medium"
                                         >
-                                            {{ task.response_time_hours }} jam
+                                            {{ t('quickNotes.composer.hours', { n: task.response_time_hours }) }}
                                         </span>
-                                        <span v-else class="text-xs text-muted-foreground">Belum ada</span>
+                                        <span v-else class="text-xs text-muted-foreground">{{ t('tasks.table.noResponse') }}</span>
                                         <p
                                             class="text-[11px]"
                                             :class="task.is_response_overdue ? 'font-medium text-destructive-strong' : 'text-muted-foreground'"
                                         >
-                                            Batas:
-                                            {{ task.response_due_at ? formatDateTime(task.response_due_at) : `${task.response_hours ?? 24} jam` }}
+                                            {{ t('tasks.table.responseDue') }}:
+                                            {{
+                                                task.response_due_at
+                                                    ? formatDateTime(task.response_due_at)
+                                                    : t('quickNotes.composer.hours', { n: task.response_hours ?? 24 })
+                                            }}
                                         </p>
                                     </div>
                                 </td>
@@ -402,13 +403,13 @@ function overdueText(hours?: number | null): string {
                                             v-if="canEdit(task)"
                                             :model-value="task.status"
                                             class="h-8 text-xs"
-                                            aria-label="Status tugas"
+                                            :aria-label="t('tasks.table.statusAria')"
                                             @update:model-value="updateStatus(task, $event)"
                                         >
-                                            <option value="new">Baru</option>
-                                            <option value="in_progress">Berjalan</option>
-                                            <option value="done">Selesai</option>
-                                            <option value="cancelled">Dibatalkan</option>
+                                            <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                                            <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                                            <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                                            <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                                         </Select>
                                         <StatusBadge v-else kind="action" :value="task.status" />
                                         <p v-if="task.status_changed_at" class="text-[11px] leading-4 text-muted-foreground">
@@ -432,7 +433,7 @@ function overdueText(hours?: number | null): string {
                     </table>
                 </div>
 
-                <div class="space-y-2 xl:hidden">
+                <div class="space-y-2 2xl:hidden">
                     <div v-for="task in props.items.data" :key="task.id" class="rounded-lg border border-border/80 bg-card p-3">
                         <div class="flex items-start gap-3">
                             <input
@@ -440,41 +441,45 @@ function overdueText(hours?: number | null): string {
                                 type="checkbox"
                                 :value="task.id"
                                 class="mt-1 size-4 shrink-0 rounded border-input accent-primary"
-                                :aria-label="`Pilih ${task.title}`"
+                                :aria-label="t('tasks.table.selectTask', { title: task.title })"
                             />
                             <div class="min-w-0 flex-1">
                                 <p class="font-medium leading-snug">{{ task.title }}</p>
-                                <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? 'Tanpa divisi' }}</p>
+                                <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                             </div>
                             <Badge v-if="task.is_overdue" variant="danger" class="gap-1">
                                 <AlertTriangle class="size-3" aria-hidden="true" />
-                                Terlambat {{ overdueText(task.overdue_hours) }}
+                                {{ t('tasks.overdueBadge', { value: overdueText(task.overdue_hours) }) }}
                             </Badge>
                         </div>
 
                         <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             <div>
-                                <p class="text-muted-foreground">PIC / owner</p>
-                                <p class="font-medium">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? 'Belum ada owner' }}</p>
+                                <p class="text-muted-foreground">{{ t('tasks.card.picOwner') }}</p>
+                                <p class="font-medium">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</p>
                             </div>
                             <div>
-                                <p class="text-muted-foreground">Tenggat</p>
+                                <p class="text-muted-foreground">{{ t('tasks.card.due') }}</p>
                                 <p :class="task.is_overdue ? 'font-medium text-destructive-strong' : 'font-medium'">
                                     {{ formatDate(task.due_date) }}
                                 </p>
                             </div>
                             <div>
-                                <p class="text-muted-foreground">Response time</p>
+                                <p class="text-muted-foreground">{{ t('tasks.card.responseTime') }}</p>
                                 <p class="font-medium">
                                     {{
                                         task.response_time_hours !== null && task.response_time_hours !== undefined
-                                            ? `${task.response_time_hours} jam`
-                                            : 'Belum ada'
+                                            ? t('quickNotes.composer.hours', { n: task.response_time_hours })
+                                            : t('tasks.card.noResponse')
                                     }}
                                 </p>
                                 <p class="mt-0.5" :class="task.is_response_overdue ? 'font-medium text-destructive-strong' : 'text-muted-foreground'">
-                                    Batas:
-                                    {{ task.response_due_at ? formatDateTime(task.response_due_at) : `${task.response_hours ?? 24} jam` }}
+                                    {{ t('tasks.card.responseDue') }}:
+                                    {{
+                                        task.response_due_at
+                                            ? formatDateTime(task.response_due_at)
+                                            : t('quickNotes.composer.hours', { n: task.response_hours ?? 24 })
+                                    }}
                                 </p>
                             </div>
                         </div>
@@ -487,23 +492,23 @@ function overdueText(hours?: number | null): string {
                             {{ task.meeting.title }}
                         </Link>
 
-                        <div class="mt-3 flex items-center gap-2">
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
                             <Button size="sm" variant="outline" class="h-8 text-xs" @click="openFeedback(task)">
                                 <MessageSquare class="size-3.5" aria-hidden="true" />
-                                {{ task.feedback?.length ?? 0 }} respons
+                                {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                             </Button>
                             <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret'" :task="task" compact />
                             <Select
                                 v-if="canEdit(task)"
                                 :model-value="task.status"
                                 class="h-8 text-xs"
-                                aria-label="Status tugas"
+                                :aria-label="t('tasks.table.statusAria')"
                                 @update:model-value="updateStatus(task, $event)"
                             >
-                                <option value="new">Baru</option>
-                                <option value="in_progress">Berjalan</option>
-                                <option value="done">Selesai</option>
-                                <option value="cancelled">Dibatalkan</option>
+                                <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                                <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                                <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                                <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                             </Select>
                             <StatusBadge v-else kind="action" :value="task.status" />
                         </div>
@@ -523,7 +528,7 @@ function overdueText(hours?: number | null): string {
 
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <p class="text-sm text-muted-foreground">
-                        Menampilkan {{ props.items.from ?? 0 }}–{{ props.items.to ?? 0 }} dari {{ props.items.total }} tugas
+                        {{ t('tasks.showing', { from: props.items.from ?? 0, to: props.items.to ?? 0, total: props.items.total }) }}
                     </p>
                     <Pagination :links="props.items.links" />
                 </div>
