@@ -25,7 +25,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     <Head :title="`Sunting ${props.note.title}`" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader
                 title="Sunting Catatan cepat"
                 description="Perbarui isi catatan, penerima, atau batas respons. Respons yang sudah masuk tetap tersimpan."

@@ -110,7 +110,7 @@ function overdueMentions(note: QuickNote) {
     <Head title="Catatan cepat" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader
                 title="Catatan cepat"
                 description="Catat ide atau temuan singkat, lalu tentukan siapa yang perlu meresponsnya dengan batas waktu yang jelas."

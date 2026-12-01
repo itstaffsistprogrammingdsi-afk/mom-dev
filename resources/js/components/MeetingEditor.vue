@@ -69,6 +69,7 @@ interface Props {
     showTagPicker?: boolean;
     placeholder?: string;
     flat?: boolean;
+    wide?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -80,6 +81,7 @@ const props = withDefaults(defineProps<Props>(), {
     showTagPicker: true,
     placeholder: 'Tulis pembahasan rapat. Ketik / untuk blok, @ orang/divisi, # topik.',
     flat: false,
+    wide: false,
 });
 
 const emit = defineEmits<{
@@ -1009,7 +1011,7 @@ defineExpose({
         </p>
 
         <div ref="editorScroll" :class="focusMode ? 'min-h-0 flex-1 overflow-y-auto' : ''">
-            <EditorContent :editor="editor" class="meeting-editor" />
+            <EditorContent :editor="editor" :class="['meeting-editor', { 'meeting-editor--wide': props.wide }]" />
         </div>
 
         <div

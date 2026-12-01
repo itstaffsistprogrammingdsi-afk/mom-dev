@@ -77,7 +77,7 @@ function deleteNote() {
     <Head :title="props.note.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.note.title">
                 <template #actions>
                     <Button v-if="props.can.update" variant="outline" as-child>
@@ -110,11 +110,11 @@ function deleteNote() {
                 <QuickNoteMentionChip v-for="mention in mentions" :key="mention.id" :mention="mention" />
             </div>
 
-            <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div class="grid items-start gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_320px]">
                 <div class="min-w-0 space-y-6">
                     <section class="space-y-2">
                         <h2 class="text-sm font-semibold text-foreground">Isi catatan</h2>
-                        <div class="meeting-editor" data-readonly="true">
+                        <div class="meeting-editor meeting-editor--wide" data-readonly="true">
                             <div class="ProseMirror" v-html="props.contentHtml" />
                         </div>
                     </section>

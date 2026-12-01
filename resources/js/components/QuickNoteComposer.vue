@@ -237,7 +237,7 @@ function submit() {
 
 <template>
     <form class="space-y-6" @submit.prevent="submit">
-        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px] min-[1800px]:items-start">
             <div class="min-w-0 space-y-6">
                 <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                     <div class="space-y-1.5">
@@ -333,12 +333,13 @@ function submit() {
                             :divisions="props.divisions"
                             :topics="props.topics"
                             placeholder="Tulis inspirasi atau temuan cepat di sini..."
+                            wide
                         />
                     </div>
                 </section>
             </div>
 
-            <aside class="min-w-0 space-y-4 lg:sticky lg:top-20">
+            <aside class="min-w-0 space-y-4 min-[1800px]:sticky min-[1800px]:top-20">
                 <section class="rounded-lg border border-border bg-card p-5">
                     <h2 class="flex items-center gap-2 text-sm font-semibold">
                         <Users class="size-4 text-muted-foreground" />
