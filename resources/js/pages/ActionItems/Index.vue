@@ -413,12 +413,15 @@ function overdueText(hours?: number | null): string {
                                         <StatusBadge v-else kind="action" :value="task.status" />
                                         <p v-if="task.status_changed_at" class="text-[11px] leading-4 text-muted-foreground">
                                             {{
-                                                t('tasks.lastChanged', {
-                                                    name: task.status_changed_by?.name ?? '—',
-                                                    when: formatDateTime(task.status_changed_at),
-                                                })
+                                                task.status_changed_by
+                                                    ? t('tasks.lastChanged', {
+                                                          name: task.status_changed_by.name,
+                                                          when: formatDateTime(task.status_changed_at),
+                                                      })
+                                                    : t('tasks.lastChangedUnknown', { when: formatDateTime(task.status_changed_at) })
                                             }}
                                         </p>
+                                        <p v-else class="text-[11px] leading-4 text-muted-foreground">{{ t('tasks.statusInitial') }}</p>
                                     </div>
                                 </td>
                                 <td class="p-3">
@@ -506,12 +509,15 @@ function overdueText(hours?: number | null): string {
                         </div>
                         <p v-if="task.status_changed_at" class="mt-2 text-[11px] leading-4 text-muted-foreground">
                             {{
-                                t('tasks.lastChanged', {
-                                    name: task.status_changed_by?.name ?? '—',
-                                    when: formatDateTime(task.status_changed_at),
-                                })
+                                task.status_changed_by
+                                    ? t('tasks.lastChanged', {
+                                          name: task.status_changed_by.name,
+                                          when: formatDateTime(task.status_changed_at),
+                                      })
+                                    : t('tasks.lastChangedUnknown', { when: formatDateTime(task.status_changed_at) })
                             }}
                         </p>
+                        <p v-else class="mt-2 text-[11px] leading-4 text-muted-foreground">{{ t('tasks.statusInitial') }}</p>
                     </div>
                 </div>
 

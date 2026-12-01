@@ -35,12 +35,45 @@ const search = ref(props.filters.search ?? '');
 const division = ref(props.filters.division ?? '');
 
 const tabs = [
-    { value: 'all', label: 'Semua' },
-    { value: 'mentions', label: 'Untuk saya' },
-    { value: 'mine', label: 'Catatan saya' },
+    {
+        value: 'all',
+        label: 'Semua catatan',
+        description: 'Semua catatan yang dapat Anda akses.',
+    },
+    {
+        value: 'mentions',
+        label: 'Menyebut saya',
+        description: 'Catatan orang lain yang menyebut Anda dan mungkin perlu respons.',
+    },
+    {
+        value: 'mine',
+        label: 'Saya buat',
+        description: 'Catatan yang Anda buat sendiri.',
+    },
 ];
 
 const activeTab = computed(() => tabs.find((tab) => tab.value === scope.value) ?? tabs[0]);
+
+const emptyCopy = computed(() => {
+    if (scope.value === 'mentions') {
+        return {
+            title: 'Belum ada catatan yang menyebut Anda',
+            body: 'Saat seseorang menandai Anda di Catatan cepat, catatan tersebut akan muncul di sini.',
+        };
+    }
+
+    if (scope.value === 'mine') {
+        return {
+            title: 'Anda belum membuat Catatan cepat',
+            body: 'Mulai catat ide, temuan, atau instruksi singkat agar tidak hilang.',
+        };
+    }
+
+    return {
+        title: 'Belum ada catatan',
+        body: 'Catatan yang Anda buat atau yang menyebut Anda akan muncul di sini.',
+    };
+});
 
 function applyFilters() {
     router.get(
@@ -80,7 +113,7 @@ function overdueMentions(note: QuickNote) {
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader
                 title="Catatan cepat"
-                description="Catat inspirasi atau temuan cepat, lalu tag orang yang perlu merespons dengan batas waktu yang jelas."
+                description="Catat ide atau temuan singkat, lalu tentukan siapa yang perlu meresponsnya dengan batas waktu yang jelas."
             >
                 <template #actions>
                     <div class="hidden items-center gap-2 md:flex">
@@ -96,11 +129,11 @@ function overdueMentions(note: QuickNote) {
 
             <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Ringkasan Catatan cepat">
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Catatan terlihat</p>
+                    <p class="text-xs text-muted-foreground">Dapat saya akses</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.visible }}</p>
                 </div>
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Catatan saya</p>
+                    <p class="text-xs text-muted-foreground">Saya buat</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.mine }}</p>
                 </div>
                 <div class="rounded-lg border border-border bg-card p-4">
@@ -108,7 +141,7 @@ function overdueMentions(note: QuickNote) {
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.pending }}</p>
                 </div>
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Lewat batas</p>
+                    <p class="text-xs text-muted-foreground">Respons terlambat</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums" :class="props.stats.overdue > 0 ? 'text-destructive-strong' : ''">
                         {{ props.stats.overdue }}
                     </p>
@@ -116,13 +149,14 @@ function overdueMentions(note: QuickNote) {
             </section>
 
             <section class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 md:flex-row md:items-center md:justify-between">
-                <div class="flex flex-wrap gap-1" role="tablist" aria-label="Filter Catatan cepat">
+                <div class="flex flex-wrap gap-1" role="tablist" aria-label="Cakupan Catatan cepat">
                     <button
                         v-for="tab in tabs"
                         :key="tab.value"
                         type="button"
                         role="tab"
                         :aria-selected="scope === tab.value"
+                        :title="tab.description"
                         class="inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         :class="
                             scope === tab.value
@@ -177,19 +211,17 @@ function overdueMentions(note: QuickNote) {
                 </div>
             </section>
 
-            <div class="flex items-end justify-between gap-2">
-                <div>
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div class="min-w-0">
                     <h2 class="text-sm font-semibold text-foreground">{{ activeTab.label }}</h2>
-                    <p class="text-xs text-muted-foreground">{{ props.notes.total }} catatan</p>
+                    <p class="mt-0.5 text-xs leading-5 text-muted-foreground">{{ activeTab.description }}</p>
                 </div>
+                <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                    {{ props.notes.total }} catatan
+                </span>
             </div>
 
-            <EmptyState
-                v-if="props.notes.data.length === 0"
-                :icon="StickyNote"
-                title="Belum ada Catatan cepat"
-                description="Catatan cepat yang Anda buat atau yang menyebut Anda akan muncul di sini."
-            >
+            <EmptyState v-if="props.notes.data.length === 0" :icon="StickyNote" :title="emptyCopy.title" :description="emptyCopy.body">
                 <Button as-child class="mt-3">
                     <Link :href="route('quick-notes.create')">
                         <Plus class="size-4" />

@@ -134,6 +134,23 @@
                      "title":  "Dokumen",
                      "description":  "Notulen, proposal, laporan, dan brosur yang dapat Anda akses.",
                      "new":  "Buat notulen",
+                     "scope":  {
+                                   "aria":  "Cakupan dokumen",
+                                   "all":  "Semua dokumen",
+                                   "involved":  "Saya terlibat",
+                                   "mine":  "Saya buat",
+                                   "allDescription":  "Semua dokumen yang dapat Anda akses.",
+                                   "involvedDescription":  "Dokumen tempat Anda menjadi peserta, pemberi persetujuan, admin dokumen, atau PIC tindak lanjut.",
+                                   "mineDescription":  "Dokumen yang Anda buat sendiri."
+                               },
+                     "emptyScope":  {
+                                        "all":  "Belum ada dokumen",
+                                        "allBody":  "Dokumen yang dapat Anda akses akan muncul di sini.",
+                                        "involved":  "Belum ada dokumen yang melibatkan Anda",
+                                        "involvedBody":  "Dokumen tempat Anda menjadi peserta, pemberi persetujuan, admin dokumen, atau PIC tindak lanjut akan muncul di sini.",
+                                        "mine":  "Anda belum membuat dokumen",
+                                        "mineBody":  "Dokumen yang Anda buat akan muncul di sini."
+                                    },
                      "listTitle":  "Daftar dokumen",
                      "count":  "{n} dokumen",
                      "countFiltered":  "{n} dokumen sesuai filter",
@@ -213,7 +230,10 @@
                   "response":  "Respons",
                   "status":  "Status",
                   "notulen":  "Notulen",
-                  "selectAll":  "Pilih semua tugas"
+                  "selectAll":  "Pilih semua tugas",
+                  "lastChanged":  "Diubah oleh {name} pada {when}",
+                  "lastChangedUnknown":  "Terakhir diubah pada {when}",
+                  "statusInitial":  "Status awal"
               },
     "notifications":  {
                           "title":  "Notifikasi",

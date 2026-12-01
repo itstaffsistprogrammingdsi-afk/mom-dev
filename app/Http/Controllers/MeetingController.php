@@ -38,14 +38,16 @@ class MeetingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'division', 'topic', 'status', 'type', 'document_type', 'from', 'to']);
+        $filters = $request->only(['search', 'scope', 'division', 'topic', 'status', 'type', 'document_type', 'from', 'to']);
+        $scope = in_array($filters['scope'] ?? null, ['all', 'involved', 'mine'], true) ? $filters['scope'] : 'all';
+        $filters['scope'] = $scope;
 
         $search = trim((string) ($filters['search'] ?? ''));
+        $base = $this->applyMeetingScope(Meeting::query()->visibleTo($user), $scope, $user);
 
         if ($search !== '') {
-            $meetings = Meeting::query()
-                ->visibleTo($user)
-                ->filter(collect($filters)->except('search')->all())
+            $meetings = (clone $base)
+                ->filter(collect($filters)->except(['search', 'scope'])->all())
                 ->searchText($search)
                 ->select([
                     'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
@@ -57,9 +59,8 @@ class MeetingController extends Controller
                 ->paginate(12)
                 ->withQueryString();
         } else {
-            $meetings = Meeting::query()
-                ->visibleTo($user)
-                ->filter($filters)
+            $meetings = $base
+                ->filter(collect($filters)->except('scope')->all())
                 ->select([
                     'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
                     'scheduled_at', 'status', 'confidentiality',
@@ -553,9 +554,25 @@ class MeetingController extends Controller
         return back()->with('success', "Versi {$version->version} dipulihkan.");
     }
 
-    /**
-     * @return array{value: string, from: string, changed: bool, allowed: bool}
-     */
+    private function applyMeetingScope(Builder $query, string $scope, User $user): Builder
+    {
+        return match ($scope) {
+            'mine' => $query->where('created_by', $user->id),
+            'involved' => $query
+                ->where('created_by', '!=', $user->id)
+                ->where(function (Builder $query) use ($user) {
+                    $query->where('approver_id', $user->id)
+                        ->orWhereHas('participants', fn (Builder $participant) => $participant->where('user_id', $user->id))
+                        ->orWhereHas('admins', fn (Builder $admin) => $admin->where('user_id', $user->id))
+                        ->orWhereHas('tags', fn (Builder $tag) => $tag
+                            ->where('type', 'person')
+                            ->where('target_id', $user->id))
+                        ->orWhereHas('actionItems', fn (Builder $item) => $item->where('pic_id', $user->id));
+                }),
+            default => $query,
+        };
+    }
+
     /**
      * @return \Illuminate\Database\Eloquent\Collection<int, Division>
      */
@@ -595,6 +612,9 @@ class MeetingController extends Controller
         }
     }
 
+    /**
+     * @return array{value: string, from: string, changed: bool, allowed: bool}
+     */
     private function resolveConfidentiality(Request $request, Meeting $meeting, ?string $requested): array
     {
         $current = $meeting->confidentiality->value;

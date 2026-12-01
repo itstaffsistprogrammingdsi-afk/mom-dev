@@ -134,6 +134,23 @@
                      "title":  "Documents",
                      "description":  "Minutes, proposals, reports, and brochures you can access.",
                      "new":  "New minutes",
+                     "scope":  {
+                                   "aria":  "Document scope",
+                                   "all":  "All documents",
+                                   "involved":  "I'm involved",
+                                   "mine":  "I created",
+                                   "allDescription":  "Every document you can access.",
+                                   "involvedDescription":  "Documents where you are a participant, approver, document admin, or follow-up PIC.",
+                                   "mineDescription":  "Documents you created yourself."
+                               },
+                     "emptyScope":  {
+                                        "all":  "No documents yet",
+                                        "allBody":  "Documents you can access will appear here.",
+                                        "involved":  "No documents involve you yet",
+                                        "involvedBody":  "Documents where you are a participant, approver, document admin, or follow-up PIC will appear here.",
+                                        "mine":  "You have not created any documents",
+                                        "mineBody":  "Documents you create will appear here."
+                                    },
                      "listTitle":  "Document list",
                      "count":  "{n} documents",
                      "countFiltered":  "{n} filtered documents",
@@ -213,7 +230,10 @@
                   "response":  "Response",
                   "status":  "Status",
                   "notulen":  "Minutes",
-                  "selectAll":  "Select all tasks"
+                  "selectAll":  "Select all tasks",
+                  "lastChanged":  "Changed by {name} on {when}",
+                  "lastChangedUnknown":  "Last changed on {when}",
+                  "statusInitial":  "Initial status"
               },
     "notifications":  {
                           "title":  "Notifications",

@@ -53,6 +53,7 @@ function dateParts(value?: string | null): { day: string; month: string } {
 
 const filters = reactive({
     search: props.filters.search ?? '',
+    scope: props.filters.scope ?? 'all',
     division: props.filters.division ?? '',
     topic: props.filters.topic ?? '',
     status: props.filters.status ?? '',
@@ -66,6 +67,56 @@ const isLoading = ref(false);
 const showFilters = ref(false);
 const toast = useToast();
 const { t, locale } = useI18n();
+
+const scopeTabs = computed(() => [
+    {
+        value: 'all',
+        label: t('meetings.scope.all'),
+        description: t('meetings.scope.allDescription'),
+    },
+    {
+        value: 'involved',
+        label: t('meetings.scope.involved'),
+        description: t('meetings.scope.involvedDescription'),
+    },
+    {
+        value: 'mine',
+        label: t('meetings.scope.mine'),
+        description: t('meetings.scope.mineDescription'),
+    },
+]);
+
+const activeScope = computed(() => scopeTabs.value.find((tab) => tab.value === filters.scope) ?? scopeTabs.value[0]);
+
+const scopeEmptyCopy = computed(() => {
+    if (filters.scope === 'involved') {
+        return {
+            title: t('meetings.emptyScope.involved'),
+            body: t('meetings.emptyScope.involvedBody'),
+        };
+    }
+
+    if (filters.scope === 'mine') {
+        return {
+            title: t('meetings.emptyScope.mine'),
+            body: t('meetings.emptyScope.mineBody'),
+        };
+    }
+
+    return {
+        title: t('meetings.emptyScope.all'),
+        body: t('meetings.emptyScope.allBody'),
+    };
+});
+
+function setScope(value: string) {
+    if (filters.scope === value) {
+        return;
+    }
+
+    filters.scope = value;
+    applyFilters();
+}
 
 const activeFilterCount = computed(() => {
     return ['division', 'topic', 'status', 'type', 'document_type', 'from', 'to'].filter((key) => filters[key as keyof typeof filters]).length;
@@ -186,7 +237,10 @@ const activeFilterChips = computed<{ key: FilterKey; label: string }[]>(() => {
     }
 
     if (filters.document_type) {
-        chips.push({ key: 'document_type', label: `${t('meetings.filters.documentType')}: ${documentTypeLabels[filters.document_type] ?? filters.document_type}` });
+        chips.push({
+            key: 'document_type',
+            label: `${t('meetings.filters.documentType')}: ${documentTypeLabels[filters.document_type] ?? filters.document_type}`,
+        });
     }
 
     if (filters.type) {
@@ -216,7 +270,8 @@ function clearFilter(key: FilterKey) {
 function applyFilters() {
     showFilters.value = false;
     isLoading.value = true;
-    router.get(route('meetings.index'), { ...filters }, {
+    const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '' && value !== null && value !== undefined));
+    router.get(route('meetings.index'), params, {
         preserveState: true,
         replace: true,
         only: ['meetings', 'filters'],
@@ -271,6 +326,29 @@ function resetFilters() {
                 </template>
             </PageHeader>
 
+            <section class="rounded-lg border border-border bg-card px-2 py-2">
+                <div class="flex flex-wrap gap-1" role="tablist" :aria-label="t('meetings.scope.aria')">
+                    <button
+                        v-for="tab in scopeTabs"
+                        :key="tab.value"
+                        type="button"
+                        role="tab"
+                        :aria-selected="filters.scope === tab.value"
+                        :title="tab.description"
+                        class="inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        :class="
+                            filters.scope === tab.value
+                                ? 'bg-secondary text-secondary-foreground'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        "
+                        @click="setScope(tab.value)"
+                    >
+                        {{ tab.label }}
+                    </button>
+                </div>
+                <p class="px-2 pt-2 text-xs leading-5 text-muted-foreground">{{ activeScope.description }}</p>
+            </section>
+
             <form class="space-y-3" @submit.prevent="applyFilters">
                 <div class="flex flex-col gap-2 sm:flex-row">
                     <div class="relative min-w-0 flex-1">
@@ -297,10 +375,18 @@ function resetFilters() {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <Button type="button" variant="outline" class="flex-1 sm:flex-none" :aria-expanded="showFilters" @click="showFilters = !showFilters">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="flex-1 sm:flex-none"
+                            :aria-expanded="showFilters"
+                            @click="showFilters = !showFilters"
+                        >
                             <SlidersHorizontal class="size-4" aria-hidden="true" />
                             {{ t('common.filter') }}
-                            <span v-if="activeFilterCount" class="rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{{ activeFilterCount }}</span>
+                            <span v-if="activeFilterCount" class="rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{{
+                                activeFilterCount
+                            }}</span>
                         </Button>
                         <Button type="button" variant="outline" class="flex-1 sm:flex-none" @click="presetDialogOpen = true">
                             <Bookmark class="size-4" aria-hidden="true" />
@@ -340,7 +426,9 @@ function resetFilters() {
                             <Label for="filter-division">{{ t('meetings.filters.division') }}</Label>
                             <Select id="filter-division" v-model="filters.division">
                                 <option value="">{{ t('meetings.filters.allDivisions') }}</option>
-                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">{{ division.name }}</option>
+                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
+                                    {{ division.name }}
+                                </option>
                             </Select>
                         </div>
 
@@ -356,7 +444,9 @@ function resetFilters() {
                             <Label for="filter-document-type">{{ t('meetings.filters.documentType') }}</Label>
                             <Select id="filter-document-type" v-model="filters.document_type">
                                 <option value="">{{ t('meetings.filters.allTypes') }}</option>
-                                <option v-for="type in props.documentTypes" :key="type.value" :value="type.value">{{ documentTypeLabels[type.value] ?? type.label }}</option>
+                                <option v-for="type in props.documentTypes" :key="type.value" :value="type.value">
+                                    {{ documentTypeLabels[type.value] ?? type.label }}
+                                </option>
                             </Select>
                         </div>
 
@@ -438,10 +528,14 @@ function resetFilters() {
             </div>
 
             <div class="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-semibold text-foreground">{{ t('meetings.listTitle') }}</h2>
-                    <p class="text-xs text-muted-foreground">
-                        {{ activeFilterChips.length ? t('meetings.countFiltered', { n: props.meetings.total }) : t('meetings.count', { n: props.meetings.total }) }}
+                <div class="min-w-0">
+                    <h2 class="text-sm font-semibold text-foreground">{{ activeScope.label }}</h2>
+                    <p class="mt-0.5 text-xs text-muted-foreground">
+                        {{
+                            activeFilterChips.length
+                                ? t('meetings.countFiltered', { n: props.meetings.total })
+                                : t('meetings.count', { n: props.meetings.total })
+                        }}
                     </p>
                 </div>
             </div>
@@ -460,8 +554,8 @@ function resetFilters() {
             <EmptyState
                 v-else-if="props.meetings.data.length === 0"
                 :icon="FileText"
-                :title="t('meetings.emptyTitle')"
-                :description="t('meetings.emptyBody')"
+                :title="scopeEmptyCopy.title"
+                :description="scopeEmptyCopy.body"
             >
                 <div class="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" @click="resetFilters">
