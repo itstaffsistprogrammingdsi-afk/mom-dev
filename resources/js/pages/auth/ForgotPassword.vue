@@ -2,6 +2,9 @@
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Mail, Send } from 'lucide-vue-next';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 defineProps<{
     status?: string;
@@ -17,8 +20,8 @@ const submit = () => {
 </script>
 
 <template>
-    <AuthLayout title="Lupa kata sandi" description="Masukkan alamat email Anda untuk menerima tautan pengaturan ulang kata sandi.">
-        <Head title="Lupa kata sandi" />
+    <AuthLayout :title="t('auth.forgotTitle')" :description="t('auth.forgotDescription')">
+        <Head :title="t('auth.forgotHead')" />
 
         <div
             v-if="status"
@@ -29,7 +32,7 @@ const submit = () => {
 
         <form class="login-form" @submit.prevent="submit">
             <div class="field-group">
-                <label for="email">Email</label>
+                <label for="email">{{ t('auth.email') }}</label>
                 <div class="input-wrap" :class="{ 'has-error': form.errors.email }">
                     <Mail class="field-icon" aria-hidden="true" />
                     <input
@@ -39,7 +42,7 @@ const submit = () => {
                         required
                         autofocus
                         autocomplete="email"
-                        placeholder="nama@instansi.go.id"
+                        :placeholder="t('auth.emailPlaceholder')"
                         :aria-invalid="!!form.errors.email"
                         aria-describedby="email-error"
                     />
@@ -48,15 +51,15 @@ const submit = () => {
             </div>
 
             <button type="submit" class="primary-button" :class="{ 'is-loading': form.processing }" :disabled="form.processing">
-                <span class="button-label">Kirim tautan reset</span>
+                <span class="button-label">{{ t('auth.sendReset') }}</span>
                 <Send class="button-arrow" aria-hidden="true" />
                 <span class="button-spinner" aria-hidden="true"></span>
             </button>
         </form>
 
         <p class="signup-note">
-            Ingat kata sandi Anda?
-            <Link :href="route('login')" class="text-link">Masuk</Link>
+            {{ t('auth.rememberQuestion') }}
+            <Link :href="route('login')" class="text-link">{{ t('auth.login') }}</Link>
         </p>
     </AuthLayout>
 </template>

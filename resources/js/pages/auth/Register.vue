@@ -25,12 +25,12 @@ const submit = () => {
 </script>
 
 <template>
-    <AuthBase kicker="Akun baru" title="Buat akun" description="Lengkapi data berikut untuk mulai menggunakan sistem.">
-        <Head title="Daftar" />
+    <AuthBase :kicker="t('auth.registerKicker')" :title="t('auth.registerTitle')" :description="t('auth.registerDescription')">
+        <Head :title="t('auth.registerHead')" />
 
         <form class="login-form" @submit.prevent="submit">
             <div class="field-group">
-                <label for="name">Nama lengkap</label>
+                <label for="name">{{ t('auth.name') }}</label>
                 <div class="input-wrap" :class="{ 'has-error': form.errors.name }">
                     <UserRound class="field-icon" aria-hidden="true" />
                     <input
@@ -41,7 +41,7 @@ const submit = () => {
                         autofocus
                         tabindex="1"
                         autocomplete="name"
-                        placeholder="Nama lengkap"
+                        :placeholder="t('auth.namePlaceholder')"
                         :aria-invalid="!!form.errors.name"
                         aria-describedby="name-error"
                     />
@@ -50,7 +50,7 @@ const submit = () => {
             </div>
 
             <div class="field-group">
-                <label for="email">Email</label>
+                <label for="email">{{ t('auth.email') }}</label>
                 <div class="input-wrap" :class="{ 'has-error': form.errors.email }">
                     <Mail class="field-icon" aria-hidden="true" />
                     <input
@@ -60,7 +60,7 @@ const submit = () => {
                         required
                         tabindex="2"
                         autocomplete="email"
-                        placeholder="nama@instansi.go.id"
+                        :placeholder="t('auth.emailPlaceholder')"
                         :aria-invalid="!!form.errors.email"
                         aria-describedby="email-error"
                     />
@@ -69,7 +69,7 @@ const submit = () => {
             </div>
 
             <div class="field-group">
-                <label for="password">Kata sandi</label>
+                <label for="password">{{ t('auth.password') }}</label>
                 <div class="input-wrap" :class="{ 'has-error': form.errors.password }">
                     <LockKeyhole class="field-icon" aria-hidden="true" />
                     <input
@@ -79,14 +79,14 @@ const submit = () => {
                         required
                         tabindex="3"
                         autocomplete="new-password"
-                        placeholder="Minimal 8 karakter"
+                        :placeholder="t('auth.newPasswordPlaceholder')"
                         :aria-invalid="!!form.errors.password"
                         aria-describedby="password-error"
                     />
                     <button
                         type="button"
                         class="password-toggle"
-                        :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                        :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
                         @click="showPassword = !showPassword"
                     >
                         <EyeOff v-if="showPassword" aria-hidden="true" />
@@ -97,7 +97,7 @@ const submit = () => {
             </div>
 
             <div class="field-group">
-                <label for="password_confirmation">Konfirmasi kata sandi</label>
+                <label for="password_confirmation">{{ t('auth.confirmPassword') }}</label>
                 <div class="input-wrap" :class="{ 'has-error': form.errors.password_confirmation }">
                     <LockKeyhole class="field-icon" aria-hidden="true" />
                     <input
@@ -107,14 +107,14 @@ const submit = () => {
                         required
                         tabindex="4"
                         autocomplete="new-password"
-                        placeholder="Ulangi kata sandi"
+                        :placeholder="t('auth.confirmPlaceholder')"
                         :aria-invalid="!!form.errors.password_confirmation"
                         aria-describedby="password-confirmation-error"
                     />
                     <button
                         type="button"
                         class="password-toggle"
-                        :aria-label="showConfirmation ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'"
+                        :aria-label="showConfirmation ? t('auth.hideConfirm') : t('auth.showConfirm')"
                         @click="showConfirmation = !showConfirmation"
                     >
                         <EyeOff v-if="showConfirmation" aria-hidden="true" />
@@ -125,15 +125,15 @@ const submit = () => {
             </div>
 
             <button type="submit" class="primary-button" :class="{ 'is-loading': form.processing }" :disabled="form.processing" tabindex="5">
-                <span class="button-label">Buat akun</span>
+                <span class="button-label">{{ t('auth.registerSubmit') }}</span>
                 <UserRoundPlus class="button-arrow" aria-hidden="true" />
                 <span class="button-spinner" aria-hidden="true"></span>
             </button>
         </form>
 
         <p class="signup-note">
-            Sudah punya akun?
-            <Link :href="route('login')" class="text-link">Masuk</Link>
+            {{ t('auth.haveAccount') }}
+            <Link :href="route('login')" class="text-link">{{ t('auth.login') }}</Link>
         </p>
         <p class="copyright">&copy; {{ year }} {{ t('app.name') }}. Workspace for better meetings.</p>
     </AuthBase>

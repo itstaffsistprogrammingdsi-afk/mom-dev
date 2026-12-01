@@ -6,6 +6,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
     preferences: {
@@ -19,7 +21,9 @@ const props = defineProps<{
     };
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Preferensi Notifikasi', href: '/settings/notifikasi' }];
+const { t } = useI18n();
+
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('settings.notifications.breadcrumb'), href: '/settings/notifikasi' }]);
 
 const form = useForm({
     email: props.preferences.email,
@@ -31,11 +35,23 @@ const form = useForm({
     },
 });
 
-const categoryLabels = [
-    { key: 'meeting' as const, title: 'Notulen & approval', description: 'Finalisasi, permintaan approval, dan resume AI selesai.' },
-    { key: 'action_item' as const, title: 'Action item', description: 'Penugasan, pengingat tenggat, dan respons PIC.' },
-    { key: 'quick_note' as const, title: 'Quick Note', description: 'Sebutan dan respons pada catatan cepat.' },
-];
+const categoryLabels = computed(() => [
+    {
+        key: 'meeting' as const,
+        title: t('settings.notifications.meetingTitle'),
+        description: t('settings.notifications.meetingBody'),
+    },
+    {
+        key: 'action_item' as const,
+        title: t('settings.notifications.actionTitle'),
+        description: t('settings.notifications.actionBody'),
+    },
+    {
+        key: 'quick_note' as const,
+        title: t('settings.notifications.quickNoteTitle'),
+        description: t('settings.notifications.quickNoteBody'),
+    },
+]);
 
 function submit() {
     form.put(route('notification-preferences.update'), { preserveScroll: true });
@@ -43,54 +59,47 @@ function submit() {
 </script>
 
 <template>
-    <Head title="Preferensi Notifikasi" />
+    <Head :title="t('settings.notifications.breadcrumb')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <SettingsLayout>
             <form class="space-y-6" @submit.prevent="submit">
-                <HeadingSmall
-                    title="Preferensi Notifikasi"
-                    description="Pilih kanal dan jenis pemberitahuan yang ingin Anda terima."
-                />
+                <HeadingSmall :title="t('settings.notifications.title')" :description="t('settings.notifications.description')" />
 
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Kanal</CardTitle>
+                        <CardTitle class="text-base">{{ t('settings.notifications.channel') }}</CardTitle>
                     </CardHeader>
                     <CardContent class="space-y-4">
                         <label class="flex items-start gap-3">
                             <input v-model="form.in_app" type="checkbox" class="mt-1 size-4 rounded border-input accent-primary" />
                             <span>
-                                <span class="block text-sm font-medium">Notifikasi dalam aplikasi</span>
-                                <span class="block text-sm text-muted-foreground">Tampil di lonceng dan halaman Notifikasi.</span>
+                                <span class="block text-sm font-medium">{{ t('settings.notifications.inAppTitle') }}</span>
+                                <span class="block text-sm text-muted-foreground">{{ t('settings.notifications.inAppBody') }}</span>
                             </span>
                         </label>
 
                         <label class="flex items-start gap-3">
                             <input v-model="form.email" type="checkbox" class="mt-1 size-4 rounded border-input accent-primary" />
                             <span>
-                                <span class="block text-sm font-medium">Salinan email</span>
-                                <span class="block text-sm text-muted-foreground">Kirim juga ke email terdaftar sesuai preferensi SMTP.</span>
+                                <span class="block text-sm font-medium">{{ t('settings.notifications.emailTitle') }}</span>
+                                <span class="block text-sm text-muted-foreground">{{ t('settings.notifications.emailBody') }}</span>
                             </span>
                         </label>
 
                         <p class="rounded-md border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                            Peringatan sistem untuk admin (AI gagal, queue bermasalah) selalu tampil di aplikasi.
+                            {{ t('settings.notifications.systemNote') }}
                         </p>
                     </CardContent>
                 </Card>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle class="text-base">Jenis notifikasi</CardTitle>
+                        <CardTitle class="text-base">{{ t('settings.notifications.types') }}</CardTitle>
                     </CardHeader>
                     <CardContent class="space-y-4">
                         <label v-for="category in categoryLabels" :key="category.key" class="flex items-start gap-3">
-                            <input
-                                v-model="form.categories[category.key]"
-                                type="checkbox"
-                                class="mt-1 size-4 rounded border-input accent-primary"
-                            />
+                            <input v-model="form.categories[category.key]" type="checkbox" class="mt-1 size-4 rounded border-input accent-primary" />
                             <span>
                                 <span class="block text-sm font-medium">{{ category.title }}</span>
                                 <span class="block text-sm text-muted-foreground">{{ category.description }}</span>
@@ -99,7 +108,7 @@ function submit() {
                     </CardContent>
                 </Card>
 
-                <Button type="submit" :loading="form.processing">Simpan preferensi</Button>
+                <Button type="submit" :loading="form.processing">{{ t('settings.notifications.save') }}</Button>
             </form>
         </SettingsLayout>
     </AppLayout>

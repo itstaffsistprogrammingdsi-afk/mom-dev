@@ -4,7 +4,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { TransitionRoot } from '@headlessui/vue';
 import { Head, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import HeadingSmall from '@/components/HeadingSmall.vue';
 import { Button } from '@/components/ui/button';
@@ -18,12 +19,14 @@ interface Props {
 
 defineProps<Props>();
 
-const breadcrumbItems: BreadcrumbItem[] = [
+const { t } = useI18n();
+
+const breadcrumbItems = computed<BreadcrumbItem[]>(() => [
     {
-        title: 'Pengaturan Kata Sandi',
+        title: t('settings.password.breadcrumb'),
         href: '/settings/password',
     },
-];
+]);
 
 const passwordInput = ref<HTMLInputElement>();
 const currentPasswordInput = ref<HTMLInputElement>();
@@ -59,15 +62,15 @@ const updatePassword = () => {
 
 <template>
     <AppLayout :breadcrumbs="breadcrumbItems">
-        <Head title="Pengaturan Kata Sandi" />
+        <Head :title="t('settings.password.breadcrumb')" />
 
         <SettingsLayout>
             <div class="space-y-6">
-                <HeadingSmall title="Perbarui kata sandi" description="Gunakan kata sandi yang panjang dan unik agar akun Anda tetap aman." />
+                <HeadingSmall :title="t('settings.password.title')" :description="t('settings.password.description')" />
 
                 <form @submit.prevent="updatePassword" class="space-y-6">
                     <div class="grid gap-2">
-                        <Label for="current_password">Kata sandi saat ini</Label>
+                        <Label for="current_password">{{ t('settings.password.current') }}</Label>
                         <Input
                             id="current_password"
                             ref="currentPasswordInput"
@@ -75,13 +78,13 @@ const updatePassword = () => {
                             type="password"
                             class="mt-1 block w-full"
                             autocomplete="current-password"
-                            placeholder="Masukkan kata sandi saat ini"
+                            :placeholder="t('settings.password.currentPlaceholder')"
                         />
                         <InputError :message="form.errors.current_password" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="password">Kata sandi baru</Label>
+                        <Label for="password">{{ t('settings.password.new') }}</Label>
                         <Input
                             id="password"
                             ref="passwordInput"
@@ -89,26 +92,26 @@ const updatePassword = () => {
                             type="password"
                             class="mt-1 block w-full"
                             autocomplete="new-password"
-                            placeholder="Minimal 8 karakter"
+                            :placeholder="t('settings.password.newPlaceholder')"
                         />
                         <InputError :message="form.errors.password" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="password_confirmation">Konfirmasi kata sandi baru</Label>
+                        <Label for="password_confirmation">{{ t('settings.password.confirm') }}</Label>
                         <Input
                             id="password_confirmation"
                             v-model="form.password_confirmation"
                             type="password"
                             class="mt-1 block w-full"
                             autocomplete="new-password"
-                            placeholder="Ulangi kata sandi baru"
+                            :placeholder="t('settings.password.confirmPlaceholder')"
                         />
                         <InputError :message="form.errors.password_confirmation" />
                     </div>
 
                     <div class="flex items-center gap-4">
-                        <Button :disabled="form.processing">Simpan kata sandi</Button>
+                        <Button :disabled="form.processing">{{ t('settings.password.submit') }}</Button>
 
                         <TransitionRoot
                             :show="form.recentlySuccessful"
@@ -117,7 +120,7 @@ const updatePassword = () => {
                             leave="transition ease-in-out"
                             leave-to="opacity-0"
                         >
-                            <p class="text-sm text-muted-foreground">Tersimpan</p>
+                            <p class="text-sm text-muted-foreground">{{ t('settings.password.saved') }}</p>
                         </TransitionRoot>
                     </div>
                 </form>
