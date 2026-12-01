@@ -105,12 +105,12 @@ Dijalankan pada `https://mom.techfiqs.com/login` setelah perbaikan:
 
 | Kategori | Sebelum | Sesudah |
 |---|---:|---:|
-| Performance | 88 | 94–97 |
+| Performance | 88 | 91 |
 | Accessibility | 96 | 100 |
 | Best Practices | 100 | 100 |
 | PWA | Manual: manifest, service worker, ikon, theme-color tersedia | Manual: aset tersedia dan MIME manifest diperbaiki menjadi `application/manifest+json` |
 
-Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx: performa naik dari 88 ke 94–97 (variasi antar-run), aksesibilitas 100.
+Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx, HTTP/2, cache immutable, dan pemisahan chunk pemilih tema/bahasa: performa 91 (variasi 90–97 antar-run), aksesibilitas 100.
 
 ## Perbaikan yang diterapkan pada pass ini
 
@@ -142,6 +142,9 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 - Uji keyboard dialog: Escape menutup dialog dan fokus kembali ke halaman.
 - Uji keyboard editor tabel: Tab berpindah kolom (1 → 2), Enter berpindah baris (2 → 3).
 - Audit aksesibilitas Lighthouse: **100** untuk dashboard, dokumen, detail dokumen, tindak lanjut, catatan cepat, pengguna admin, dan pengaturan pada tema terang maupun gelap.
+- Pemilih tema dan bahasa memakai kontrol native sehingga chunk login turun dari sekitar 115 KB menjadi 5 KB.
+- Cookie `locale` dikecualikan dari enkripsi Laravel agar pilihan bahasa tamu benar-benar diingat server.
+- Nginx memakai HTTP/2 dan `Cache-Control: public, max-age=31536000, immutable` untuk aset `/build/`.
 
 ## Verifikasi aksesibilitas
 
@@ -165,6 +168,6 @@ Lighthouse aksesibilitas dijalankan pada aplikasi lokal setelah login:
 
 ## Pekerjaan lanjutan
 
-- Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login (Radix dropdown dan locale bundle adalah kandidat utama).
+- Lighthouse performance: bundle locale masih memuat dua bahasa sekaligus; pertimbangkan pemuatan locale secara lazy jika ingin menekan JS awal lebih jauh.
 - Pertimbangkan virtualisasi daftar bila jumlah dokumen sudah sangat besar.
 - Audit berkala aksesibilitas saat menambah komponen baru.
