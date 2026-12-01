@@ -21,6 +21,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(SuperAdminSeeder::class);
+
         $divisions = collect([
             ['name' => 'Sekretariat & Umum', 'description' => 'Administrasi, notulensi, dan koordinasi lintas divisi.'],
             ['name' => 'Keuangan', 'description' => 'Anggaran, realisasi, dan pelaporan keuangan.'],
@@ -36,9 +38,9 @@ class DatabaseSeeder extends Seeder
         $users = collect([
             ['name' => 'Admin Sistem', 'email' => 'admin@mom.test', 'role' => 'admin', 'division' => 'Teknologi Informasi', 'job_title' => 'Administrator Sistem'],
             ['name' => 'Rina Notulis', 'email' => 'notulis@mom.test', 'role' => 'notulis', 'division' => 'Sekretariat & Umum', 'job_title' => 'Sekretaris'],
-            ['name' => 'Budi Manajer', 'email' => 'manager@mom.test', 'role' => 'notulis', 'division' => 'Teknologi Informasi', 'job_title' => 'Kepala Divisi IT'],
-            ['name' => 'Sari Keuangan', 'email' => 'keuangan@mom.test', 'role' => 'member', 'division' => 'Keuangan', 'job_title' => 'Kepala Divisi Keuangan'],
-            ['name' => 'Dewi SDM', 'email' => 'hr@mom.test', 'role' => 'member', 'division' => 'Sumber Daya Manusia', 'job_title' => 'Kepala Divisi SDM'],
+            ['name' => 'Budi Manajer', 'email' => 'manager@mom.test', 'role' => 'manager', 'division' => 'Teknologi Informasi', 'job_title' => 'Kepala Divisi IT'],
+            ['name' => 'Sari Keuangan', 'email' => 'keuangan@mom.test', 'role' => 'manager', 'division' => 'Keuangan', 'job_title' => 'Kepala Divisi Keuangan'],
+            ['name' => 'Dewi SDM', 'email' => 'hr@mom.test', 'role' => 'manager', 'division' => 'Sumber Daya Manusia', 'job_title' => 'Kepala Divisi SDM'],
             ['name' => 'Andi Staf', 'email' => 'staff@mom.test', 'role' => 'member', 'division' => 'Teknologi Informasi', 'job_title' => 'Staf IT'],
             ['name' => 'Dewi Direksi', 'email' => 'direksi@mom.test', 'role' => 'reader', 'division' => 'Sekretariat & Umum', 'job_title' => 'Direktur'],
         ])->mapWithKeys(function (array $data) use ($divisions) {

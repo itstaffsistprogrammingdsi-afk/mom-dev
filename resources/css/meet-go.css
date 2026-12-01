@@ -1,0 +1,416 @@
+/* Meet-Go floating mascot widget */
+.meetgo-widget,
+.meetgo-widget * {
+    box-sizing: border-box;
+}
+
+.meetgo-widget {
+    --meetgo-blue: #1769e8;
+    --meetgo-blue-dark: #1048b5;
+    --meetgo-ink: #17264b;
+    --meetgo-muted: #64748b;
+    --meetgo-surface: #ffffff;
+    --meetgo-border: #e5edfa;
+    position: fixed;
+    right: clamp(16px, 3vw, 30px);
+    bottom: clamp(16px, 3vh, 28px);
+    z-index: 45;
+    color: var(--meetgo-ink);
+    font-family: var(--font-sans, Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
+}
+
+.meetgo-widget__panel {
+    position: absolute;
+    right: 2px;
+    bottom: calc(100% + 16px);
+    display: flex;
+    flex-direction: column;
+    width: min(380px, calc(100vw - 32px));
+    max-height: min(570px, calc(100dvh - 112px));
+    overflow: hidden;
+    background: var(--meetgo-surface);
+    border: 1px solid var(--meetgo-border);
+    border-radius: 24px;
+    box-shadow: 0 22px 65px rgba(19, 50, 105, 0.2);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(12px) scale(0.98);
+    transform-origin: bottom right;
+    transition:
+        opacity 180ms ease,
+        transform 180ms ease,
+        visibility 180ms ease;
+}
+
+.meetgo-widget.is-open .meetgo-widget__panel {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+}
+
+.meetgo-widget__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 18px;
+    color: #fff;
+    background: linear-gradient(120deg, #1254ca 0%, #1685f5 100%);
+}
+
+.meetgo-widget__brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.meetgo-widget__brand-mark {
+    display: grid;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    color: var(--meetgo-blue);
+    background: #fff;
+    border-radius: 13px;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: -2px;
+}
+
+.meetgo-widget__brand-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.meetgo-widget__brand-copy strong {
+    font-size: 15px;
+    line-height: 1.2;
+    font-weight: 800;
+}
+
+.meetgo-widget__brand-copy span {
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+.meetgo-widget__close {
+    display: grid;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    padding: 0;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 11px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 22px;
+    line-height: 1;
+    transition:
+        background 150ms ease,
+        transform 150ms ease;
+}
+
+.meetgo-widget__close:hover {
+    background: rgba(255, 255, 255, 0.25);
+    transform: rotate(90deg);
+}
+
+.meetgo-widget__content {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    padding: 18px 18px 16px;
+}
+
+.meetgo-widget__mascot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    height: 190px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #eff7ff 0%, #ffffff 100%);
+    border: 1px solid #e6f1ff;
+    border-radius: 18px;
+}
+
+.meetgo-widget__mascot picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.meetgo-widget__mascot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+
+.meetgo-widget__message {
+    min-width: 0;
+}
+
+.meetgo-widget__eyebrow {
+    display: inline-block;
+    margin-bottom: 7px;
+    color: var(--meetgo-blue);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.meetgo-widget__message h3 {
+    margin: 0 0 7px;
+    color: var(--meetgo-ink);
+    font-size: 19px;
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+}
+
+.meetgo-widget__message p {
+    margin: 0;
+    color: var(--meetgo-muted);
+    font-size: 12px;
+    line-height: 1.65;
+}
+
+.meetgo-widget__actions {
+    display: grid;
+    gap: 8px;
+    padding: 0 18px 18px;
+}
+
+.meetgo-widget__action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 10px 13px;
+    color: var(--meetgo-ink);
+    background: #f6f9ff;
+    border: 1px solid #e7efff;
+    border-radius: 13px;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 700;
+    transition:
+        border-color 150ms ease,
+        background 150ms ease,
+        transform 150ms ease;
+}
+
+.meetgo-widget__action::after {
+    content: '→';
+    color: var(--meetgo-blue);
+    font-size: 18px;
+    line-height: 1;
+}
+
+.meetgo-widget__action:hover {
+    background: #edf5ff;
+    border-color: #bcd7ff;
+    transform: translateY(-1px);
+}
+
+.meetgo-widget__footer {
+    padding: 11px 18px;
+    color: #71819c;
+    background: #f8faff;
+    border-top: 1px solid #edf2fa;
+    text-align: center;
+    font-size: 10px;
+}
+
+.meetgo-widget__trigger {
+    position: relative;
+    display: block;
+    width: 82px;
+    height: 82px;
+    padding: 0;
+    overflow: hidden;
+    background: #eaf4ff;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 8px 28px rgba(20, 91, 190, 0.3);
+    cursor: pointer;
+    transition:
+        transform 180ms ease,
+        box-shadow 180ms ease;
+}
+
+.meetgo-widget__trigger:hover {
+    transform: translateY(-4px) scale(1.04);
+    box-shadow: 0 13px 32px rgba(20, 91, 190, 0.36);
+}
+
+.meetgo-widget__trigger:focus-visible,
+.meetgo-widget__close:focus-visible,
+.meetgo-widget__action:focus-visible {
+    outline: 3px solid #85bdff;
+    outline-offset: 3px;
+}
+
+.meetgo-widget__trigger picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.meetgo-widget__trigger img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 15%;
+    transform: scale(1.08);
+}
+
+.meetgo-widget__pulse {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 13px;
+    height: 13px;
+    background: #22c55e;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+    animation: meetgo-pulse 2s infinite;
+}
+
+.meetgo-widget__hint {
+    position: absolute;
+    right: 94px;
+    bottom: 23px;
+    width: max-content;
+    max-width: 180px;
+    padding: 9px 13px;
+    color: #fff;
+    background: #173b79;
+    border-radius: 12px 12px 3px 12px;
+    box-shadow: 0 5px 18px rgba(19, 50, 105, 0.18);
+    font-size: 11px;
+    font-weight: 700;
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+        opacity 150ms ease,
+        transform 150ms ease;
+    pointer-events: none;
+}
+
+.meetgo-widget.is-open .meetgo-widget__hint {
+    opacity: 0;
+    transform: translateY(5px);
+}
+
+@keyframes meetgo-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.45);
+    }
+    70% {
+        box-shadow: 0 0 0 8px rgba(34, 197, 94, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    }
+}
+
+@media (max-width: 480px) {
+    .meetgo-widget {
+        right: 14px;
+        bottom: 14px;
+    }
+
+    .meetgo-widget__panel {
+        right: -2px;
+        width: min(360px, calc(100vw - 28px));
+        max-height: calc(100dvh - 104px);
+        border-radius: 20px;
+    }
+
+    .meetgo-widget__content {
+        grid-template-columns: 96px minmax(0, 1fr);
+        gap: 11px;
+        padding: 14px;
+    }
+
+    .meetgo-widget__mascot {
+        height: 166px;
+    }
+
+    .meetgo-widget__message h3 {
+        font-size: 17px;
+    }
+
+    .meetgo-widget__actions {
+        padding: 0 14px 14px;
+    }
+
+    .meetgo-widget__trigger {
+        width: 70px;
+        height: 70px;
+    }
+
+    .meetgo-widget__hint {
+        right: 82px;
+        bottom: 19px;
+    }
+}
+
+@media (max-width: 767px) {
+    .meetgo-widget {
+        right: auto;
+        left: 14px;
+        bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+
+    .meetgo-widget__panel {
+        right: auto;
+        left: -2px;
+        width: min(360px, calc(100vw - 28px));
+        max-height: calc(100dvh - 12rem);
+        transform-origin: bottom left;
+    }
+
+    .meetgo-widget__trigger {
+        width: 62px;
+        height: 62px;
+    }
+
+    .meetgo-widget__hint {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .meetgo-widget *,
+    .meetgo-widget *::before,
+    .meetgo-widget *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+@media print {
+    .meetgo-widget {
+        display: none !important;
+    }
+}

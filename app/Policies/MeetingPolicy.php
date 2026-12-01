@@ -15,8 +15,7 @@ class MeetingPolicy
 
     public function view(User $user, Meeting $meeting): bool
     {
-        return $user->isAdmin()
-            || Meeting::query()->visibleTo($user)->whereKey($meeting->id)->exists();
+        return Meeting::query()->visibleTo($user)->whereKey($meeting->id)->exists();
     }
 
     public function create(User $user): bool
@@ -34,15 +33,37 @@ class MeetingPolicy
             return true;
         }
 
-        return ! $meeting->isFinal()
-            && ($meeting->created_by === $user->id || $user->canWriteMinutes());
+        if ($meeting->isFinal()) {
+            return false;
+        }
+
+        if ($user->isManager()) {
+            return $meeting->created_by === $user->id || $this->managesDivision($user, $meeting);
+        }
+
+        return $meeting->created_by === $user->id || $user->canWriteMinutes();
     }
 
     public function finalize(User $user, Meeting $meeting): bool
     {
         return ! $meeting->isLocked()
             && $this->view($user, $meeting)
-            && ($user->isAdmin() || $meeting->created_by === $user->id || $user->canWriteMinutes());
+            && ($user->isAdmin()
+                || $meeting->created_by === $user->id
+                || $this->managesDivision($user, $meeting)
+                || (! $user->isManager() && $user->canWriteMinutes()));
+    }
+
+    public function pushToTracko(User $user, Meeting $meeting): bool
+    {
+        if ($meeting->confidentiality === Confidentiality::Secret || $meeting->isLocked() || ! $this->view($user, $meeting)) {
+            return false;
+        }
+
+        return $user->isAdmin()
+            || $meeting->created_by === $user->id
+            || $this->managesDivision($user, $meeting)
+            || (! $user->isManager() && $user->canWriteMinutes());
     }
 
     public function share(User $user, Meeting $meeting): bool
@@ -52,16 +73,21 @@ class MeetingPolicy
         }
 
         if (in_array($meeting->confidentiality, [Confidentiality::Restricted, Confidentiality::Secret], true)) {
-            return $user->isAdmin() || $meeting->created_by === $user->id;
+            return $user->isAdmin()
+                || $meeting->created_by === $user->id
+                || $this->managesDivision($user, $meeting);
         }
 
-        return $user->isAdmin() || $meeting->created_by === $user->id || $user->canWriteMinutes();
+        return $user->isAdmin()
+            || $meeting->created_by === $user->id
+            || $this->managesDivision($user, $meeting)
+            || (! $user->isManager() && $user->canWriteMinutes());
     }
 
     public function changeConfidentiality(User $user, Meeting $meeting): bool
     {
         return $this->view($user, $meeting)
-            && ($user->isAdmin() || $meeting->created_by === $user->id);
+            && ($user->isAdmin() || $meeting->created_by === $user->id || $this->managesDivision($user, $meeting));
     }
 
     public function signCreator(User $user, Meeting $meeting): bool
@@ -73,7 +99,7 @@ class MeetingPolicy
     public function signApprover(User $user, Meeting $meeting): bool
     {
         return $this->view($user, $meeting)
-            && ($user->isAdmin() || $meeting->approved_by === $user->id);
+            && ($user->isAdmin() || $meeting->approver_id === $user->id);
     }
 
     public function lock(User $user, Meeting $meeting): bool
@@ -89,5 +115,12 @@ class MeetingPolicy
     public function delete(User $user, Meeting $meeting): bool
     {
         return $user->isAdmin();
+    }
+
+    private function managesDivision(User $user, Meeting $meeting): bool
+    {
+        return $user->isManager()
+            && $meeting->division_id !== null
+            && $user->managesDivision($meeting->division_id);
     }
 }

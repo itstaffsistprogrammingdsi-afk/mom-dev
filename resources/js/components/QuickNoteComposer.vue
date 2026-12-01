@@ -256,7 +256,69 @@ function submit() {
                         <p class="text-xs text-muted-foreground">Kosongkan untuk mengambil judul dari isi catatan.</p>
                     </div>
 
-                    <div class="mt-5 space-y-2">
+                    <div class="mt-5 border-t border-border/60 pt-5">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 class="text-sm font-semibold">Foto ide</h2>
+                                <p class="mt-1 text-xs leading-5 text-muted-foreground">
+                                    Ambil foto langsung dari kamera atau pilih gambar. Foto akan masuk ke isi catatan. Maksimal 5 MB.
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button type="button" variant="outline" @click="openCamera">
+                                    <Camera class="size-4" />
+                                    Ambil foto
+                                </Button>
+                                <Button type="button" variant="outline" @click="galleryInput?.click()">
+                                    <ImagePlus class="size-4" />
+                                    Pilih gambar
+                                </Button>
+                            </div>
+                        </div>
+
+                        <input
+                            ref="cameraInput"
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            class="sr-only"
+                            aria-label="Ambil foto dengan kamera"
+                            @change="onPhotoSelected"
+                        />
+                        <input
+                            ref="galleryInput"
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            class="sr-only"
+                            aria-label="Pilih gambar dari galeri"
+                            @change="onPhotoSelected"
+                        />
+
+                        <div
+                            v-if="imageCount > 0"
+                            class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/25 bg-success/10 p-3"
+                        >
+                            <p class="text-xs leading-5 text-success-strong">
+                                {{ imageCount }} foto sudah masuk ke isi catatan. Tambahkan keterangan atau tag di bawah foto, misalnya
+                                <span class="font-semibold">@nama yang kaya gini bagus</span>.
+                            </p>
+                            <Button type="button" variant="ghost" class="text-destructive-strong" @click="clearPhotos">
+                                <Trash2 class="size-4" />
+                                Hapus semua foto
+                            </Button>
+                        </div>
+                        <p v-else class="mt-3 text-xs leading-5 text-muted-foreground">
+                            Setelah Jepret, foto langsung masuk ke isi catatan. Kursor berada di bawah foto agar Anda bisa langsung menulis keterangan
+                            atau men-tag orang.
+                        </p>
+
+                        <p v-if="form.errors.photos" class="mt-2 text-xs font-medium text-destructive" role="alert">
+                            {{ form.errors.photos }}
+                        </p>
+                    </div>
+
+                    <div class="mt-5 space-y-2 border-t border-border/60 pt-5">
                         <div class="flex flex-wrap items-end justify-between gap-2">
                             <Label>Isi catatan</Label>
                             <p class="text-xs text-muted-foreground">
@@ -273,68 +335,6 @@ function submit() {
                             placeholder="Tulis inspirasi atau temuan cepat di sini..."
                         />
                     </div>
-                </section>
-
-                <section class="rounded-lg border border-border bg-card p-5 md:p-6">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h2 class="text-sm font-semibold">Foto ide</h2>
-                            <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                                Ambil foto langsung dari kamera atau pilih gambar. Foto akan masuk ke isi catatan. Maksimal 5 MB.
-                            </p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <Button type="button" variant="outline" @click="openCamera">
-                                <Camera class="size-4" />
-                                Ambil foto
-                            </Button>
-                            <Button type="button" variant="outline" @click="galleryInput?.click()">
-                                <ImagePlus class="size-4" />
-                                Pilih gambar
-                            </Button>
-                        </div>
-                    </div>
-
-                    <input
-                        ref="cameraInput"
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        class="sr-only"
-                        aria-label="Ambil foto dengan kamera"
-                        @change="onPhotoSelected"
-                    />
-                    <input
-                        ref="galleryInput"
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        class="sr-only"
-                        aria-label="Pilih gambar dari galeri"
-                        @change="onPhotoSelected"
-                    />
-
-                    <div
-                        v-if="imageCount > 0"
-                        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/25 bg-success/10 p-3"
-                    >
-                        <p class="text-xs leading-5 text-success-strong">
-                            {{ imageCount }} foto sudah masuk ke isi catatan. Tambahkan keterangan atau tag di bawah foto, misalnya
-                            <span class="font-semibold">@nama yang kaya gini bagus</span>.
-                        </p>
-                        <Button type="button" variant="ghost" class="text-destructive-strong" @click="clearPhotos">
-                            <Trash2 class="size-4" />
-                            Hapus semua foto
-                        </Button>
-                    </div>
-                    <p v-else class="mt-3 text-xs leading-5 text-muted-foreground">
-                        Setelah Jepret, foto langsung masuk ke isi catatan. Kursor berada di bawah foto agar Anda bisa langsung menulis keterangan
-                        atau men-tag orang.
-                    </p>
-
-                    <p v-if="form.errors.photos" class="mt-2 text-xs font-medium text-destructive" role="alert">
-                        {{ form.errors.photos }}
-                    </p>
                 </section>
             </div>
 

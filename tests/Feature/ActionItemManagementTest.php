@@ -94,7 +94,7 @@ class ActionItemManagementTest extends TestCase
         $this->assertFalse($item->is_overdue);
     }
 
-    public function test_board_view_returns_grouped_action_items(): void
+    public function test_index_lists_action_items_without_board_data(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
         $meeting = Meeting::factory()->create([
@@ -109,11 +109,42 @@ class ActionItemManagementTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('action-items.index', ['view' => 'board']))
+            ->get(route('action-items.index'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('ActionItems/Index')
-                ->where('view', 'board')
-                ->has('board.new', 1)
+                ->has('items.data', 1)
+                ->missing('board')
+                ->missing('view')
+            );
+    }
+
+    public function test_status_change_records_who_changed_it_and_when(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $item = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($notulis)
+            ->patch(route('action-items.status', $item), ['status' => 'in_progress'])
+            ->assertRedirect();
+
+        $item->refresh();
+
+        $this->assertSame($notulis->id, $item->status_changed_by);
+        $this->assertNotNull($item->status_changed_at);
+
+        $this->actingAs($notulis)
+            ->get(route('action-items.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('items.data.0.status_changed_by.id', $notulis->id)
+                ->has('items.data.0.status_changed_at')
             );
     }
 

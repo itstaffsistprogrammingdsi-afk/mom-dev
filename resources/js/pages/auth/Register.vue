@@ -3,7 +3,9 @@ import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Eye, EyeOff, LockKeyhole, Mail, UserRound, UserRoundPlus } from 'lucide-vue-next';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+const { t } = useI18n();
 const form = useForm({
     name: '',
     email: '',
@@ -133,6 +135,6 @@ const submit = () => {
             Sudah punya akun?
             <Link :href="route('login')" class="text-link">Masuk</Link>
         </p>
-        <p class="copyright">&copy; {{ year }} MoM. Workspace for better meetings.</p>
+        <p class="copyright">&copy; {{ year }} {{ t('app.name') }}. Workspace for better meetings.</p>
     </AuthBase>
 </template>

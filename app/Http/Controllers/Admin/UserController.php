@@ -20,6 +20,7 @@ class UserController extends Controller
     {
         $users = User::query()
             ->with('division:id,name')
+            ->when(! $request->user()->isSuperAdmin(), fn ($query) => $query->where('role', '!=', UserRole::SuperAdmin->value))
             ->when($request->string('search')->toString(), fn ($query, $search) => $query->where(
                 fn ($query) => $query
                     ->whereLike('name', "%{$search}%", caseSensitive: false)
@@ -32,10 +33,7 @@ class UserController extends Controller
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
-            'roles' => collect(UserRole::cases())->map(fn (UserRole $role) => [
-                'value' => $role->value,
-                'label' => $role->label(),
-            ]),
+            'roles' => $this->availableRoles($request->user()),
             'filters' => $request->only('search'),
         ]);
     }
@@ -51,6 +49,8 @@ class UserController extends Controller
             'job_title' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ]);
+
+        $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
 
         $user = User::create([
             ...$validated,
@@ -71,10 +71,50 @@ class UserController extends Controller
             'is_active' => ['boolean'],
         ]);
 
+        abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
+        $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
+
+        $wasSuperAdmin = $user->isSuperAdmin();
         $user->update($validated);
+
+        if ($wasSuperAdmin && ! $user->isSuperAdmin() && $this->superAdminCount() === 0) {
+            $user->update(['role' => UserRole::SuperAdmin]);
+            abort(422, 'Super Admin terakhir tidak dapat diturunkan rolenya.');
+        }
 
         $audit->log('user.updated', $user, 'Memperbarui data pengguna', $user->getChanges());
 
         return back()->with('success', 'Data pengguna diperbarui.');
+    }
+
+    /**
+     * Admin biasa tidak boleh membuat atau mengubah akun Super Admin agar
+     * pemegang akses tertinggi tetap terkontrol.
+     */
+    private function authorizeRoleChange(User $actor, UserRole $role): void
+    {
+        abort_if($role === UserRole::SuperAdmin && ! $actor->isSuperAdmin(), 403);
+    }
+
+    private function superAdminCount(): int
+    {
+        return User::query()->where('role', UserRole::SuperAdmin->value)->count();
+    }
+
+    /**
+     * @return array<int, array{value: string, label: string}>
+     */
+    private function availableRoles(User $actor): array
+    {
+        return collect(UserRole::cases())
+            ->when(! $actor->isSuperAdmin(), fn ($roles) => $roles->reject(
+                fn (UserRole $role) => $role === UserRole::SuperAdmin
+            ))
+            ->map(fn (UserRole $role) => [
+                'value' => $role->value,
+                'label' => $role->label(),
+            ])
+            ->values()
+            ->all();
     }
 }

@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { roleLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type UserRole } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Plus, Search, Users } from 'lucide-vue-next';
@@ -169,7 +168,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                 description="Ubah kata kunci atau tambahkan pengguna baru."
             />
 
-            <div v-else class="min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card shadow-soft-sm">
+            <div v-else class="min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card">
                 <table class="w-full min-w-[820px] text-sm">
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
@@ -205,7 +204,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                     :aria-label="`Peran ${user.name}`"
                                     @update:model-value="updateUser(user, 'role', String($event))"
                                 >
-                                    <option v-for="(label, value) in roleLabels" :key="value" :value="value">{{ label }}</option>
+                                    <option v-for="role in props.roles" :key="role.value" :value="role.value">{{ role.label }}</option>
                                 </Select>
                             </td>
                             <td class="p-3">
@@ -213,7 +212,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                     type="button"
                                     class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
                                     :aria-pressed="user.is_active"
-                                    :aria-label="`Ubah status ${user.name}`"
+                                    :title="`Ubah status ${user.name}`"
                                     @click="updateUser(user, 'is_active', !user.is_active)"
                                 >
                                     <Badge :variant="user.is_active ? 'success' : 'neutral'">

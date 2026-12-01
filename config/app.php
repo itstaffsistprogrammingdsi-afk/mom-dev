@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Meet-Go'),
 
     'default_approver_name' => env('DEFAULT_APPROVER_NAME', 'dr. Ayuningtyas Utami, M.Biomed'),
 

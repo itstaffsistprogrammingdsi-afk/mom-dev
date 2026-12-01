@@ -20,16 +20,20 @@ const props = defineProps<{
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Peran & Akses', href: '/admin/peran' }];
 
 const capabilities: { label: string; roles: string[] }[] = [
-    { label: 'Melihat dashboard dan dokumen sesuai hak akses', roles: ['admin', 'notulis', 'member', 'reader'] },
-    { label: 'Membuat dan menyunting draf dokumen', roles: ['admin', 'notulis'] },
-    { label: 'Memfinalkan dokumen', roles: ['admin', 'notulis'] },
-    { label: 'Menyunting dokumen setelah final', roles: ['admin'] },
-    { label: 'Mengelola action item pada dokumen draf', roles: ['admin', 'notulis'] },
-    { label: 'Memperbarui status tugas sendiri sebagai PIC', roles: ['admin', 'notulis', 'member'] },
-    { label: 'Menjalankan resume AI dan menerapkannya', roles: ['admin', 'notulis'] },
-    { label: 'Mengelola pengguna, divisi, topik, dan template', roles: ['admin'] },
-    { label: 'Melihat audit log', roles: ['admin'] },
-    { label: 'Menerima notifikasi saat di-tag atau diberi tugas', roles: ['admin', 'notulis', 'member', 'reader'] },
+    { label: 'Melihat dashboard dan dokumen sesuai hak akses', roles: ['super_admin', 'admin', 'manager', 'notulis', 'member', 'reader'] },
+    { label: 'Membuat dan menyunting draf dokumen', roles: ['super_admin', 'admin', 'manager', 'notulis'] },
+    { label: 'Memfinalkan dokumen', roles: ['super_admin', 'admin', 'manager', 'notulis'] },
+    { label: 'Menyunting dokumen setelah final', roles: ['super_admin', 'admin'] },
+    { label: 'Menyunting dokumen pada divisi yang dikelola', roles: ['manager'] },
+    { label: 'Mengelola tindak lanjut pada dokumen draf', roles: ['super_admin', 'admin', 'manager', 'notulis'] },
+    { label: 'Memberi tugas ke seluruh pengguna', roles: ['super_admin', 'admin'] },
+    { label: 'Memberi tugas ke anggota divisi sendiri', roles: ['manager'] },
+    { label: 'Memperbarui status tugas sendiri sebagai PIC', roles: ['super_admin', 'admin', 'manager', 'notulis', 'member'] },
+    { label: 'Menjalankan resume AI dan menerapkannya', roles: ['super_admin', 'admin', 'manager', 'notulis'] },
+    { label: 'Mengelola pengguna, divisi, topik, dan template', roles: ['super_admin', 'admin'] },
+    { label: 'Mengunci dan membuka kunci dokumen', roles: ['super_admin', 'admin'] },
+    { label: 'Melihat audit log', roles: ['super_admin', 'admin'] },
+    { label: 'Menerima notifikasi saat di-tag atau diberi tugas', roles: ['super_admin', 'admin', 'manager', 'notulis', 'member', 'reader'] },
 ];
 </script>
 
@@ -40,7 +44,7 @@ const capabilities: { label: string; roles: string[] }[] = [
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
             <PageHeader
                 title="Peran & Hak Akses"
-                description="Empat peran dengan tanggung jawab berbeda. Hak akses tetap mengikuti tingkat kerahasiaan dokumen."
+                description="Peran mengikuti hierarki Tracko: Super Admin lintas divisi, Manajer pada divisinya, dan peran operasional lainnya."
             />
 
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -89,11 +93,13 @@ const capabilities: { label: string; roles: string[] }[] = [
                         </table>
                     </div>
                     <p class="mt-4 text-xs text-muted-foreground">
-                        Hak baca tetap mengikuti tingkat kerahasiaan: terbuka, divisi, terbatas, atau rahasia. Admin dapat melihat seluruh dokumen.
+                        Hak baca tetap mengikuti tingkat kerahasiaan: terbuka, divisi, terbatas, atau rahasia. Super Admin dapat melihat seluruh
+                        dokumen; Admin melihat seluruh dokumen kecuali rahasia yang tidak menunjuknya. Manajer melihat dokumen divisinya selain
+                        dokumen rahasia yang tidak menunjuknya.
                     </p>
                     <p class="mt-2 text-xs text-muted-foreground">
-                        Kepala divisi tidak memakai peran terpisah; ia memakai peran Notulis atau Anggota dan ditetapkan sebagai kepala divisi pada
-                        data divisi.
+                        Manajer ditentukan dari peran Manajer dan divisi yang dikelola. Samakan email Super Admin Meet-Go dengan Super Admin Tracko agar
+                        scope penugasan dan integrasi tetap konsisten.
                     </p>
                 </CardContent>
             </Card>

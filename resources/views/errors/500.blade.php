@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Terjadi kesalahan - {{ config('app.name', 'MoM') }}</title>
+        <title>Terjadi kesalahan - {{ config('app.name', 'Meet-Go') }}</title>
         <style>
             :root {
                 color-scheme: light dark;
@@ -123,7 +123,7 @@
     </head>
     <body>
         <main class="card">
-            <span class="mark" aria-hidden="true">MoM</span>
+            <span class="mark" aria-hidden="true">Meet-Go</span>
             <div class="code">500</div>
             <h1>Terjadi kesalahan</h1>
             <p>Permintaan tidak dapat diproses saat ini. Coba muat ulang halaman atau kembali ke dashboard.</p>

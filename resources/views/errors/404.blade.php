@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Halaman tidak ditemukan - {{ config('app.name', 'MoM') }}</title>
+        <title>Halaman tidak ditemukan - {{ config('app.name', 'Meet-Go') }}</title>
         <style>
             :root {
                 color-scheme: light dark;
@@ -119,7 +119,7 @@
     </head>
     <body>
         <main class="card">
-            <span class="mark" aria-hidden="true">MoM</span>
+            <span class="mark" aria-hidden="true">Meet-Go</span>
             <div class="code">404</div>
             <h1>Halaman tidak ditemukan</h1>
             <p>Alamat yang Anda buka tidak tersedia atau sudah dipindahkan. Periksa kembali tautan yang digunakan.</p>

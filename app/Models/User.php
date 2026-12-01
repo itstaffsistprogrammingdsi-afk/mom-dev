@@ -20,10 +20,16 @@ class User extends Authenticatable
         'google_id',
         'avatar',
         'password',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
         'role',
         'job_title',
         'is_active',
         'notification_preferences',
+        'locale',
+        'appearance',
+        'timezone',
         'email_verified_at',
         'last_login_at',
     ];
@@ -31,6 +37,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
     ];
 
     protected function casts(): array
@@ -38,6 +47,9 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
             'role' => UserRole::class,
             'is_active' => 'boolean',
             'notification_preferences' => 'array',
@@ -75,18 +87,115 @@ class User extends Authenticatable
         return $this->hasMany(QuickNoteMention::class);
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === UserRole::SuperAdmin;
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === UserRole::Admin;
+        return in_array($this->role, [UserRole::SuperAdmin, UserRole::Admin], true);
+    }
+
+    public function isManager(): bool
+    {
+        return $this->role === UserRole::Manager;
+    }
+
+    /**
+     * Divisi yang berada dalam kendali manajer: divisi tempat ia bernaung
+     * dan divisi yang ia kepalai.
+     *
+     * @return array<int, int>
+     */
+    public function managedDivisionIds(): array
+    {
+        if (! $this->isManager()) {
+            return [];
+        }
+
+        return $this->headedDivisions()
+            ->pluck('id')
+            ->push($this->division_id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function managesDivision(?int $divisionId = null): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        if (! $this->isManager()) {
+            return false;
+        }
+
+        $managed = $this->managedDivisionIds();
+
+        return $divisionId === null ? $managed !== [] : in_array($divisionId, $managed, true);
+    }
+
+    /**
+     * Super Admin dan Admin dapat memberi tugas ke siapa pun. Manajer hanya
+     * dapat memberi tugas ke anggota divisi yang ia kelola (atau dirinya
+     * sendiri), sejalan dengan scope Tracko.
+     */
+    public function canAssignTaskTo(User $target): bool
+    {
+        if ($this->isAdmin() || $this->is($target)) {
+            return true;
+        }
+
+        if (! $this->isManager()) {
+            return true;
+        }
+
+        if ($target->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->managesDivision($target->division_id)
+            || $target->headedDivisions()->whereIn('id', $this->managedDivisionIds())->exists();
     }
 
     public function canWriteMinutes(): bool
     {
-        return in_array($this->role, [UserRole::Admin, UserRole::Notulis], true);
+        return in_array($this->role, [
+            UserRole::SuperAdmin,
+            UserRole::Admin,
+            UserRole::Manager,
+            UserRole::Notulis,
+        ], true);
     }
 
-    public function wantsEmailNotifications(): bool
+    public function wantsEmailNotifications(?string $category = null): bool
     {
-        return $this->notification_preferences['email'] ?? true;
+        if (($this->notification_preferences['email'] ?? true) === false) {
+            return false;
+        }
+
+        return $category === null || $this->wantsNotificationCategory($category);
+    }
+
+    public function wantsInAppNotifications(?string $category = null): bool
+    {
+        if (($this->notification_preferences['in_app'] ?? true) === false) {
+            return false;
+        }
+
+        return $category === null || $this->wantsNotificationCategory($category);
+    }
+
+    public function wantsNotificationCategory(string $category): bool
+    {
+        return (bool) ($this->notification_preferences['categories'][$category] ?? true);
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return filled($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
     }
 }

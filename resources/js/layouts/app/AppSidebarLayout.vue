@@ -3,6 +3,10 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import MeetGoWidget from '@/components/MeetGoWidget.vue';
+import MobileBottomNav from '@/components/MobileBottomNav.vue';
+import MobileFab from '@/components/MobileFab.vue';
+import PwaInstallPrompt from '@/components/PwaInstallPrompt.vue';
 import type { BreadcrumbItemType } from '@/types';
 
 interface Props {
@@ -25,9 +29,13 @@ const props = withDefaults(defineProps<Props>(), {
         <AppSidebar />
         <AppContent variant="sidebar">
             <AppSidebarHeader :breadcrumbs="props.breadcrumbs" />
-            <div class="page-enter">
+            <div class="page-enter pb-20 md:pb-0">
                 <slot />
             </div>
         </AppContent>
+        <MobileFab />
+        <MobileBottomNav />
+        <PwaInstallPrompt />
+        <MeetGoWidget />
     </AppShell>
 </template>

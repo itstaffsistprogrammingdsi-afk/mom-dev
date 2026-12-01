@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-vue-next';
 
-export type UserRole = 'admin' | 'notulis' | 'member' | 'reader';
+export type UserRole = 'super_admin' | 'admin' | 'manager' | 'notulis' | 'member' | 'reader';
 
 export interface Auth {
     user: User;
@@ -24,6 +24,11 @@ export interface SharedData {
     name: string;
     auth: Auth;
     notifications: { unread: number };
+    preferences: {
+        locale: 'id' | 'en';
+        appearance: 'light' | 'dark' | 'system';
+        timezone: string;
+    };
     flash: { success?: string; error?: string };
     ziggy: {
         location: string;
@@ -45,6 +50,10 @@ export interface User {
     email: string;
     role: UserRole;
     role_label: string;
+    is_super_admin: boolean;
+    is_admin: boolean;
+    is_manager: boolean;
+    can_write_minutes: boolean;
     job_title: string | null;
     division_id: number | null;
     division?: Division | null;
@@ -73,6 +82,21 @@ export interface Meeting {
     approved_by?: { id: number; name: string } | null;
     created_by: number;
     finalized_at: string | null;
+    tracko_card_id: string | null;
+    tracko_board_id: string | null;
+    tracko_campaign_id: string | null;
+    tracko_workspace_id: string | null;
+    tracko_board_name: string | null;
+    tracko_card_url: string | null;
+    tracko_pushed_at: string | null;
+    tracko_pushed_by: number | null;
+    tracko_sync_status: 'idle' | 'queued' | 'processing' | 'completed' | 'partial' | 'failed';
+    tracko_sync_error: string | null;
+    tracko_synced_at: string | null;
+    tracko_attachments_total: number;
+    tracko_attachments_synced: number;
+    tracko_tasks_total: number;
+    tracko_tasks_created: number;
 }
 
 export interface Tag {
@@ -135,13 +159,23 @@ export interface ActionItem {
     is_response_overdue?: boolean;
     response_overdue_hours?: number | null;
     first_responded_at?: string | null;
+    status_changed_at?: string | null;
+    status_changed_by?: { id: number; name: string } | null;
     source: string;
     completed_at: string | null;
-    meeting?: { id: number; title: string; scheduled_at?: string | null } | null;
+    meeting?: { id: number; title: string; scheduled_at?: string | null; confidentiality?: string | null } | null;
     pic?: { id: number; name: string } | null;
     pic_name: string | null;
     division?: Division | null;
     feedback?: ActionItemFeedback[];
+    tracko_card_id: string | null;
+    tracko_board_id: string | null;
+    tracko_campaign_id: string | null;
+    tracko_workspace_id: string | null;
+    tracko_board_name: string | null;
+    tracko_card_url: string | null;
+    tracko_pushed_at: string | null;
+    tracko_pushed_by: number | null;
 }
 
 export type QuickNoteResponseStatus = 'acknowledged' | 'scheduled' | 'in_progress' | 'blocked' | 'done' | 'need_help';

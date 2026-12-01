@@ -111,7 +111,7 @@ class TemplateAndMentionTest extends TestCase
             ->get(route('admin.roles.index'))
             ->assertInertia(fn ($page) => $page
                 ->component('Admin/Roles/Index')
-                ->has('roles', 4)
+                ->has('roles', 6)
             );
     }
 

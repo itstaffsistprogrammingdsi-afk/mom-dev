@@ -6,17 +6,22 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentType;
 use App\Enums\MeetingStatus;
 use App\Enums\MeetingType;
+use App\Enums\TrackoSyncStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Laravel\Scout\Searchable;
 
 class Meeting extends Model
 {
     use HasFactory, Searchable, SoftDeletes;
+
+    protected $hidden = ['search_vector', 'tracko_card_payload'];
 
     protected $fillable = [
         'title',
@@ -41,6 +46,23 @@ class Meeting extends Model
         'confidentiality',
         'finalized_at',
         'approved_by',
+        'approver_id',
+        'tracko_card_id',
+        'tracko_board_id',
+        'tracko_campaign_id',
+        'tracko_workspace_id',
+        'tracko_board_name',
+        'tracko_card_url',
+        'tracko_card_payload',
+        'tracko_pushed_at',
+        'tracko_pushed_by',
+        'tracko_sync_status',
+        'tracko_sync_error',
+        'tracko_synced_at',
+        'tracko_attachments_total',
+        'tracko_attachments_synced',
+        'tracko_tasks_total',
+        'tracko_tasks_created',
     ];
 
     protected function casts(): array
@@ -56,6 +78,14 @@ class Meeting extends Model
             'ended_at' => 'datetime',
             'content_updated_at' => 'datetime',
             'finalized_at' => 'datetime',
+            'tracko_card_payload' => 'array',
+            'tracko_pushed_at' => 'datetime',
+            'tracko_synced_at' => 'datetime',
+            'tracko_sync_status' => TrackoSyncStatus::class,
+            'tracko_attachments_total' => 'integer',
+            'tracko_attachments_synced' => 'integer',
+            'tracko_tasks_total' => 'integer',
+            'tracko_tasks_created' => 'integer',
         ];
     }
 
@@ -79,9 +109,19 @@ class Meeting extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approver_id');
+    }
+
     public function participants(): HasMany
     {
         return $this->hasMany(MeetingParticipant::class);
+    }
+
+    public function admins(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'meeting_admins')->withTimestamps();
     }
 
     public function tags(): HasMany
@@ -107,6 +147,21 @@ class Meeting extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(Attachment::class);
+    }
+
+    public function trackoAttachments(): HasMany
+    {
+        return $this->hasMany(MeetingTrackoAttachment::class);
+    }
+
+    public function trackoTasks(): HasMany
+    {
+        return $this->hasMany(MeetingTrackoTask::class);
+    }
+
+    public function trackoPushedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'tracko_pushed_by');
     }
 
     public function auditLogs(): HasMany
@@ -136,30 +191,73 @@ class Meeting extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
+        if ($user->isSuperAdmin()) {
             return $query;
+        }
+
+        if ($user->isAdmin()) {
+            return $query->where(function (Builder $query) use ($user) {
+                $query->where($query->qualifyColumn('confidentiality'), '!=', Confidentiality::Secret->value)
+                    ->orWhere($query->qualifyColumn('created_by'), $user->id)
+                    ->orWhereHas('participants', fn (Builder $q) => $q->where('user_id', $user->id))
+                    ->orWhereHas('admins', fn (Builder $q) => $q->where('user_id', $user->id))
+                    ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
+                        ->from('meeting_access')
+                        ->whereColumn('meeting_access.meeting_id', $query->qualifyColumn('id'))
+                        ->where('meeting_access.user_id', $user->id));
+            });
         }
 
         return $query->where(function (Builder $query) use ($user) {
             $query->where($query->qualifyColumn('confidentiality'), Confidentiality::Open->value)
                 ->orWhere($query->qualifyColumn('created_by'), $user->id)
                 ->orWhereHas('participants', fn (Builder $q) => $q->where('user_id', $user->id))
+                ->orWhereHas('admins', fn (Builder $q) => $q->where('user_id', $user->id))
+                ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
+                    ->from('meeting_access')
+                    ->whereColumn('meeting_access.meeting_id', $query->qualifyColumn('id'))
+                    ->where('meeting_access.user_id', $user->id))
                 ->orWhere(function (Builder $q) use ($user) {
                     $q->where($q->qualifyColumn('confidentiality'), '!=', Confidentiality::Secret->value)
-                        ->whereHas('tags', function (Builder $tag) use ($user) {
-                            $tag->where(function (Builder $inner) use ($user) {
-                                $inner->where('type', 'person')->where('target_id', $user->id);
-
-                                if ($user->division_id) {
-                                    $inner->orWhere(function (Builder $division) use ($user) {
-                                        $division->where('type', 'division')
-                                            ->where('target_id', $user->division_id);
-                                    });
-                                }
-                            });
-                        });
+                        ->whereHas('actionItems', fn (Builder $item) => $item->where('pic_id', $user->id));
                 });
+
+            if ($user->isManager()) {
+                $divisionIds = $user->managedDivisionIds();
+
+                if ($divisionIds !== []) {
+                    $query->orWhere(function (Builder $q) use ($divisionIds) {
+                        $q->where($q->qualifyColumn('confidentiality'), '!=', Confidentiality::Secret->value)
+                            ->where(function (Builder $scope) use ($divisionIds) {
+                                $scope->whereIn($scope->qualifyColumn('division_id'), $divisionIds)
+                                    ->orWhereHas('tags', fn (Builder $tag) => $tag
+                                        ->where('type', 'division')
+                                        ->whereIn('target_id', $divisionIds));
+                            });
+                    });
+                }
+            }
         });
+    }
+
+    public function scopeSearchText(Builder $query, string $search): Builder
+    {
+        $search = trim($search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $terms = collect(preg_split('/[^\pL\pN]+/u', $search) ?: [])
+            ->filter()
+            ->map(fn (string $term) => mb_strtolower($term).':*')
+            ->implode(' & ');
+
+        if ($terms === '') {
+            return $query;
+        }
+
+        return $query->whereRaw("search_vector @@ to_tsquery('simple', ?)", [$terms]);
     }
 
     public function scopeFilter(Builder $query, array $filters): Builder
@@ -179,8 +277,8 @@ class Meeting extends Model
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
             ->when($filters['type'] ?? null, fn (Builder $q, $type) => $q->where('meeting_type', $type))
             ->when($filters['document_type'] ?? null, fn (Builder $q, $type) => $q->where('document_type', $type))
-            ->when($filters['from'] ?? null, fn (Builder $q, $from) => $q->whereDate('scheduled_at', '>=', $from))
-            ->when($filters['to'] ?? null, fn (Builder $q, $to) => $q->whereDate('scheduled_at', '<=', $to));
+            ->when($filters['from'] ?? null, fn (Builder $q, $from) => $q->where('scheduled_at', '>=', Carbon::parse($from)->startOfDay()))
+            ->when($filters['to'] ?? null, fn (Builder $q, $to) => $q->where('scheduled_at', '<', Carbon::parse($to)->addDay()->startOfDay()));
     }
 
     public function toSearchableArray(): array

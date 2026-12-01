@@ -32,6 +32,11 @@ return [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI'),
+        'auto_provision' => env('GOOGLE_AUTO_PROVISION', false),
+        'allowed_domains' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('GOOGLE_ALLOWED_DOMAINS', '')),
+        ))),
     ],
 
     'slack' => [
@@ -39,6 +44,24 @@ return [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
+    ],
+
+    /*
+     * Akun Super Admin dibuat oleh SuperAdminSeeder. Samakan nilai-nilai ini
+     * dengan akun Super Admin Tracko agar akses lintas sistem konsisten.
+     */
+    'super_admin' => [
+        'name' => env('SUPER_ADMIN_NAME'),
+        'email' => env('SUPER_ADMIN_EMAIL'),
+        'password' => env('SUPER_ADMIN_PASSWORD'),
+    ],
+
+    'tracko' => [
+        'base_url' => env('TRACKO_API_URL'),
+        'mcp_key' => env('TRACKO_MCP_API_KEY'),
+        'frontend_url' => env('TRACKO_FRONTEND_URL'),
+        'timeout' => (int) env('TRACKO_TIMEOUT', 15),
+        'upload_timeout' => (int) env('TRACKO_UPLOAD_TIMEOUT', 120),
     ],
 
 ];

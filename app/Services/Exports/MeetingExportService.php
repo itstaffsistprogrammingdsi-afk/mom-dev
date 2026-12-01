@@ -70,7 +70,7 @@ class MeetingExportService
         $mpdf->SetAuthor($meeting->creator?->name ?? 'Sistem Notulensi');
         $mpdf->SetHTMLFooter(
             '<div style="border-top:1px solid #e2e7f0;padding-top:4px;font-size:8pt;color:#536079;">'
-            .'Sistem Notulensi (MoM) · Halaman {PAGENO} dari {nbpg}'
+            .'Sistem Notulensi (Meet-Go) · Halaman {PAGENO} dari {nbpg}'
             .'</div>'
         );
         $mpdf->WriteHTML($html);
@@ -103,7 +103,7 @@ class MeetingExportService
         ]);
 
         $header = $section->addHeader();
-        $header->addText('Sistem Notulensi (MoM)', ['size' => 8, 'color' => '536079']);
+        $header->addText('Sistem Notulensi (Meet-Go)', ['size' => 8, 'color' => '536079']);
 
         $footer = $section->addFooter();
         $footer->addPreserveText('Halaman {PAGE} dari {NUMPAGES}', ['size' => 8, 'color' => '536079'], ['alignment' => Jc::END]);
@@ -221,7 +221,7 @@ class MeetingExportService
 
         $footer = $section->addFooter();
         $footer->addPreserveText(
-            'Sistem Notulensi (MoM) · Halaman {PAGE} dari {NUMPAGES}',
+            'Sistem Notulensi (Meet-Go) · Halaman {PAGE} dari {NUMPAGES}',
             ['size' => 8, 'color' => '536079'],
             ['alignment' => Jc::END]
         );

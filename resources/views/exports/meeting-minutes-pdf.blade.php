@@ -260,7 +260,7 @@
                 @if ($logoPath && file_exists($logoPath))
                     <img src="var:momlogo" width="120" height="75" alt="Derma Semulia Indonesia">
                 @else
-                    <div class="logo-fallback">MoM</div>
+                    <div class="logo-fallback">Meet-Go</div>
                 @endif
             </td>
             <td class="title-cell">
