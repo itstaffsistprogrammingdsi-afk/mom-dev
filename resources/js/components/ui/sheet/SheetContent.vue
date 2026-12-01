@@ -11,6 +11,7 @@ import {
     type DialogContentProps,
 } from 'radix-vue';
 import { computed, type HTMLAttributes } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { sheetVariants, type SheetVariants } from '.';
 
 interface SheetContentProps extends DialogContentProps {
@@ -33,6 +34,8 @@ const delegatedProps = computed(() => {
 });
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -47,7 +50,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
                 class="absolute right-4 top-4 rounded-md p-1 opacity-70 ring-offset-background transition-opacity duration-fast hover:bg-secondary hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
             >
                 <X class="h-4 w-4 text-muted-foreground" />
-                <span class="sr-only">Tutup</span>
+                <span class="sr-only">{{ t('common.close') }}</span>
             </DialogClose>
         </DialogContent>
     </DialogPortal>

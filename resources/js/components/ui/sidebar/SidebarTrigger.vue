@@ -25,6 +25,6 @@ const { toggleSidebar } = useSidebar();
         @click="toggleSidebar"
     >
         <PanelLeft />
-        <span class="sr-only">Buka atau tutup sidebar</span>
+        <span class="sr-only">{{ t('common.toggleSidebar') }}</span>
     </Button>
 </template>

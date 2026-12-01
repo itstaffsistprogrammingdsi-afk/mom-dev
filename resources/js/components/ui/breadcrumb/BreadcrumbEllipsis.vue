@@ -2,6 +2,9 @@
 import { cn } from '@/lib/utils';
 import { MoreHorizontal } from 'lucide-vue-next';
 import type { HTMLAttributes } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     class?: HTMLAttributes['class'];
@@ -13,6 +16,6 @@ const props = defineProps<{
         <slot>
             <MoreHorizontal class="h-4 w-4" />
         </slot>
-        <span class="sr-only">More</span>
+        <span class="sr-only">{{ t('nav.more') }}</span>
     </span>
 </template>
