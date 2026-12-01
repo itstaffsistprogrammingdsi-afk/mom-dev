@@ -43,6 +43,8 @@ Prioritas perbaikan:
 | Semua halaman | Beberapa label kecil 11px dan meta bertumpuk | Sulit dibaca di layar terang dan HP | Rendah | Naikkan meta penting ke 12px, pertahankan 11px hanya untuk label sekunder | Sebagian |
 | Navigasi bawah mobile | Label “Quick notes” terpotong menjadi “Quick not…” pada 360px | Label navigasi tidak terbaca | Sedang | Gunakan label pendek “Catatan” / “Notes” khusus bottom nav | Selesai |
 | Tabel pengguna admin (mobile) | Tabel 820px hanya bisa digeser horizontal | Sulit mengubah peran/divisi dari HP | Sedang | Tampilkan kartu pengguna di bawah `md` | Selesai |
+| Tabel admin lainnya (mobile) | Divisi, topik, template, dan audit hanya bisa digeser horizontal | Admin sulit memindai data dari HP | Sedang | Tampilkan kartu data di bawah `md` | Selesai |
+| Loading daftar catatan dan tugas | Tidak ada skeleton saat filter dimuat | Layar terasa membeku | Rendah | Skeleton 3 baris saat `router.get` berjalan | Selesai |
 
 ## Bukti screenshot sebelum
 
@@ -81,6 +83,8 @@ Prioritas perbaikan:
 ![Pengguna admin EN](audit/after-admin-users-en.jpg)
 
 ![Mobile EN](audit/after-mobile-en.jpg)
+
+![Admin mobile EN](audit/after-admin-mobile-en.jpg)
 
 ## Lighthouse sebelum
 
@@ -131,13 +135,30 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 - Halaman error 403/404/500 mengikuti locale aktif.
 - Perbaikan `@` pada pesan vue-i18n agar placeholder email dan mention tidak memicu parse error.
 - Label bottom nav dipendekkan agar tidak terpotong di 360px.
-- Tabel pengguna admin berubah menjadi kartu di bawah `md`.
+- Tabel pengguna, divisi, topik, template, dan audit berubah menjadi kartu di bawah `md`.
+- Skeleton loading ditambahkan untuk daftar catatan cepat dan tindak lanjut.
+- Label `sr-only` pada sidebar, dialog, sheet, dan breadcrumb ikut diterjemahkan.
+- Uji keyboard mention picker: `@`, panah bawah, Enter berhasil memilih orang.
+- Audit aksesibilitas Lighthouse: **100** untuk dashboard, dokumen, detail dokumen, tindak lanjut, catatan cepat, pengguna admin, dan pengaturan pada tema terang maupun gelap.
+
+## Verifikasi aksesibilitas
+
+Lighthouse aksesibilitas dijalankan pada aplikasi lokal setelah login:
+
+| Halaman | Tema terang | Tema gelap |
+|---|---:|---:|
+| Dashboard | 100 | 100 |
+| Daftar dokumen | 100 | — |
+| Detail dokumen | 100 | 100 |
+| Tindak lanjut | 100 | 100 |
+| Catatan cepat | 100 | 100 |
+| Pengguna admin | 100 | 100 |
+| Pengaturan profil | 100 | — |
 
 ## Pekerjaan lanjutan
 
-- Skeleton loading untuk daftar notulen dan catatan cepat.
-- Audit kontras penuh pada tema terang di semua halaman.
-- Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login.
-- Uji keyboard dan screen reader pada mention picker, dialog hapus, dan editor tabel.
+- Uji keyboard dan screen reader pada dialog hapus serta editor tabel MinutesSheet.
 - Terjemahkan label dokumen yang tersimpan sebagai konten (mis. header tabel MinutesSheet) untuk dokumen lama.
-- Tambahkan kartu mobile untuk tabel admin Divisi, Topik, Template, dan Audit.
+- Terjemahkan deskripsi audit log lama yang tersimpan sebagai teks bebas di database.
+- Lighthouse performance: kurangi JS/CSS yang tidak terpakai di halaman login.
+- Pertimbangkan virtualisasi daftar bila jumlah dokumen sudah sangat besar.
