@@ -105,12 +105,12 @@ Dijalankan pada `https://mom.techfiqs.com/login` setelah perbaikan:
 
 | Kategori | Sebelum | Sesudah |
 |---|---:|---:|
-| Performance | 88 | 97 |
+| Performance | 88 | 94–97 |
 | Accessibility | 96 | 100 |
 | Best Practices | 100 | 100 |
 | PWA | Manual: manifest, service worker, ikon, theme-color tersedia | Manual: aset tersedia dan MIME manifest diperbaiki menjadi `application/manifest+json` |
 
-Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx: performa naik dari 88 ke 97.
+Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx: performa naik dari 88 ke 94–97 (variasi antar-run), aksesibilitas 100.
 
 ## Perbaikan yang diterapkan pada pass ini
 
