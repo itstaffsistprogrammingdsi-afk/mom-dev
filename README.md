@@ -188,12 +188,6 @@ FTS lebih mahal karena menghitung `ts_rank` untuk seluruh hasil, tetapi tetap ja
 - PWA: `public/manifest.webmanifest`, `public/sw.js`, `public/offline.html`, ikon di `public/icons`. Service worker hanya menyimpan aset statis dan halaman offline; HTML/API terautentikasi tidak di-cache.
 - Tombol **Pasang Meet-Go** muncul jika browser mendukung `beforeinstallprompt`.
 
-## Widget MIGO
-
-Widget maskot Meet-Go tampil di semua halaman setelah login. Komponennya ada di `resources/js/components/MeetGoWidget.vue`, style di `resources/css/meet-go.css`, dan aset di `public/images/meet-go-mascot.png` (fallback) serta `public/images/meet-go-mascot.webp`.
-
-Widget menyediakan akses cepat ke pembuatan notulen (untuk peran yang dapat menulis) atau daftar notulen, serta Quick Note. Teks mengikuti bahasa antarmuka dan panel dapat ditutup dengan tombol, klik di luar, atau `Escape`.
-
 ## Aplikasi Android (Capacitor)
 
 Proyek Android ada di `android/` dengan package `id.mom.notulensi`. APK debug terakhir:
@@ -347,7 +341,7 @@ Dikte suara memerlukan Chrome/Edge, izin mikrofon, dan HTTPS (atau `localhost`).
 
 ## Halaman Login
 
-Halaman login/register memakai view referensi dari `resources/notula-login-source` yang diadaptasi ke brand Meet-Go. Aset visual hasil rebranding disimpan di `public/images/mom-auth-visual.webp`, dengan style terisolasi di `resources/css/auth.css`.
+Halaman login memakai layout dua panel: statement produk dan maskot di kiri, form di kanan. Di layar kecil panel visual disembunyikan dan form menjadi satu kolom penuh. Semua style terisolasi di `resources/css/auth.css`.
 
 ## Google Login (opsional)
 

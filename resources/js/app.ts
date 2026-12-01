@@ -1,7 +1,6 @@
 import '@fontsource-variable/plus-jakarta-sans';
 import '../css/app.css';
 import '../css/auth.css';
-import '../css/meet-go.css';
 
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';

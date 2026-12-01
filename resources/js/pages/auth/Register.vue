@@ -60,7 +60,7 @@ const submit = () => {
                         required
                         tabindex="2"
                         autocomplete="email"
-                        placeholder="nama@perusahaan.com"
+                        placeholder="nama@instansi.go.id"
                         :aria-invalid="!!form.errors.email"
                         aria-describedby="email-error"
                     />

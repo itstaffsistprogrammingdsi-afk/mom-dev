@@ -2,7 +2,7 @@
 import GoogleIcon from '@/components/auth/GoogleIcon.vue';
 import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Download, Eye, EyeOff, LockKeyhole, LogIn, Mail } from 'lucide-vue-next';
+import { Download, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-vue-next';
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <AuthBase :kicker="t('auth.kicker')" :title="t('auth.title')" :description="t('auth.description')">
+    <AuthBase :title="t('auth.title')" :description="t('auth.description')">
         <Head :title="t('auth.submit')" />
 
         <div
@@ -85,7 +85,7 @@ onBeforeUnmount(() => {
                         required
                         autofocus
                         autocomplete="username"
-                        placeholder="nama@perusahaan.com"
+                        :placeholder="t('auth.emailPlaceholder')"
                         :aria-invalid="!!form.errors.email"
                         aria-describedby="email-error"
                     />
@@ -103,15 +103,14 @@ onBeforeUnmount(() => {
                         :type="showPassword ? 'text' : 'password'"
                         required
                         autocomplete="current-password"
-                        placeholder="Masukkan kata sandi"
                         :aria-invalid="!!form.errors.password"
                         aria-describedby="password-error"
                     />
                     <button
                         type="button"
                         class="password-toggle"
-                        :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
-                        :title="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                        :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
+                        :title="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
                         @click="showPassword = !showPassword"
                     >
                         <EyeOff v-if="showPassword" aria-hidden="true" />
@@ -133,9 +132,8 @@ onBeforeUnmount(() => {
             </div>
 
             <button type="submit" class="primary-button" :class="{ 'is-loading': form.processing }" :disabled="form.processing">
-                <span class="button-label">{{ t('auth.submit') }}</span>
-                <LogIn class="button-arrow" aria-hidden="true" />
                 <span class="button-spinner" aria-hidden="true"></span>
+                <span class="button-label">{{ t('auth.submit') }}</span>
             </button>
         </form>
 
@@ -170,7 +168,7 @@ onBeforeUnmount(() => {
             {{ t('auth.help') }}
             <button type="button" class="text-link" @click="openHelp">{{ t('auth.contactAdmin') }}</button>
         </p>
-        <p class="copyright">&copy; {{ year }} {{ t('app.name') }}. Workspace for better meetings.</p>
+        <p class="copyright">&copy; {{ year }} {{ t('app.name') }}</p>
 
         <dialog ref="helpDialog" class="help-dialog">
             <div class="dialog-icon">
@@ -186,7 +184,7 @@ onBeforeUnmount(() => {
             </div>
             <h3>{{ t('auth.helpTitle') }}</h3>
             <p>{{ t('auth.helpBody') }}</p>
-            <button type="button" class="dialog-close" @click="helpDialog?.close()">Mengerti</button>
+            <button type="button" class="dialog-close" @click="helpDialog?.close()">{{ t('auth.dialogClose') }}</button>
         </dialog>
 
         <div class="toast" :class="{ show: notice }" role="status" aria-live="polite">{{ notice }}</div>

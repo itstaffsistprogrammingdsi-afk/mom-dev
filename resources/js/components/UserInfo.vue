@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
+import { userAvatarUrl } from '@/lib/avatar';
 import type { User } from '@/types';
 import { computed } from 'vue';
 
@@ -15,13 +16,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 const { getInitials } = useInitials();
 
-// Compute whether we should show the avatar image
-const showAvatar = computed(() => props.user.avatar && props.user.avatar !== '');
+const avatarSrc = computed(() => userAvatarUrl(props.user));
 </script>
 
 <template>
     <Avatar size="sm" shape="square">
-        <AvatarImage v-if="showAvatar" :src="user.avatar!" :alt="user.name" />
+        <AvatarImage :src="avatarSrc" :alt="user.name" />
         <AvatarFallback class="bg-secondary text-secondary-foreground">
             {{ getInitials(user.name) }}
         </AvatarFallback>

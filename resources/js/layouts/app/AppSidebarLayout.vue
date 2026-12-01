@@ -3,7 +3,6 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
-import MeetGoWidget from '@/components/MeetGoWidget.vue';
 import MobileBottomNav from '@/components/MobileBottomNav.vue';
 import MobileFab from '@/components/MobileFab.vue';
 import PwaInstallPrompt from '@/components/PwaInstallPrompt.vue';
@@ -36,6 +35,5 @@ const props = withDefaults(defineProps<Props>(), {
         <MobileFab />
         <MobileBottomNav />
         <PwaInstallPrompt />
-        <MeetGoWidget />
     </AppShell>
 </template>
