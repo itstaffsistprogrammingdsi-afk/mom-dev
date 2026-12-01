@@ -10,6 +10,10 @@ import { formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Meeting } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
 import { AlertTriangle, Inbox, ListChecks } from 'lucide-vue-next';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     meetings: Meeting[];
@@ -17,21 +21,21 @@ const props = defineProps<{
     summary: { meetings: number; open_tasks: number; overdue_tasks: number };
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Terkait Saya', href: '/terkait-saya' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('related.title'), href: '/terkait-saya' }]);
 </script>
 
 <template>
-    <Head title="Terkait Saya" />
+    <Head :title="t('related.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Terkait Saya" description="Semua notulen dan tugas yang menyebut Anda atau divisi Anda." />
+            <PageHeader :title="t('related.title')" :description="t('related.description')" />
 
             <div class="grid gap-4 sm:grid-cols-3">
-                <StatCard label="Notulen terkait" :value="props.summary.meetings" :icon="Inbox" />
-                <StatCard label="Tugas terbuka" :value="props.summary.open_tasks" :icon="ListChecks" />
+                <StatCard :label="t('related.meetingsStat')" :value="props.summary.meetings" :icon="Inbox" />
+                <StatCard :label="t('related.openTasks')" :value="props.summary.open_tasks" :icon="ListChecks" />
                 <StatCard
-                    label="Tugas terlambat"
+                    :label="t('related.overdueTasks')"
                     :value="props.summary.overdue_tasks"
                     :icon="AlertTriangle"
                     :tone="props.summary.overdue_tasks > 0 ? 'danger' : 'success'"
@@ -41,11 +45,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Terkait Saya', href: '/terkait-
             <div class="grid gap-4 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Notulen yang menyebut saya</CardTitle>
-                        <CardDescription>Dokumen yang memuat mention nama atau divisi Anda.</CardDescription>
+                        <CardTitle>{{ t('related.mentionsTitle') }}</CardTitle>
+                        <CardDescription>{{ t('related.mentionsDescription') }}</CardDescription>
                     </CardHeader>
                     <CardContent class="space-y-2">
-                        <EmptyState v-if="props.meetings.length === 0" compact :icon="Inbox" title="Belum ada notulen terkait" />
+                        <EmptyState v-if="props.meetings.length === 0" compact :icon="Inbox" :title="t('related.mentionsEmpty')" />
                         <Link
                             v-for="meeting in props.meetings"
                             :key="meeting.id"
@@ -55,7 +59,7 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Terkait Saya', href: '/terkait-
                             <p class="font-medium leading-snug transition-colors group-hover:text-primary">{{ meeting.title }}</p>
                             <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
                                 {{ meetingTypeLabels[meeting.meeting_type] }} · {{ formatDateTime(meeting.scheduled_at) }} ·
-                                {{ meeting.division?.name ?? 'Tanpa divisi' }}
+                                {{ meeting.division?.name ?? t('related.noDivision') }}
                             </p>
                         </Link>
                     </CardContent>
@@ -63,11 +67,11 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Terkait Saya', href: '/terkait-
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>Tugas saya dan divisi saya</CardTitle>
-                        <CardDescription>Action item yang menjadi tanggung jawab Anda.</CardDescription>
+                        <CardTitle>{{ t('related.tasksTitle') }}</CardTitle>
+                        <CardDescription>{{ t('related.tasksDescription') }}</CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <EmptyState v-if="props.tasks.length === 0" compact :icon="ListChecks" title="Tidak ada tugas" />
+                        <EmptyState v-if="props.tasks.length === 0" compact :icon="ListChecks" :title="t('related.tasksEmpty')" />
                         <div v-else class="divide-y divide-border/60">
                             <Link
                                 v-for="task in props.tasks"
@@ -78,14 +82,14 @@ const breadcrumbs: BreadcrumbItem[] = [{ title: 'Terkait Saya', href: '/terkait-
                                 <div class="min-w-0">
                                     <p class="font-medium leading-snug">{{ task.title }}</p>
                                     <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                                        {{ task.meeting?.title }} · tenggat {{ formatDate(task.due_date) }}
+                                        {{ task.meeting?.title }} · {{ t('related.due', { date: formatDate(task.due_date) }) }}
                                     </p>
                                 </div>
                                 <div class="flex shrink-0 flex-col items-end gap-1">
                                     <StatusBadge kind="action" :value="task.status" />
                                     <Badge v-if="task.is_overdue" variant="danger" class="gap-1">
                                         <AlertTriangle class="size-3" aria-hidden="true" />
-                                        Terlambat
+                                        {{ t('related.overdue') }}
                                     </Badge>
                                 </div>
                             </Link>

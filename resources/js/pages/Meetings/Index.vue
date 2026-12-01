@@ -187,7 +187,7 @@ function savePreset() {
     presets.value = [...presets.value, { id: `${Date.now()}`, name, filters: { ...filters } }];
     persistPresets();
     presetName.value = '';
-    toast.success('Preset disimpan', name);
+    toast.success(t('meetings.presets.savedTitle'), name);
 }
 
 function applyPreset(preset: FilterPreset) {
@@ -206,10 +206,10 @@ function deletePreset(id: string) {
     }
 
     toast.push({
-        title: 'Preset dihapus',
+        title: t('meetings.presets.deletedTitle'),
         description: removed.name,
         variant: 'neutral',
-        actionLabel: 'Urungkan',
+        actionLabel: t('common.undo'),
         onAction: () => {
             presets.value = [...presets.value, removed];
             persistPresets();
@@ -294,10 +294,10 @@ function resetFilters() {
     });
 
     toast.push({
-        title: 'Filter direset',
-        description: 'Filter sebelumnya masih bisa dikembalikan.',
+        title: t('meetings.presets.resetTitle'),
+        description: t('meetings.presets.resetBody'),
         variant: 'info',
-        actionLabel: 'Urungkan',
+        actionLabel: t('common.undo'),
         onAction: () => {
             Object.assign(filters, previous);
             applyFilters();
@@ -309,7 +309,7 @@ function resetFilters() {
 </script>
 
 <template>
-    <Head title="Dokumen" />
+    <Head :title="t('meetings.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
@@ -367,7 +367,7 @@ function resetFilters() {
                             v-if="filters.search"
                             type="button"
                             class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            aria-label="Hapus kata kunci"
+                            :aria-label="t('common.removeKeyword')"
                             @click="filters.search = ''"
                         >
                             <X class="size-4" aria-hidden="true" />
@@ -518,7 +518,7 @@ function resetFilters() {
                     :key="chip.key"
                     type="button"
                     class="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs text-secondary-foreground transition-colors duration-fast ease-out-soft hover:border-primary/30 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                    :aria-label="`Hapus filter ${chip.label}`"
+                    :aria-label="t('common.removeFilter', { label: chip.label })"
                     @click="clearFilter(chip.key)"
                 >
                     {{ chip.label }}
@@ -540,7 +540,12 @@ function resetFilters() {
                 </div>
             </div>
 
-            <div v-if="isLoading" class="overflow-hidden rounded-lg border border-border bg-card" aria-busy="true" aria-label="Memuat dokumen">
+            <div
+                v-if="isLoading"
+                class="overflow-hidden rounded-lg border border-border bg-card"
+                aria-busy="true"
+                :aria-label="t('common.loadingDocuments')"
+            >
                 <div v-for="index in 3" :key="index" class="flex items-center gap-4 border-b border-border/60 p-4 last:border-b-0">
                     <Skeleton class="size-10 shrink-0 rounded-md" />
                     <div class="min-w-0 flex-1 space-y-2">
@@ -618,26 +623,26 @@ function resetFilters() {
         <Dialog v-model:open="presetDialogOpen">
             <DialogContent class="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Preset filter</DialogTitle>
-                    <DialogDescription>Simpan kombinasi filter untuk dipakai lagi tanpa mengatur ulang.</DialogDescription>
+                    <DialogTitle>{{ t('meetings.presets.title') }}</DialogTitle>
+                    <DialogDescription>{{ t('meetings.presets.description') }}</DialogDescription>
                 </DialogHeader>
 
                 <div class="space-y-4">
                     <div class="space-y-1.5">
-                        <Label for="preset-name">Nama preset</Label>
+                        <Label for="preset-name">{{ t('meetings.presets.name') }}</Label>
                         <div class="flex gap-2">
                             <Input
                                 id="preset-name"
                                 v-model="presetName"
-                                placeholder="Contoh: Rapat IT bulan ini"
+                                :placeholder="t('meetings.presets.placeholder')"
                                 @keydown.enter.prevent="savePreset"
                             />
-                            <Button type="button" :disabled="!presetName.trim()" @click="savePreset">Simpan</Button>
+                            <Button type="button" :disabled="!presetName.trim()" @click="savePreset">{{ t('meetings.presets.save') }}</Button>
                         </div>
                     </div>
 
                     <div v-if="presets.length" class="space-y-2">
-                        <p class="text-xs font-medium text-subtle-foreground">Preset tersimpan</p>
+                        <p class="text-xs font-medium text-subtle-foreground">{{ t('meetings.presets.saved') }}</p>
                         <div
                             v-for="preset in presets"
                             :key="preset.id"
@@ -654,7 +659,7 @@ function resetFilters() {
                                 variant="ghost"
                                 size="icon"
                                 class="size-8"
-                                :aria-label="`Hapus preset ${preset.name}`"
+                                :aria-label="t('meetings.presets.delete', { name: preset.name })"
                                 @click="deletePreset(preset.id)"
                             >
                                 <Trash2 class="size-4" aria-hidden="true" />
@@ -662,11 +667,11 @@ function resetFilters() {
                         </div>
                     </div>
 
-                    <p v-else class="text-sm text-muted-foreground">Belum ada preset. Simpan filter saat ini untuk mulai.</p>
+                    <p v-else class="text-sm text-muted-foreground">{{ t('meetings.presets.empty') }}</p>
                 </div>
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" @click="presetDialogOpen = false">Tutup</Button>
+                    <Button type="button" variant="outline" @click="presetDialogOpen = false">{{ t('meetings.presets.close') }}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

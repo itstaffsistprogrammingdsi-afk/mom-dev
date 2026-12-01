@@ -54,6 +54,7 @@ import {
     Undo2,
 } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import * as Y from 'yjs';
 
 interface Props {
@@ -79,7 +80,7 @@ const props = withDefaults(defineProps<Props>(), {
     topics: () => [],
     collabUrl: null,
     showTagPicker: true,
-    placeholder: 'Tulis pembahasan rapat. Ketik / untuk blok, @ orang/divisi, # topik.',
+    placeholder: '',
     flat: false,
     wide: false,
 });
@@ -87,6 +88,8 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
+
+const { t } = useI18n();
 
 const ydoc = props.collabUrl ? new Y.Doc() : null;
 
@@ -139,13 +142,19 @@ function personAndDivisionItems(query: string): MentionItem[] {
             id: user.id,
             label: user.name,
             type: 'person' as const,
-            hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? 'Orang',
+            hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? t('editor.suggestion.person'),
             initials: getInitials(user.name),
         }));
 
     const divisions = props.divisions
         .filter((division) => division.name.toLowerCase().includes(normalized))
-        .map((division) => ({ id: division.id, label: division.name, type: 'division' as const, hint: 'Divisi', initials: '' }));
+        .map((division) => ({
+            id: division.id,
+            label: division.name,
+            type: 'division' as const,
+            hint: t('editor.suggestion.division'),
+            initials: '',
+        }));
 
     return [...people, ...divisions];
 }
@@ -155,7 +164,7 @@ function topicItems(query: string): MentionItem[] {
 
     return props.topics
         .filter((topic) => topic.name.toLowerCase().includes(normalized))
-        .map((topic) => ({ id: topic.id, label: topic.name, type: 'topic' as const, hint: 'Topik', initials: '' }));
+        .map((topic) => ({ id: topic.id, label: topic.name, type: 'topic' as const, hint: t('editor.suggestion.topic'), initials: '' }));
 }
 
 function escapeHtml(value: string): string {
@@ -203,7 +212,7 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
 
                 popup.innerHTML =
                     items.length === 0
-                        ? '<div class="mention-suggestion-empty">Tidak ada hasil</div>'
+                        ? `<div class="mention-suggestion-empty">${escapeHtml(t('editor.suggestion.empty'))}</div>`
                         : items
                               .map((item, index) => {
                                   const avatar =
@@ -272,7 +281,7 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
                     popup = document.createElement('div');
                     popup.className = 'mention-suggestion';
                     popup.setAttribute('role', 'listbox');
-                    popup.setAttribute('aria-label', char === '@' ? 'Pilih orang atau divisi' : 'Pilih topik');
+                    popup.setAttribute('aria-label', char === '@' ? t('editor.suggestion.peopleAria') : t('editor.suggestion.topicsAria'));
                     document.body.appendChild(popup);
                     paint();
                     position(props.clientRect?.() ?? null);
@@ -364,7 +373,7 @@ const editor = useEditor({
             history: props.collabUrl ? false : undefined,
         }),
         Placeholder.configure({
-            placeholder: props.placeholder,
+            placeholder: props.placeholder || t('editor.placeholder'),
         }),
         SlashCommand,
         Link.configure({
@@ -395,7 +404,7 @@ const editor = useEditor({
                   Collaboration.configure({ document: ydoc }),
                   CollaborationCursor.configure({
                       provider,
-                      user: { name: props.collabUser ?? 'Pengguna', color: '#2456C7' },
+                      user: { name: props.collabUser ?? t('quickNotes.mention.user'), color: '#2456C7' },
                   }),
               ]
             : []),
@@ -455,7 +464,7 @@ function startDictation() {
     const SpeechRecognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-        speechError.value = 'Browser ini belum mendukung dikte suara. Gunakan Chrome atau Edge.';
+        speechError.value = t('editor.speech.unsupported');
 
         return;
     }
@@ -755,7 +764,7 @@ defineExpose({
         <div
             v-if="editor && editable"
             role="toolbar"
-            aria-label="Format notulensi"
+            :aria-label="t('editor.toolbar.formatAria')"
             :class="
                 focusMode
                     ? 'sticky top-0 z-20 flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-border/70 bg-surface px-3 py-2 [&>button]:shrink-0'
@@ -768,7 +777,7 @@ defineExpose({
                     :variant="editor.isActive('bold') ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Tebal"
+                    :aria-label="t('editor.toolbar.bold')"
                     :aria-pressed="editor.isActive('bold')"
                     @click="editor.chain().focus().toggleBold().run()"
                 >
@@ -779,7 +788,7 @@ defineExpose({
                     :variant="editor.isActive('italic') ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Miring"
+                    :aria-label="t('editor.toolbar.italic')"
                     :aria-pressed="editor.isActive('italic')"
                     @click="editor.chain().focus().toggleItalic().run()"
                 >
@@ -790,7 +799,7 @@ defineExpose({
                     :variant="editor.isActive('heading', { level: 2 }) ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Judul bagian"
+                    :aria-label="t('editor.toolbar.heading')"
                     :aria-pressed="editor.isActive('heading', { level: 2 })"
                     @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
                 >
@@ -806,7 +815,7 @@ defineExpose({
                     :variant="editor.isActive('bulletList') ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Daftar butir"
+                    :aria-label="t('editor.toolbar.bulletList')"
                     :aria-pressed="editor.isActive('bulletList')"
                     @click="editor.chain().focus().toggleBulletList().run()"
                 >
@@ -817,7 +826,7 @@ defineExpose({
                     :variant="editor.isActive('orderedList') ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Daftar bernomor"
+                    :aria-label="t('editor.toolbar.orderedList')"
                     :aria-pressed="editor.isActive('orderedList')"
                     @click="editor.chain().focus().toggleOrderedList().run()"
                 >
@@ -828,7 +837,7 @@ defineExpose({
                     :variant="editor.isActive('taskList') ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Daftar tugas"
+                    :aria-label="t('editor.toolbar.taskList')"
                     :aria-pressed="editor.isActive('taskList')"
                     @click="editor.chain().focus().toggleTaskList().run()"
                 >
@@ -846,34 +855,34 @@ defineExpose({
                             :variant="editor.isActive('table') ? 'secondary' : 'ghost'"
                             size="icon"
                             class="size-8"
-                            aria-label="Menu tabel"
+                            :aria-label="t('editor.toolbar.tableMenu')"
                         >
                             <Table2 />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" class="w-60">
-                        <DropdownMenuLabel>Tabel</DropdownMenuLabel>
+                        <DropdownMenuLabel>{{ t('editor.toolbar.table') }}</DropdownMenuLabel>
                         <DropdownMenuItem @click="editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()">
                             <Table2 class="size-4" />
-                            Sisipkan tabel 3 x 3
+                            {{ t('editor.toolbar.insertTable') }}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem :disabled="!editor.isActive('table')" @click="editor.chain().focus().addRowAfter().run()">
                             <Rows3 class="size-4" />
-                            Tambah baris di bawah
+                            {{ t('editor.toolbar.addRow') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem :disabled="!editor.isActive('table')" @click="editor.chain().focus().addColumnAfter().run()">
                             <Columns3 class="size-4" />
-                            Tambah kolom di kanan
+                            {{ t('editor.toolbar.addColumn') }}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem :disabled="!editor.isActive('table')" @click="editor.chain().focus().deleteRow().run()">
                             <Trash2 class="size-4" />
-                            Hapus baris
+                            {{ t('editor.toolbar.deleteRow') }}
                         </DropdownMenuItem>
                         <DropdownMenuItem :disabled="!editor.isActive('table')" @click="editor.chain().focus().deleteColumn().run()">
                             <Trash2 class="size-4" />
-                            Hapus kolom
+                            {{ t('editor.toolbar.deleteColumn') }}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -882,15 +891,15 @@ defineExpose({
                     :model-value="''"
                     wrapper-class="w-36 shrink-0"
                     class="h-8 text-xs"
-                    aria-label="Skala prioritas sel"
+                    :aria-label="t('editor.toolbar.cellPriority')"
                     @update:model-value="applyPriority"
                 >
-                    <option value="">Prioritas…</option>
+                    <option value="">{{ t('editor.toolbar.priorityPlaceholder') }}</option>
                     <option value="High Priority">High Priority</option>
                     <option value="Medium Priority">Medium Priority</option>
                     <option value="Low Priority">Low Priority</option>
                 </Select>
-                <Button type="button" variant="ghost" size="icon" class="size-8" aria-label="Sisipkan tautan" @click="openLinkDialog">
+                <Button type="button" variant="ghost" size="icon" class="size-8" :aria-label="t('editor.toolbar.insertLink')" @click="openLinkDialog">
                     <Link2 />
                 </Button>
             </div>
@@ -903,7 +912,7 @@ defineExpose({
                     variant="ghost"
                     size="icon"
                     class="size-8"
-                    aria-label="Urungkan"
+                    :aria-label="t('editor.toolbar.undo')"
                     :disabled="!editor.can().undo()"
                     @click="editor.chain().focus().undo().run()"
                 >
@@ -914,7 +923,7 @@ defineExpose({
                     variant="ghost"
                     size="icon"
                     class="size-8"
-                    aria-label="Ulangi"
+                    :aria-label="t('editor.toolbar.redo')"
                     :disabled="!editor.can().redo()"
                     @click="editor.chain().focus().redo().run()"
                 >
@@ -929,7 +938,13 @@ defineExpose({
                 :variant="isListening ? 'destructive' : 'ghost'"
                 size="icon"
                 class="size-8"
-                :aria-label="speechSupported ? (isListening ? 'Hentikan dikte' : 'Dikte suara') : 'Browser tidak mendukung dikte suara'"
+                :aria-label="
+                    speechSupported
+                        ? isListening
+                            ? t('editor.toolbar.dictationStop')
+                            : t('editor.toolbar.dictation')
+                        : t('editor.toolbar.dictationUnsupported')
+                "
                 :aria-pressed="isListening"
                 :disabled="!speechSupported"
                 @click="toggleDictation"
@@ -943,7 +958,7 @@ defineExpose({
                 class="ml-1 inline-flex items-center gap-1.5 rounded-full bg-destructive-soft px-2 py-1 text-xs font-medium text-destructive-strong"
             >
                 <span class="size-1.5 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
-                Mendengarkan
+                {{ t('editor.toolbar.listening') }}
             </span>
 
             <div class="ml-auto flex items-center gap-1">
@@ -953,21 +968,21 @@ defineExpose({
                         v-model="tagSelection"
                         wrapper-class="w-48 shrink-0"
                         class="h-8 text-xs"
-                        aria-label="Sisipkan tag"
+                        :aria-label="t('editor.tag.insert')"
                         @update:model-value="insertTag"
                     >
-                        <option value="">Sisipkan tag…</option>
-                        <optgroup label="Orang">
+                        <option value="">{{ t('editor.tag.placeholder') }}</option>
+                        <optgroup :label="t('editor.tag.people')">
                             <option v-for="option in tagOptions.filter((item) => item.type === 'person')" :key="option.key" :value="option.key">
                                 @{{ option.label }}
                             </option>
                         </optgroup>
-                        <optgroup label="Divisi">
+                        <optgroup :label="t('editor.tag.divisions')">
                             <option v-for="option in tagOptions.filter((item) => item.type === 'division')" :key="option.key" :value="option.key">
                                 @{{ option.label }}
                             </option>
                         </optgroup>
-                        <optgroup label="Topik">
+                        <optgroup :label="t('editor.tag.topics')">
                             <option v-for="option in tagOptions.filter((item) => item.type === 'topic')" :key="option.key" :value="option.key">
                                 #{{ option.label }}
                             </option>
@@ -980,7 +995,7 @@ defineExpose({
                     :variant="typewriterMode ? 'secondary' : 'ghost'"
                     size="icon"
                     class="size-8"
-                    aria-label="Typewriter scrolling"
+                    :aria-label="t('editor.toolbar.typewriter')"
                     :aria-pressed="typewriterMode"
                     @click="typewriterMode = !typewriterMode"
                 >
@@ -992,7 +1007,7 @@ defineExpose({
                     variant="ghost"
                     size="icon"
                     class="size-8"
-                    :aria-label="focusMode ? 'Keluar mode fokus (Ctrl+Shift+F)' : 'Mode fokus (Ctrl+Shift+F)'"
+                    :aria-label="focusMode ? t('editor.toolbar.exitFocus') : t('editor.toolbar.focus')"
                     :aria-pressed="focusMode"
                     @click="toggleFocusMode"
                 >
@@ -1018,28 +1033,30 @@ defineExpose({
             v-if="editor && editable"
             class="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground"
         >
-            <span class="tabular-nums">{{ wordCount }} kata</span>
-            <span class="tabular-nums">± {{ readingTime }} menit baca</span>
-            <span v-if="focusMode" class="hidden sm:inline">Esc untuk keluar dari mode fokus</span>
+            <span class="tabular-nums">{{ t('editor.footer.words', { n: wordCount }) }}</span>
+            <span class="tabular-nums">{{ t('editor.footer.readingTime', { n: readingTime }) }}</span>
+            <span v-if="focusMode" class="hidden sm:inline">{{ t('editor.footer.exitFocusHint') }}</span>
         </div>
 
         <Dialog v-model:open="linkOpen">
             <DialogContent class="z-[80] sm:max-w-md">
                 <form class="space-y-4" @submit.prevent="applyLink">
                     <DialogHeader>
-                        <DialogTitle>Tautan</DialogTitle>
-                        <DialogDescription>Masukkan alamat tautan untuk teks yang dipilih.</DialogDescription>
+                        <DialogTitle>{{ t('editor.link.title') }}</DialogTitle>
+                        <DialogDescription>{{ t('editor.link.description') }}</DialogDescription>
                     </DialogHeader>
 
                     <div class="space-y-1.5">
-                        <Label for="editor-link-url">Alamat tautan</Label>
+                        <Label for="editor-link-url">{{ t('editor.link.url') }}</Label>
                         <Input id="editor-link-url" v-model="linkUrl" placeholder="https://…" autofocus />
                     </div>
 
                     <DialogFooter>
-                        <Button v-if="editor?.isActive('link')" type="button" variant="ghost" @click="removeLink">Hapus tautan</Button>
-                        <Button type="button" variant="outline" @click="linkOpen = false">Batal</Button>
-                        <Button type="submit">Terapkan</Button>
+                        <Button v-if="editor?.isActive('link')" type="button" variant="ghost" @click="removeLink">{{
+                            t('editor.link.remove')
+                        }}</Button>
+                        <Button type="button" variant="outline" @click="linkOpen = false">{{ t('editor.link.cancel') }}</Button>
+                        <Button type="submit">{{ t('editor.link.apply') }}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

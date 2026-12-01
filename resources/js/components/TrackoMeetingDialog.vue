@@ -9,6 +9,7 @@ import { type ActionItem, type Meeting } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { AlertTriangle, Loader2, Send } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface TrackoAttachment {
     id: number;
@@ -22,6 +23,8 @@ type TrackoMeeting = Meeting & {
     attachments: TrackoAttachment[];
     action_items: ActionItem[];
 };
+
+const { t } = useI18n();
 
 const props = defineProps<{
     meeting: TrackoMeeting;
@@ -106,7 +109,7 @@ async function loadBoards() {
         const payload = (await response.json().catch(() => ({}))) as { data?: unknown; message?: string };
 
         if (!response.ok) {
-            throw new Error(payload.message ?? 'Daftar board Tracko gagal dimuat.');
+            throw new Error(payload.message ?? t('tracko.loadFailed'));
         }
 
         boards.value = flattenTrackoBoards(payload.data);
@@ -149,18 +152,18 @@ async function submit() {
         const payload = (await response.json().catch(() => ({}))) as { message?: string };
 
         if (!response.ok) {
-            throw new Error(payload.message ?? 'Notulen gagal dikirim ke Tracko.');
+            throw new Error(payload.message ?? t('tracko.sendMeetingFailed'));
         }
 
         window.localStorage.setItem('mom.tracko.meeting.board', selectedBoardId.value);
         emit('update:open', false);
 
-        toast.success('Card dibuat di Tracko', 'Checklist dan lampiran sedang dikirim. Pantau statusnya di halaman notulen.');
+        toast.success(t('tracko.meetingSuccessTitle'), t('tracko.meetingSuccessBody'));
 
         router.reload();
     } catch (reason) {
-        error.value = reason instanceof Error ? reason.message : 'Notulen gagal dikirim ke Tracko.';
-        toast.error('Gagal mengirim ke Tracko', error.value);
+        error.value = reason instanceof Error ? reason.message : t('tracko.sendMeetingFailed');
+        toast.error(t('tracko.sendFailed'), error.value);
     } finally {
         submitting.value = false;
     }
@@ -171,13 +174,13 @@ async function submit() {
     <Dialog :open="open" @update:open="emit('update:open', $event)">
         <DialogContent class="max-w-xl">
             <DialogHeader>
-                <DialogTitle>Jadikan task di Tracko</DialogTitle>
+                <DialogTitle>{{ t('tracko.meetingTitle') }}</DialogTitle>
                 <DialogDescription>{{ meeting.title }}</DialogDescription>
             </DialogHeader>
 
             <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <Loader2 class="size-4 animate-spin" aria-hidden="true" />
-                Memuat board Tracko...
+                {{ t('tracko.loading') }}
             </div>
 
             <div v-else class="space-y-4">
@@ -186,38 +189,44 @@ async function submit() {
                     class="space-y-2 rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive-strong"
                 >
                     <p>{{ error }}</p>
-                    <Button variant="outline" size="sm" type="button" @click="loadBoards">Coba lagi</Button>
+                    <Button variant="outline" size="sm" type="button" @click="loadBoards">{{ t('tracko.retry') }}</Button>
                 </div>
 
                 <template v-if="boards.length > 0">
                     <div class="space-y-1.5">
-                        <label for="tracko-meeting-board-search" class="text-sm font-medium">Cari board</label>
-                        <Input id="tracko-meeting-board-search" v-model="search" placeholder="Workspace, campaign, atau board" />
+                        <label for="tracko-meeting-board-search" class="text-sm font-medium">{{ t('tracko.searchBoard') }}</label>
+                        <Input id="tracko-meeting-board-search" v-model="search" :placeholder="t('tracko.searchPlaceholder')" />
                     </div>
 
                     <div class="space-y-1.5">
-                        <label for="tracko-meeting-board" class="text-sm font-medium">Board tujuan</label>
+                        <label for="tracko-meeting-board" class="text-sm font-medium">{{ t('tracko.targetBoard') }}</label>
                         <Select id="tracko-meeting-board" v-model="selectedBoardId">
-                            <option value="" disabled>Pilih board</option>
+                            <option value="" disabled>{{ t('tracko.chooseBoard') }}</option>
                             <option v-for="board in filteredBoards" :key="board.board_id" :value="board.board_id">
                                 {{ board.workspace_name }} · {{ board.campaign_name }} · {{ board.board_name }}
                             </option>
                         </Select>
-                        <p v-if="filteredBoards.length === 0" class="text-xs text-muted-foreground">Tidak ada board yang cocok dengan pencarian.</p>
+                        <p v-if="filteredBoards.length === 0" class="text-xs text-muted-foreground">{{ t('tracko.noBoardMatch') }}</p>
                     </div>
 
                     <div class="space-y-2 rounded-md border border-border bg-muted/20 px-3 py-2.5 text-sm">
                         <p>
-                            <span class="font-medium">{{ actionItems.length }}</span> action item aktif akan dibuat sebagai checklist.
+                            <span class="font-medium">{{ actionItems.length }}</span>
+                            {{ t('tracko.activeItemsSuffix') }}
                         </p>
                         <p>
-                            <span class="font-medium">{{ attachments.length }}</span> lampiran akan dikirim sebagai brief attachment.
+                            <span class="font-medium">{{ attachments.length }}</span>
+                            {{ t('tracko.attachmentsSuffix') }}
                         </p>
                         <p v-if="oversizedAttachments.length > 0" class="flex items-start gap-2 text-destructive-strong">
                             <AlertTriangle class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                             <span>
-                                {{ oversizedAttachments.length }} file melebihi 11 MB dan akan dilewati:
-                                {{ oversizedAttachments.map((attachment) => attachment.original_name).join(', ') }}
+                                {{
+                                    t('tracko.oversized', {
+                                        n: oversizedAttachments.length,
+                                        names: oversizedAttachments.map((attachment) => attachment.original_name).join(', '),
+                                    })
+                                }}
                             </span>
                         </p>
                     </div>
@@ -227,20 +236,20 @@ async function submit() {
                         class="flex items-start gap-2 rounded-md border border-warning/30 bg-warning-soft px-3 py-2.5 text-sm text-warning-strong"
                     >
                         <input v-model="acknowledge" type="checkbox" class="mt-0.5 size-4 rounded border-input accent-primary" />
-                        <span> Notulen ini bersifat terbatas. Saya memahami isi notulen dan lampiran akan dikirim ke Tracko. </span>
+                        <span>{{ t('tracko.restricted') }}</span>
                     </label>
                 </template>
 
                 <p v-else-if="!error" class="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    Tidak ada board Tracko yang dapat Anda akses. Pastikan email akun Meet-Go sama dengan akun Tracko.
+                    {{ t('tracko.noBoards') }}
                 </p>
             </div>
 
             <DialogFooter>
-                <Button variant="ghost" type="button" @click="emit('update:open', false)">Batal</Button>
+                <Button variant="ghost" type="button" @click="emit('update:open', false)">{{ t('tracko.cancel') }}</Button>
                 <Button type="button" :disabled="!canSubmit" :loading="submitting" @click="submit">
                     <Send v-if="!submitting" class="size-4" aria-hidden="true" />
-                    Jadikan task
+                    {{ t('tracko.meetingTask') }}
                 </Button>
             </DialogFooter>
         </DialogContent>

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertTriangle, Info } from 'lucide-vue-next';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 const props = withDefaults(
     defineProps<{
@@ -16,8 +17,8 @@ const props = withDefaults(
     }>(),
     {
         description: '',
-        confirmLabel: 'Lanjutkan',
-        cancelLabel: 'Batal',
+        confirmLabel: undefined,
+        cancelLabel: undefined,
         variant: 'danger',
         loading: false,
     },
@@ -28,7 +29,11 @@ const emit = defineEmits<{
     confirm: [];
 }>();
 
+const { t } = useI18n();
+
 const icon = computed(() => (props.variant === 'danger' ? AlertTriangle : Info));
+const confirmLabel = computed(() => props.confirmLabel ?? t('meetings.show.continue'));
+const cancelLabel = computed(() => props.cancelLabel ?? t('common.cancel'));
 </script>
 
 <template>
@@ -49,7 +54,7 @@ const icon = computed(() => (props.variant === 'danger' ? AlertTriangle : Info))
 
             <DialogFooter>
                 <Button type="button" variant="outline" :disabled="props.loading" @click="emit('update:open', false)">
-                    {{ props.cancelLabel }}
+                    {{ cancelLabel }}
                 </Button>
                 <Button
                     type="button"
@@ -57,7 +62,7 @@ const icon = computed(() => (props.variant === 'danger' ? AlertTriangle : Info))
                     :loading="props.loading"
                     @click="emit('confirm')"
                 >
-                    {{ props.confirmLabel }}
+                    {{ confirmLabel }}
                 </Button>
             </DialogFooter>
         </DialogContent>

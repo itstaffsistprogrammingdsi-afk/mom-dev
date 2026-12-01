@@ -7,6 +7,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDate, meetingTypeLabels } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Meeting } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface DivisionDetail {
     id: number;
@@ -17,16 +19,18 @@ interface DivisionDetail {
     head?: { id: number; name: string } | null;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     division: DivisionDetail;
     meetings: Meeting[];
     tasks: ActionItem[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.dashboard'), href: '/dashboard' },
     { title: props.division.name, href: route('divisions.show', props.division.slug) },
-];
+]);
 </script>
 
 <template>
@@ -34,17 +38,19 @@ const breadcrumbs: BreadcrumbItem[] = [
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-6 p-4">
-            <PageHeader :title="props.division.name" :description="props.division.description ?? 'Aktivitas dan notulen divisi.'">
+            <PageHeader :title="props.division.name" :description="props.division.description ?? t('divisions.descriptionFallback')">
                 <template #actions>
-                    <span class="text-sm text-muted-foreground">{{ props.division.users_count }} anggota</span>
+                    <span class="text-sm text-muted-foreground">{{ t('divisions.members', { n: props.division.users_count }) }}</span>
                 </template>
             </PageHeader>
 
             <div class="grid gap-4 lg:grid-cols-2">
                 <Card>
-                    <CardHeader><CardTitle class="text-base">Notulen divisi</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('divisions.meetingsTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent class="space-y-2">
-                        <EmptyState v-if="props.meetings.length === 0" title="Belum ada notulen" />
+                        <EmptyState v-if="props.meetings.length === 0" :title="t('divisions.meetingsEmpty')" />
                         <Link
                             v-for="meeting in props.meetings"
                             :key="meeting.id"
@@ -63,9 +69,11 @@ const breadcrumbs: BreadcrumbItem[] = [
                 </Card>
 
                 <Card>
-                    <CardHeader><CardTitle class="text-base">Action item divisi</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('divisions.tasksTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent class="space-y-2">
-                        <EmptyState v-if="props.tasks.length === 0" title="Tidak ada tindak lanjut" />
+                        <EmptyState v-if="props.tasks.length === 0" :title="t('divisions.tasksEmpty')" />
                         <Link
                             v-for="task in props.tasks"
                             :key="task.id"

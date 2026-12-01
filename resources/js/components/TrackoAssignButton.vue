@@ -9,6 +9,7 @@ import { type ActionItem } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { Check, ExternalLink, Loader2, Send } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface TrackoResponse {
     message?: string;
@@ -17,6 +18,8 @@ interface TrackoResponse {
         assignee_matched?: boolean;
     };
 }
+
+const { t } = useI18n();
 
 const props = withDefaults(
     defineProps<{
@@ -82,7 +85,7 @@ async function loadBoards() {
         const payload = (await response.json().catch(() => ({}))) as { data?: unknown; message?: string };
 
         if (!response.ok) {
-            throw new Error(payload.message ?? 'Daftar board Tracko gagal dimuat.');
+            throw new Error(payload.message ?? t('tracko.loadFailed'));
         }
 
         boards.value = flattenTrackoBoards(payload.data);
@@ -126,7 +129,7 @@ async function submit() {
         const payload = (await response.json().catch(() => ({}))) as TrackoResponse;
 
         if (!response.ok) {
-            throw new Error(payload.message ?? 'Action item gagal dikirim ke Tracko.');
+            throw new Error(payload.message ?? t('tracko.sendItemFailed'));
         }
 
         window.localStorage.setItem('mom.tracko.board', selectedBoardId.value);
@@ -136,10 +139,10 @@ async function submit() {
         const assigneeMissing = canAssignPic.value && assignPic.value && payload.data?.assignee_matched === false;
 
         toast.success(
-            'Dikirim ke Tracko',
+            t('tracko.sent'),
             [
-                boardName ? `Card dibuat di ${boardName}.` : 'Card berhasil dibuat.',
-                assigneeMissing ? 'PIC tidak ditemukan di Tracko, card dibuat tanpa assignee.' : null,
+                boardName ? t('tracko.cardCreated', { board: boardName }) : t('tracko.cardCreatedPlain'),
+                assigneeMissing ? t('tracko.assigneeMissing') : null,
             ]
                 .filter(Boolean)
                 .join(' '),
@@ -147,8 +150,8 @@ async function submit() {
 
         router.reload();
     } catch (reason) {
-        error.value = reason instanceof Error ? reason.message : 'Action item gagal dikirim ke Tracko.';
-        toast.error('Gagal mengirim ke Tracko', error.value);
+        error.value = reason instanceof Error ? reason.message : t('tracko.sendItemFailed');
+        toast.error(t('tracko.sendFailed'), error.value);
     } finally {
         submitting.value = false;
     }
@@ -157,9 +160,9 @@ async function submit() {
 
 <template>
     <Button v-if="props.task.tracko_card_url" as-child variant="outline" size="sm" class="h-8">
-        <a :href="props.task.tracko_card_url" target="_blank" rel="noopener noreferrer" :title="props.task.tracko_board_name ?? 'Buka di Tracko'">
+        <a :href="props.task.tracko_card_url" target="_blank" rel="noopener noreferrer" :title="props.task.tracko_board_name ?? t('tracko.open')">
             <ExternalLink class="size-3.5" aria-hidden="true" />
-            Di Tracko
+            {{ t('tracko.inTracko') }}
         </a>
     </Button>
     <span
@@ -167,23 +170,23 @@ async function submit() {
         class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted px-3 text-xs font-medium text-muted-foreground"
     >
         <Check class="size-3.5" aria-hidden="true" />
-        Di Tracko
+        {{ t('tracko.inTracko') }}
     </span>
-    <Button v-else variant="outline" size="sm" class="h-8" :aria-label="props.compact ? 'Tugaskan ke Tracko' : undefined" @click="open = true">
+    <Button v-else variant="outline" size="sm" class="h-8" :aria-label="props.compact ? t('tracko.assignAria') : undefined" @click="open = true">
         <Send class="size-3.5" aria-hidden="true" />
-        {{ props.compact ? 'Tracko' : 'Tugaskan ke Tracko' }}
+        {{ props.compact ? t('tracko.tracko') : t('tracko.assignTitle') }}
     </Button>
 
     <Dialog v-model:open="open">
         <DialogContent class="max-w-xl">
             <DialogHeader>
-                <DialogTitle>Tugaskan ke Tracko</DialogTitle>
+                <DialogTitle>{{ t('tracko.assignTitle') }}</DialogTitle>
                 <DialogDescription>{{ props.task.title }}</DialogDescription>
             </DialogHeader>
 
             <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <Loader2 class="size-4 animate-spin" aria-hidden="true" />
-                Memuat board Tracko...
+                {{ t('tracko.loading') }}
             </div>
 
             <div v-else class="space-y-4">
@@ -192,24 +195,24 @@ async function submit() {
                     class="space-y-2 rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive-strong"
                 >
                     <p>{{ error }}</p>
-                    <Button variant="outline" size="sm" type="button" @click="loadBoards">Coba lagi</Button>
+                    <Button variant="outline" size="sm" type="button" @click="loadBoards">{{ t('tracko.retry') }}</Button>
                 </div>
 
                 <template v-if="boards.length > 0">
                     <div class="space-y-1.5">
-                        <label for="tracko-board-search" class="text-sm font-medium">Cari board</label>
-                        <Input id="tracko-board-search" v-model="search" placeholder="Workspace, campaign, atau board" />
+                        <label for="tracko-board-search" class="text-sm font-medium">{{ t('tracko.searchBoard') }}</label>
+                        <Input id="tracko-board-search" v-model="search" :placeholder="t('tracko.searchPlaceholder')" />
                     </div>
 
                     <div class="space-y-1.5">
-                        <label for="tracko-board" class="text-sm font-medium">Board tujuan</label>
+                        <label for="tracko-board" class="text-sm font-medium">{{ t('tracko.targetBoard') }}</label>
                         <Select id="tracko-board" v-model="selectedBoardId">
-                            <option value="" disabled>Pilih board</option>
+                            <option value="" disabled>{{ t('tracko.chooseBoard') }}</option>
                             <option v-for="board in filteredBoards" :key="board.board_id" :value="board.board_id">
                                 {{ board.workspace_name }} · {{ board.campaign_name }} · {{ board.board_name }}
                             </option>
                         </Select>
-                        <p v-if="filteredBoards.length === 0" class="text-xs text-muted-foreground">Tidak ada board yang cocok dengan pencarian.</p>
+                        <p v-if="filteredBoards.length === 0" class="text-xs text-muted-foreground">{{ t('tracko.noBoardMatch') }}</p>
                     </div>
 
                     <label class="flex items-start gap-2 rounded-md border border-border bg-muted/20 px-3 py-2.5 text-sm">
@@ -220,24 +223,24 @@ async function submit() {
                             :disabled="!canAssignPic"
                         />
                         <span>
-                            Tugaskan PIC sebagai assignee
+                            {{ t('tracko.assignPic') }}
                             <span class="block text-xs text-muted-foreground">
-                                {{ props.task.pic?.name ?? 'Action item ini belum punya PIC user.' }}
+                                {{ props.task.pic?.name ?? t('tracko.noPic') }}
                             </span>
                         </span>
                     </label>
                 </template>
 
                 <p v-else-if="!error" class="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    Tidak ada board Tracko yang dapat Anda akses. Pastikan email akun Meet-Go sama dengan akun Tracko.
+                    {{ t('tracko.noBoards') }}
                 </p>
             </div>
 
             <DialogFooter>
-                <Button variant="ghost" type="button" @click="open = false">Batal</Button>
+                <Button variant="ghost" type="button" @click="open = false">{{ t('tracko.cancel') }}</Button>
                 <Button type="button" :disabled="!selectedBoardId || submitting" :loading="submitting" @click="submit">
                     <Send v-if="!submitting" class="size-4" aria-hidden="true" />
-                    Tugaskan
+                    {{ t('tracko.assign') }}
                 </Button>
             </DialogFooter>
         </DialogContent>

@@ -9,6 +9,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
 import { CheckCircle2, FileText, Hash, Search, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface TopicRow {
     id: number;
@@ -19,11 +20,13 @@ interface TopicRow {
     decisions_count: number;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     topics: TopicRow[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Topik', href: '/topik' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('topics.index.title'), href: '/topik' }]);
 
 const query = ref('');
 const filteredTopics = computed(() => {
@@ -47,59 +50,61 @@ function resetSearch() {
 </script>
 
 <template>
-    <Head title="Topik" />
+    <Head :title="t('topics.index.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-            <PageHeader title="Topik" description="Telusuri keputusan dan notulen lintas divisi berdasarkan topik." />
+            <PageHeader :title="t('topics.index.title')" :description="t('topics.index.description')" />
 
-            <section class="grid gap-3 sm:grid-cols-3" aria-label="Ringkasan topik">
+            <section class="grid gap-3 sm:grid-cols-3" :aria-label="t('topics.index.statsAria')">
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Topik aktif</p>
+                    <p class="text-xs text-muted-foreground">{{ t('topics.index.active') }}</p>
                     <p class="mt-1 text-2xl font-medium tabular-nums">{{ props.topics.length }}</p>
                 </div>
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Kaitan notulen</p>
+                    <p class="text-xs text-muted-foreground">{{ t('topics.index.meetingLinks') }}</p>
                     <p class="mt-1 text-2xl font-medium tabular-nums">{{ totalMeetings }}</p>
                 </div>
                 <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Keputusan tercatat</p>
+                    <p class="text-xs text-muted-foreground">{{ t('topics.index.decisions') }}</p>
                     <p class="mt-1 text-2xl font-medium tabular-nums">{{ totalDecisions }}</p>
                 </div>
             </section>
 
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="relative w-full sm:max-w-sm">
-                    <label for="topic-search" class="sr-only">Cari topik</label>
+                    <label for="topic-search" class="sr-only">{{ t('topics.index.searchAria') }}</label>
                     <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                     <Input
                         id="topic-search"
                         v-model="query"
                         type="search"
-                        placeholder="Cari topik"
+                        :placeholder="t('topics.index.searchPlaceholder')"
                         class="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
                     />
                     <button
                         v-if="query"
                         type="button"
                         class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        aria-label="Hapus pencarian"
+                        :aria-label="t('topics.index.clearSearch')"
                         @click="resetSearch"
                     >
                         <X class="size-4" />
                     </button>
                 </div>
-                <p class="text-xs text-muted-foreground" aria-live="polite">{{ filteredTopics.length }} dari {{ props.topics.length }} topik</p>
+                <p class="text-xs text-muted-foreground" aria-live="polite">
+                    {{ t('topics.index.count', { shown: filteredTopics.length, total: props.topics.length }) }}
+                </p>
             </div>
 
-            <EmptyState
-                v-if="props.topics.length === 0"
-                title="Belum ada topik"
-                description="Admin dapat menambahkan topik melalui menu Administrasi."
-            />
+            <EmptyState v-if="props.topics.length === 0" :title="t('topics.index.emptyTitle')" :description="t('topics.index.emptyBody')" />
 
-            <EmptyState v-else-if="filteredTopics.length === 0" title="Topik tidak ditemukan" description="Coba kata kunci lain.">
-                <Button variant="outline" class="mt-3" @click="resetSearch">Reset pencarian</Button>
+            <EmptyState
+                v-else-if="filteredTopics.length === 0"
+                :title="t('topics.index.notFoundTitle')"
+                :description="t('topics.index.notFoundBody')"
+            >
+                <Button variant="outline" class="mt-3" @click="resetSearch">{{ t('topics.index.resetSearch') }}</Button>
             </EmptyState>
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -122,7 +127,7 @@ function resetSearch() {
                                         {{ topic.name }}
                                     </p>
                                     <p class="mt-1 line-clamp-2 text-sm leading-6 text-muted-foreground">
-                                        {{ topic.description || 'Belum ada deskripsi.' }}
+                                        {{ topic.description || t('topics.index.noDescription') }}
                                     </p>
                                 </div>
                             </div>
@@ -131,11 +136,11 @@ function resetSearch() {
                             >
                                 <span class="inline-flex items-center gap-1.5">
                                     <FileText class="size-3.5" aria-hidden="true" />
-                                    <span class="tabular-nums">{{ topic.meetings_count }}</span> notulen
+                                    <span class="tabular-nums">{{ t('topics.index.meetingsCount', { n: topic.meetings_count }) }}</span>
                                 </span>
                                 <span class="inline-flex items-center gap-1.5">
                                     <CheckCircle2 class="size-3.5" aria-hidden="true" />
-                                    <span class="tabular-nums">{{ topic.decisions_count }}</span> keputusan
+                                    <span class="tabular-nums">{{ t('topics.index.decisionsCount', { n: topic.decisions_count }) }}</span>
                                 </span>
                             </div>
                         </CardContent>

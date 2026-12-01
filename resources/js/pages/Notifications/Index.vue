@@ -123,7 +123,11 @@ const groups = computed(() => {
                                     <span class="block text-sm leading-relaxed text-muted-foreground">{{ notification.data.message }}</span>
                                     <span class="block text-xs text-muted-foreground">{{ formatDateTime(notification.created_at) }}</span>
                                 </span>
-                                <span v-if="!notification.read_at" class="mt-2 size-2 shrink-0 rounded-full bg-primary" aria-label="Belum dibaca" />
+                                <span
+                                    v-if="!notification.read_at"
+                                    class="mt-2 size-2 shrink-0 rounded-full bg-primary"
+                                    :aria-label="t('notifications.unread')"
+                                />
                             </button>
                         </CardContent>
                     </Card>

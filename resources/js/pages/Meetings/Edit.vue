@@ -41,11 +41,11 @@ const user = computed(() => page.props.auth.user);
 const { t, locale } = useI18n();
 const collabUrl = props.collab?.url ?? null;
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dokumen', href: '/notulen' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.documents'), href: '/notulen' },
     { title: props.meeting.title, href: `/notulen/${props.meeting.id}` },
-    { title: 'Sunting', href: `/notulen/${props.meeting.id}/sunting` },
-];
+    { title: t('editor.breadcrumbEdit'), href: `/notulen/${props.meeting.id}/sunting` },
+]);
 
 interface EditForm {
     title: string;
@@ -291,7 +291,7 @@ function submit() {
 </script>
 
 <template>
-    <Head :title="`Sunting ${props.meeting.title}`" />
+    <Head :title="t('editor.editHead', { title: props.meeting.title })" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
@@ -344,7 +344,7 @@ function submit() {
                                 v-model="form.agenda"
                                 rows="3"
                                 class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                placeholder="Agenda rapat"
+                                :placeholder="t('editor.agendaPlaceholder')"
                             />
                         </div>
                     </section>
@@ -390,14 +390,14 @@ function submit() {
 
                 <aside class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Pengaturan</h2>
+                        <h2 class="text-sm font-semibold">{{ t('editor.settings') }}</h2>
                         <div class="mt-4 space-y-1.5">
-                            <Label for="confidentiality">Kerahasiaan</Label>
+                            <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
                             <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">
                                 <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
                             </Select>
                             <p v-if="!props.can.changeConfidentiality" class="text-xs text-muted-foreground">
-                                Hanya pembuat notulen atau admin yang dapat mengubah tingkat kerahasiaan.
+                                {{ t('editor.confidentialityHint') }}
                             </p>
                         </div>
                     </section>
@@ -405,7 +405,7 @@ function submit() {
                     <section class="rounded-lg border border-border bg-card p-5">
                         <h2 class="flex items-center gap-2 text-sm font-semibold">
                             <Wifi class="size-4 text-muted-foreground" />
-                            Kolaborasi
+                            {{ t('editor.collaboration') }}
                         </h2>
                         <div class="mt-3 flex items-start gap-3">
                             <span
@@ -414,38 +414,36 @@ function submit() {
                                 aria-hidden="true"
                             ></span>
                             <div>
-                                <p class="text-sm font-medium">{{ collabActive ? 'Kolaborasi aktif' : 'Mode tunggal' }}</p>
+                                <p class="text-sm font-medium">
+                                    {{ collabActive ? t('editor.collabActive') : t('editor.collabInactive') }}
+                                </p>
                                 <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                                    {{
-                                        collabActive
-                                            ? 'Perubahan dari rekan tim muncul langsung di editor.'
-                                            : 'Layanan kolaborasi tidak aktif. Perubahan hanya tersimpan dari perangkat ini.'
-                                    }}
+                                    {{ collabActive ? t('editor.collabActiveBody') : t('editor.collabInactiveBody') }}
                                 </p>
                             </div>
                         </div>
                     </section>
 
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Tag aktif</h2>
-                        <p class="mt-1 text-xs text-muted-foreground">Tag disinkronkan otomatis dari mention di isi dokumen saat disimpan.</p>
+                        <h2 class="text-sm font-semibold">{{ t('editor.activeTags') }}</h2>
+                        <p class="mt-1 text-xs text-muted-foreground">{{ t('editor.tagsHint') }}</p>
                         <div v-if="props.meeting.tags.length" class="mt-3 flex flex-wrap gap-1.5">
                             <TagChip
                                 v-for="tag in props.meeting.tags"
                                 :key="tag.id"
                                 :kind="tag.type"
-                                :label="tag.target_name ?? 'Tanpa nama'"
+                                :label="tag.target_name ?? t('editor.untitled')"
                                 :href="tagHref(tag)"
                             />
                         </div>
-                        <p v-else class="mt-3 text-sm text-muted-foreground">Belum ada tag.</p>
+                        <p v-else class="mt-3 text-sm text-muted-foreground">{{ t('editor.noTags') }}</p>
                     </section>
 
                     <section class="rounded-lg border border-border bg-card p-5">
                         <div class="flex items-center justify-between gap-3">
                             <h2 class="flex items-center gap-2 text-sm font-semibold">
                                 <Users class="size-4 text-muted-foreground" />
-                                Peserta
+                                {{ t('editor.participants') }}
                             </h2>
                             <span class="text-xs text-muted-foreground">{{ participants.length }}</span>
                         </div>
@@ -463,7 +461,7 @@ function submit() {
                                 </li>
                             </ul>
                         </div>
-                        <p v-else class="mt-3 text-sm text-muted-foreground">Belum ada peserta.</p>
+                        <p v-else class="mt-3 text-sm text-muted-foreground">{{ t('editor.noParticipants') }}</p>
                     </section>
                 </aside>
             </div>

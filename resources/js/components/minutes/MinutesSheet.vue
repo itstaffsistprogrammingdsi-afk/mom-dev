@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { JSONContent } from '@tiptap/core';
 import { Minus, Plus } from 'lucide-vue-next';
 import { computed, nextTick, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface TableCellNode {
     type?: string;
@@ -21,6 +22,8 @@ interface TableNode {
     attrs?: Record<string, unknown>;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     modelValue: JSONContent;
 }>();
@@ -29,16 +32,13 @@ const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
 
-const defaultHeaders = [
-    { title: 'Point Diskusi', guidance: '', width: 150 },
-    { title: 'Keterangan', guidance: '', width: 150 },
-    { title: 'Action Plan', guidance: '', width: 150 },
-    { title: 'Skala Prioritas', guidance: 'High Priority / Medium Priority / Low Priority. Diisi Pimpinan Rapat atau saat rapat.', width: 150 },
-    { title: 'Divisi', guidance: '', width: 150 },
-    { title: 'PIC', guidance: 'Wajib diisi nama penanggung jawab.', width: 150 },
-    { title: 'Deadline', guidance: 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.', width: 150 },
-    { title: 'Output', guidance: 'Dapat berupa aturan, laporan, dan sebagainya.', width: 150 },
-];
+const defaultHeaders = computed(() =>
+    Array.from({ length: 8 }, (_, index) => ({
+        title: t(`minutes.headers.${index}`),
+        guidance: t(`minutes.guidance.${index}`),
+        width: 150,
+    })),
+);
 
 function textFromNode(node: TableCellNode | undefined): string {
     if (!node?.content) {
@@ -73,7 +73,7 @@ const headers =
 
               return { title, guidance, width };
           })
-        : defaultHeaders;
+        : defaultHeaders.value;
 
 const rows = ref<string[][]>((table?.content ?? []).slice(1).map((row) => (row.content ?? []).map((cell) => textFromNode(cell))));
 
@@ -128,7 +128,7 @@ function headerRowNode(): TableRowNode {
 
     return {
         type: 'tableRow',
-        content: defaultHeaders.map((header) => ({
+        content: defaultHeaders.value.map((header) => ({
             type: 'tableHeader',
             content: [
                 { type: 'paragraph', content: [{ type: 'text', text: header.title }] },
@@ -226,16 +226,16 @@ function columnLetter(index: number): string {
 <template>
     <div class="bg-card text-foreground">
         <div class="flex flex-wrap items-center justify-between gap-2 border-y border-border bg-muted/50 px-3 py-2">
-            <p class="text-xs text-muted-foreground">Tab untuk pindah kolom, Enter untuk pindah baris.</p>
+            <p class="text-xs text-muted-foreground">{{ t('minutes.sheetHint') }}</p>
             <div class="flex items-center gap-2">
-                <span class="text-xs tabular-nums text-muted-foreground">{{ rowsCount }} baris</span>
+                <span class="text-xs tabular-nums text-muted-foreground">{{ t('minutes.rows', { n: rowsCount }) }}</span>
                 <Button type="button" size="sm" variant="outline" @click="addRow">
                     <Plus class="size-3.5" />
-                    Baris
+                    {{ t('minutes.addRow') }}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" :disabled="rowsCount <= 1" @click="removeRow">
                     <Minus class="size-3.5" />
-                    Baris
+                    {{ t('minutes.removeRow') }}
                 </Button>
             </div>
         </div>
@@ -286,7 +286,7 @@ function columnLetter(index: number): string {
                                 v-if="colIndex === 3"
                                 v-model="rows[rowIndex][colIndex]"
                                 class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
-                                aria-label="Skala prioritas"
+                                :aria-label="t('minutes.priorityAria')"
                                 @change="syncContent"
                             >
                                 <option value="">—</option>

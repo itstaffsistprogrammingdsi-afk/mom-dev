@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="id">
+@php($en = app()->getLocale() === 'en')
+<html lang="{{ app()->getLocale() }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Terjadi kesalahan - {{ config('app.name', 'Meet-Go') }}</title>
+        <title>{{ $en ? 'Something went wrong' : 'Terjadi kesalahan' }} - {{ config('app.name', 'Meet-Go') }}</title>
         <style>
             :root {
                 color-scheme: light dark;
@@ -125,11 +126,11 @@
         <main class="card">
             <span class="mark" aria-hidden="true">Meet-Go</span>
             <div class="code">500</div>
-            <h1>Terjadi kesalahan</h1>
-            <p>Permintaan tidak dapat diproses saat ini. Coba muat ulang halaman atau kembali ke dashboard.</p>
+            <h1>{{ $en ? 'Something went wrong' : 'Terjadi kesalahan' }}</h1>
+            <p>{{ $en ? 'The request cannot be processed right now. Try reloading the page or returning to the dashboard.' : 'Permintaan tidak dapat diproses saat ini. Coba muat ulang halaman atau kembali ke dashboard.' }}</p>
             <div class="actions">
-                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">Kembali ke dashboard</a>
-                <a class="secondary" href="{{ url()->current() }}">Muat ulang</a>
+                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">{{ $en ? 'Back to dashboard' : 'Kembali ke dashboard' }}</a>
+                <a class="secondary" href="{{ url()->current() }}">{{ $en ? 'Reload' : 'Muat ulang' }}</a>
             </div>
         </main>
     </body>
