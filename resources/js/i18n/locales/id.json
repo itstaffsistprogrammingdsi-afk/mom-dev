@@ -59,7 +59,9 @@
         "pagination": "Paginasi",
         "toggleSidebar": "Buka atau tutup sidebar",
         "closeNotification": "Tutup notifikasi",
-        "loadingEditor": "Memuat editor"
+        "loadingEditor": "Memuat editor",
+        "loadingNotes": "Memuat catatan",
+        "loadingTasks": "Memuat tindak lanjut"
     },
     "theme": {
         "light": "Terang",

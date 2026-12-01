@@ -6,6 +6,7 @@ import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/labels';
 import type { BreadcrumbItem, Division, QuickNote } from '@/types';
@@ -36,6 +37,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.quickNotes
 const scope = ref(props.filters.scope ?? 'all');
 const search = ref(props.filters.search ?? '');
 const division = ref(props.filters.division ?? '');
+const isLoading = ref(false);
 
 const tabs = computed(() => [
     {
@@ -79,10 +81,11 @@ const emptyCopy = computed(() => {
 });
 
 function applyFilters() {
+    isLoading.value = true;
     router.get(
         route('quick-notes.index'),
         { scope: scope.value, search: search.value || undefined, division: division.value || undefined },
-        { preserveState: true, replace: true },
+        { preserveState: true, replace: true, onFinish: () => (isLoading.value = false) },
     );
 }
 
@@ -221,7 +224,24 @@ function overdueMentions(note: QuickNote) {
                 </span>
             </div>
 
-            <EmptyState v-if="props.notes.data.length === 0" :icon="StickyNote" :title="emptyCopy.title" :description="emptyCopy.body">
+            <div
+                v-if="isLoading"
+                class="overflow-hidden rounded-lg border border-border bg-card"
+                aria-busy="true"
+                :aria-label="t('common.loadingNotes')"
+            >
+                <div v-for="index in 3" :key="index" class="flex items-start gap-4 border-b border-border/60 p-4 last:border-b-0">
+                    <Skeleton class="hidden size-16 shrink-0 rounded-md sm:block" />
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <Skeleton class="h-4 w-2/3" />
+                        <Skeleton class="h-3 w-full" />
+                        <Skeleton class="h-3 w-1/3" />
+                    </div>
+                    <Skeleton class="h-5 w-16 shrink-0 rounded-full" />
+                </div>
+            </div>
+
+            <EmptyState v-else-if="props.notes.data.length === 0" :icon="StickyNote" :title="emptyCopy.title" :description="emptyCopy.body">
                 <Button as-child class="mt-3">
                     <Link :href="route('quick-notes.create')">
                         <Plus class="size-4" />

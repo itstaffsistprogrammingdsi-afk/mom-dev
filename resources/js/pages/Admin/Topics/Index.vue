@@ -72,7 +72,7 @@ function toggleStatus(topic: TopicRow) {
 
                 <Card class="min-w-0 lg:col-span-2">
                     <CardContent class="min-w-0 overflow-x-auto p-0">
-                        <table class="w-full min-w-[520px] text-sm">
+                        <table class="hidden w-full min-w-[520px] text-sm md:table">
                             <thead class="border-b border-border/60 text-left">
                                 <tr class="text-xs font-medium text-subtle-foreground">
                                     <th class="p-3">{{ t('admin.topics.colTopic') }}</th>
@@ -101,6 +101,27 @@ function toggleStatus(topic: TopicRow) {
                                 </tr>
                             </tbody>
                         </table>
+                        <div class="divide-y divide-border md:hidden">
+                            <div v-for="topic in props.topics" :key="topic.id" class="space-y-2 p-4">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <p class="font-medium">#{{ topic.name }}</p>
+                                        <p class="mt-0.5 text-xs text-muted-foreground">{{ topic.description || '-' }}</p>
+                                    </div>
+                                    <Badge :variant="topic.status === 'active' ? 'success' : 'neutral'" class="shrink-0">
+                                        {{ topic.status === 'active' ? t('admin.topics.active') : t('admin.topics.archived') }}
+                                    </Badge>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs text-muted-foreground">
+                                        {{ t('admin.topics.colMinutes') }}: {{ topic.meetings_count }}
+                                    </span>
+                                    <Button variant="outline" size="sm" @click="toggleStatus(topic)">
+                                        {{ topic.status === 'active' ? t('admin.topics.archive') : t('admin.topics.activate') }}
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
                     </CardContent>
                 </Card>
             </div>

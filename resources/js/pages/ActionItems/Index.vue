@@ -51,6 +51,7 @@ const filters = reactive({
 });
 
 const feedbackTaskId = ref<number | null>(null);
+const isLoading = ref(false);
 const showFilters = ref(false);
 const activeFilterCount = computed(
     () => ['status', 'pic', 'division', 'overdue', 'owner'].filter((key) => filters[key as keyof typeof filters]).length,
@@ -120,10 +121,12 @@ async function applyBulkStatus() {
 function applyFilters() {
     showFilters.value = false;
     selectedIds.value = [];
+    isLoading.value = true;
     router.get(route('action-items.index'), filters, {
         preserveState: true,
         replace: true,
         only: ['items', 'filters', 'stats'],
+        onFinish: () => (isLoading.value = false),
     });
 }
 

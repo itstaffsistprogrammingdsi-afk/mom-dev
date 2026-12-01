@@ -59,7 +59,9 @@
         "pagination": "Pagination",
         "toggleSidebar": "Open or close sidebar",
         "closeNotification": "Close notification",
-        "loadingEditor": "Loading editor"
+        "loadingEditor": "Loading editor",
+        "loadingNotes": "Loading notes",
+        "loadingTasks": "Loading follow-ups"
     },
     "theme": {
         "light": "Light",

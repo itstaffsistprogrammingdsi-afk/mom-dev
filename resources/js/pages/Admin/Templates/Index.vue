@@ -118,7 +118,7 @@ function toggle(template: Template) {
                     ><CardTitle class="text-base">{{ t('admin.templates.listTitle') }}</CardTitle></CardHeader
                 ><CardContent class="min-w-0 overflow-x-auto">
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[880px] text-sm">
+                        <table class="hidden w-full min-w-[880px] text-sm md:table">
                             <thead class="border-b border-border/60 text-left text-xs font-medium text-subtle-foreground">
                                 <tr>
                                     <th class="py-2 pr-3">{{ t('admin.templates.colName') }}</th>
@@ -168,6 +168,37 @@ function toggle(template: Template) {
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+
+                    <div class="divide-y divide-border md:hidden">
+                        <div v-for="template in props.templates" :key="template.id" class="space-y-3 p-4">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="font-medium">{{ template.name }}</p>
+                                    <p class="mt-0.5 text-xs text-muted-foreground">{{ template.description ?? '-' }}</p>
+                                </div>
+                                <Badge :variant="template.is_active ? 'success' : 'neutral'" class="shrink-0">
+                                    {{ template.is_active ? t('admin.templates.active') : t('admin.templates.inactive') }}
+                                </Badge>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <DocumentTypeBadge :type="template.document_type" />
+                                <span>{{ meetingTypeLabels[template.meeting_type] ?? template.meeting_type }}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{{ t('admin.templates.sections', { n: template.sections?.length ?? 0 }) }}</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" as-child>
+                                    <Link :href="route('admin.templates.edit', template.id)">
+                                        <FilePenLine class="size-4" />
+                                        {{ t('admin.templates.editContent') }}
+                                    </Link>
+                                </Button>
+                                <Button size="sm" variant="ghost" @click="toggle(template)">
+                                    {{ template.is_active ? t('admin.templates.deactivate') : t('admin.templates.activate') }}
+                                </Button>
+                            </div>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
