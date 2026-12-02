@@ -26,6 +26,7 @@ class MeetingExportService
 
     public function pdf(Meeting $meeting): string
     {
+        $this->prepareRuntime();
         $meeting = $this->prepare($meeting);
         $contentHtml = $this->renderer->render($meeting->content);
         $isMeetingMinutes = $meeting->document_type === DocumentType::Meeting;
@@ -57,6 +58,7 @@ class MeetingExportService
             'margin_bottom' => 18,
             'default_font' => 'dejavusans',
             'default_font_size' => 10,
+            'packTableData' => true,
             'tempDir' => $tempDir,
             'autoScriptToLang' => true,
             'autoLangToFont' => true,
@@ -82,6 +84,7 @@ class MeetingExportService
 
     public function docx(Meeting $meeting): string
     {
+        $this->prepareRuntime();
         $meeting = $this->prepare($meeting);
         $contentHtml = $this->renderer->render($meeting->content);
 
@@ -423,6 +426,20 @@ class MeetingExportService
         @unlink($temp);
 
         return $content;
+    }
+
+    private function prepareRuntime(): void
+    {
+        if ((int) ini_get('max_execution_time') !== 0) {
+            @set_time_limit(600);
+        }
+
+        if (ini_get('memory_limit') !== '-1') {
+            @ini_set('memory_limit', '2048M');
+        }
+
+        @ini_set('pcre.backtrack_limit', '50000000');
+        @ini_set('pcre.recursion_limit', '1000000');
     }
 
     private function hasWideTable(?array $content, int $columns = 7): bool

@@ -39,6 +39,7 @@ class TiptapHtmlRendererTest extends TestCase
             ]],
         ]);
 
+        $this->assertStringContainsString('<thead>', $html);
         $this->assertStringContainsString('class="table-heading"', $html);
         $this->assertStringContainsString('class="table-subheading"', $html);
     }

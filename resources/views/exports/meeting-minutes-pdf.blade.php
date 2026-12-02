@@ -150,6 +150,14 @@
             table-layout: fixed;
         }
 
+        .content table thead {
+            display: table-header-group;
+        }
+
+        .content table tr {
+            page-break-inside: avoid;
+        }
+
         .content th,
         .content td {
             border: 1px solid #4b5563;
