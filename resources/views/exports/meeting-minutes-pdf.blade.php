@@ -225,12 +225,12 @@
         }
 
         .signature-space {
-            height: 42px;
+            height: 80px;
         }
 
         .signature-image {
-            max-height: 42px;
-            max-width: 180px;
+            max-height: 80px;
+            max-width: 320px;
         }
 
         .signature-hint {

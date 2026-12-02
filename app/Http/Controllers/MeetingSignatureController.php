@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Meeting;
 use App\Models\MeetingSignature;
 use App\Services\AuditLogger;
+use App\Services\SignatureImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -88,17 +89,16 @@ class MeetingSignatureController extends Controller
         return back()->with('success', 'Tanda tangan dihapus.');
     }
 
-    public function show(MeetingSignature $signature): StreamedResponse
+    public function show(MeetingSignature $signature, SignatureImageService $images): StreamedResponse
     {
         $this->authorize('view', $signature->meeting);
 
-        abort_unless(
-            $signature->signature_path && Storage::disk('local')->exists($signature->signature_path),
-            404,
-        );
+        $path = $images->croppedPath($signature) ?? $signature->signature_path;
+
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response(
-            $signature->signature_path,
+            $path,
             $signature->original_name ?: 'tanda-tangan-'.$signature->role.'.png',
         );
     }

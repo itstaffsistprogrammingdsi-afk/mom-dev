@@ -25,6 +25,20 @@ const drawing = ref(false);
 
 let context: CanvasRenderingContext2D | null = null;
 let lastPoint: { x: number; y: number } | null = null;
+let inkBounds: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
+
+function extendBounds(point: { x: number; y: number }): void {
+    if (!inkBounds) {
+        inkBounds = { minX: point.x, minY: point.y, maxX: point.x, maxY: point.y };
+
+        return;
+    }
+
+    inkBounds.minX = Math.min(inkBounds.minX, point.x);
+    inkBounds.minY = Math.min(inkBounds.minY, point.y);
+    inkBounds.maxX = Math.max(inkBounds.maxX, point.x);
+    inkBounds.maxY = Math.max(inkBounds.maxY, point.y);
+}
 
 function configureCanvas(): void {
     const element = canvas.value;
@@ -61,6 +75,7 @@ function configureCanvas(): void {
     hasInk.value = false;
     drawing.value = false;
     lastPoint = null;
+    inkBounds = null;
 }
 
 function point(event: PointerEvent): { x: number; y: number } {
@@ -89,6 +104,7 @@ function start(event: PointerEvent): void {
 
     drawing.value = true;
     lastPoint = point(event);
+    extendBounds(lastPoint);
 
     context.beginPath();
     context.arc(lastPoint.x, lastPoint.y, 1.2, 0, Math.PI * 2);
@@ -110,6 +126,7 @@ function move(event: PointerEvent): void {
     context.lineTo(next.x, next.y);
     context.stroke();
 
+    extendBounds(next);
     lastPoint = next;
     hasInk.value = true;
 }
@@ -137,16 +154,42 @@ function clear(): void {
     context.fillStyle = '#0f172a';
     hasInk.value = false;
     lastPoint = null;
+    inkBounds = null;
 }
 
 function save(): void {
     const element = canvas.value;
 
-    if (!element || !hasInk.value || props.processing) {
+    if (!element || !hasInk.value || !inkBounds || props.processing) {
         return;
     }
 
-    element.toBlob((blob) => {
+    const rect = element.getBoundingClientRect();
+    const ratio = rect.width > 0 ? element.width / rect.width : 1;
+    const padding = 16;
+
+    const left = Math.max(0, inkBounds.minX - padding);
+    const top = Math.max(0, inkBounds.minY - padding);
+    const right = Math.min(rect.width, inkBounds.maxX + padding);
+    const bottom = Math.min(rect.height, inkBounds.maxY + padding);
+    const width = Math.max(1, right - left);
+    const height = Math.max(1, bottom - top);
+
+    const output = document.createElement('canvas');
+    output.width = Math.max(1, Math.round(width * ratio));
+    output.height = Math.max(1, Math.round(height * ratio));
+
+    const outputContext = output.getContext('2d');
+
+    if (!outputContext) {
+        return;
+    }
+
+    outputContext.fillStyle = '#ffffff';
+    outputContext.fillRect(0, 0, output.width, output.height);
+    outputContext.drawImage(element, left * ratio, top * ratio, width * ratio, height * ratio, 0, 0, output.width, output.height);
+
+    output.toBlob((blob) => {
         if (!blob) {
             return;
         }

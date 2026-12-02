@@ -93,7 +93,7 @@ function remove(role: 'creator' | 'approver'): void {
                 <img
                     :src="props.signatures.creator.url"
                     :alt="t('signatures.creatorAlt')"
-                    class="max-h-16 rounded border border-border bg-white p-1"
+                    class="max-h-20 max-w-full rounded border border-border bg-white p-1"
                 />
                 <Button variant="outline" size="sm" type="button" @click="remove('creator')">
                     <Trash2 class="size-3.5" aria-hidden="true" />
@@ -161,7 +161,7 @@ function remove(role: 'creator' | 'approver'): void {
                 <img
                     :src="props.signatures.approver.url"
                     :alt="t('signatures.approverAlt')"
-                    class="max-h-16 rounded border border-border bg-white p-1"
+                    class="max-h-20 max-w-full rounded border border-border bg-white p-1"
                 />
                 <Button variant="outline" size="sm" type="button" @click="remove('approver')">
                     <Trash2 class="size-3.5" aria-hidden="true" />

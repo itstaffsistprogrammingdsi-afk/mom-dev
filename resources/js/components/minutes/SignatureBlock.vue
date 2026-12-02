@@ -36,12 +36,12 @@ withDefaults(
             </tr>
             <tr>
                 <td class="border border-border p-2 align-top">
-                    <div class="flex h-12 items-end">
+                    <div class="flex h-20 items-end">
                         <img
                             v-if="creatorSignature"
                             :src="creatorSignature.url"
                             :alt="`${t('minutes.createdBy')} ${creatorSignature.name ?? creatorName}`"
-                            class="max-h-12 w-auto rounded border border-border bg-white object-contain p-1"
+                            class="max-h-20 w-auto max-w-[320px] rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ creatorSignature?.name ?? creatorName }}</p>
@@ -52,12 +52,12 @@ withDefaults(
                     <p v-else class="text-[10px] italic text-muted-foreground">{{ t('minutes.creatorNameHint') }}</p>
                 </td>
                 <td class="border border-border p-2 align-top">
-                    <div class="flex h-12 items-end">
+                    <div class="flex h-20 items-end">
                         <img
                             v-if="approverSignature"
                             :src="approverSignature.url"
                             :alt="`${t('minutes.approvedBy')} ${approverSignature.name ?? approverName}`"
-                            class="max-h-12 w-auto rounded border border-border bg-white object-contain p-1"
+                            class="max-h-20 w-auto max-w-[320px] rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ approverSignature?.name ?? approverName }}</p>

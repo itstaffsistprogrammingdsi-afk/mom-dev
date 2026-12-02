@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Models\Meeting;
 use App\Models\MeetingSignature;
 use App\Services\MeetingNumberGenerator;
+use App\Services\SignatureImageService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mpdf\Mpdf;
@@ -20,6 +21,7 @@ class MeetingExportService
     public function __construct(
         private readonly TiptapHtmlRenderer $renderer,
         private readonly MeetingNumberGenerator $numbers,
+        private readonly SignatureImageService $signatureImages,
     ) {}
 
     public function pdf(Meeting $meeting): string
@@ -384,7 +386,7 @@ class MeetingExportService
         $creatorSignaturePath = $this->signaturePath($meeting, MeetingSignature::ROLE_CREATOR);
 
         if ($creatorSignaturePath) {
-            $creatorCell->addImage($creatorSignaturePath, ['width' => 150, 'height' => 55, 'alignment' => Jc::CENTER]);
+            $creatorCell->addImage($creatorSignaturePath, ['width' => 200, 'alignment' => Jc::CENTER]);
         } else {
             $creatorCell->addText(' ');
             $creatorCell->addText(' ');
@@ -398,7 +400,7 @@ class MeetingExportService
         $approverSignaturePath = $this->signaturePath($meeting, MeetingSignature::ROLE_APPROVER);
 
         if ($approverSignaturePath) {
-            $approverCell->addImage($approverSignaturePath, ['width' => 150, 'height' => 55, 'alignment' => Jc::CENTER]);
+            $approverCell->addImage($approverSignaturePath, ['width' => 200, 'alignment' => Jc::CENTER]);
         } else {
             $approverCell->addText(' ');
             $approverCell->addText(' ');
@@ -461,22 +463,22 @@ class MeetingExportService
             return null;
         }
 
-        $path = Storage::disk('local')->path($signature->signature_path);
+        $path = $this->signatureImages->croppedPath($signature);
 
-        return is_file($path) ? $path : null;
+        if ($path === null) {
+            return null;
+        }
+
+        $absolutePath = Storage::disk('local')->path($path);
+
+        return is_file($absolutePath) ? $absolutePath : null;
     }
 
     private function signatureDataUri(Meeting $meeting, string $role): ?string
     {
-        $path = $this->signaturePath($meeting, $role);
+        $signature = $meeting->signatures->firstWhere('role', $role);
 
-        if (! $path) {
-            return null;
-        }
-
-        $mime = mime_content_type($path) ?: 'image/png';
-
-        return 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($path));
+        return $signature ? $this->signatureImages->dataUri($signature) : null;
     }
 
     private function esc(string $value): string
