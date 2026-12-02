@@ -34,13 +34,13 @@ Prioritas perbaikan:
 | Auth (daftar, lupa sandi, reset, verifikasi, konfirmasi) | Halaman selain login masih hardcoded Indonesia | Pengguna Inggris tidak dapat menyelesaikan alur akun | Tinggi | Tambahkan keys `auth.*`; gunakan `useI18n()` di semua halaman auth | Selesai |
 | Dokumen detail, topik, terkait saya, orang, divisi | Label, empty state, dialog, dan toast masih Indonesia | Navigasi dan aksi terasa campur bahasa | Tinggi | Refactor ke `t()`; tambahkan keys untuk dialog, toast, dan AI summary | Selesai |
 | Komponen global (editor, command palette, pintasan, tanda tangan, Tracko, notifikasi) | Teks dan aria-label hardcoded Indonesia | Pengguna Inggris masih melihat Indonesia di komponen inti | Tinggi | Refactor komponen ke `t()`; pastikan aria-label juga diterjemahkan | Selesai |
-| Tindak lanjut (768–1279px) | Tabel 8 kolom dipaksakan; kolom status dan Tracko terpotong | Aksi utama sulit ditemukan di tablet | Tinggi | Tampilkan kartu sampai `xl`; tabel hanya ≥1280px | Selesai |
+| Tindak lanjut (768–1535px) | Tabel 8 kolom dipaksakan; kolom status dan Tracko terpotong | Aksi utama sulit ditemukan di tablet | Tinggi | Tampilkan kartu sampai `2xl`; tabel hanya ≥1536px | Selesai |
 | Notifikasi (kosong) | Empty state besar tanpa aksi, hanya teks | Pengguna tidak tahu cara mengatur atau kembali | Sedang | Tambahkan CTA “Atur notifikasi” dan “Kembali ke dashboard” | Selesai |
 | Login | Copyright `© 2026 Meet-Go` kontras 4.27:1 | Gagal WCAG AA untuk teks kecil | Sedang | Gunakan warna muted yang lebih gelap | Selesai |
 | Quick Notes & Documents scope tabs (mobile) | Tinggi tombol 36px | Target sentuh di bawah 44px, rawan salah tekan | Sedang | `min-h-11` pada mobile, kembali 36px di desktop | Selesai |
-| Layout antarhalaman | Lebar konten 1152 / 1280 / 1440 / 1800px tanpa aturan | Halaman terasa berpindah-pindah dan ruang terbuang | Sedang | Gunakan shell konsisten: 1800px untuk workspace, 1280px untuk daftar/reading | Sebagian |
-| Daftar notulen / catatan cepat | Loading state tidak konsisten; sebagian memakai skeleton, sebagian progress bar Inertia | Persepsi kecepatan berbeda-beda | Rendah | Standarkan skeleton daftar dan editor | Belum |
-| Semua halaman | Beberapa label kecil 11px dan meta bertumpuk | Sulit dibaca di layar terang dan HP | Rendah | Naikkan meta penting ke 12px, pertahankan 11px hanya untuk label sekunder | Sebagian |
+| Layout antarhalaman | Lebar konten 1152 / 1280 / 1440 / 1800px tanpa aturan | Halaman terasa berpindah-pindah dan ruang terbuang | Sedang | Gunakan aturan tetap: 1800 workspace/editor, 1440 dashboard, 1280 daftar, 1152 topik | Selesai |
+| Daftar notulen / catatan cepat | Loading state tidak konsisten; sebagian memakai skeleton, sebagian progress bar Inertia | Persepsi kecepatan berbeda-beda | Rendah | Standarkan skeleton daftar dan editor | Selesai |
+| Semua halaman | Beberapa label kecil 11px dan meta bertumpuk | Sulit dibaca di layar terang dan HP | Rendah | Naikkan meta penting ke 12px, pertahankan 11px hanya untuk badge/meta sekunder | Selesai |
 | Navigasi bawah mobile | Label “Quick notes” terpotong menjadi “Quick not…” pada 360px | Label navigasi tidak terbaca | Sedang | Gunakan label pendek “Catatan” / “Notes” khusus bottom nav | Selesai |
 | Tabel pengguna admin (mobile) | Tabel 820px hanya bisa digeser horizontal | Sulit mengubah peran/divisi dari HP | Sedang | Tampilkan kartu pengguna di bawah `md` | Selesai |
 | Tabel admin lainnya (mobile) | Divisi, topik, template, dan audit hanya bisa digeser horizontal | Admin sulit memindai data dari HP | Sedang | Tampilkan kartu data di bawah `md` | Selesai |
@@ -167,6 +167,7 @@ Lighthouse aksesibilitas dijalankan pada aplikasi lokal setelah login:
 - **Bahasa konten dokumen tetap Indonesia.** UI, tombol, navigasi, dan pesan sistem mengikuti locale pengguna, tetapi isi dokumen resmi, template, dan header tabel notulen tetap dalam bahasa dokumen organisasi. Ini mencegah dokumen resmi berubah bahasa saat pengguna berganti locale. Dokumen baru mengikuti template; dokumen lama mempertahankan bahasa saat disimpan.
 - **Audit log lama tetap menampilkan deskripsi aslinya.** Deskripsi tersimpan sebagai teks bebas di database; menerjemahkan ulang akan mengubah makna historis.
 - **Aset build di-cache permanen.** Nginx memakai `Cache-Control: public, max-age=31536000, immutable` untuk `/build/` dan HTTP/2 diaktifkan. Nama file ber-hash membuat cache aman.
+- **Lebar halaman mengikuti jenis tugas.** Workspace/editor 1800px, dashboard 1440px, daftar 1280px, dan jelajah topik 1152px. Perbedaan ini disengaja: editor butuh ruang, daftar butuh fokus, dan topik bersifat eksploratif.
 
 ## Pekerjaan lanjutan
 

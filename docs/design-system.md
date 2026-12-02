@@ -91,13 +91,24 @@ Skala 4/8px tersedia sebagai `--space-1` … `--space-16`. Tailwind juga menyedi
 | Modal/Dialog | `components/ui/dialog` | Fokus masuk, escape menutup, klik luar hanya jika aman |
 | Drawer/Sheet | `components/ui/sheet` | Mobile filter dan navigasi; safe-area bawah |
 | Toast | `FlashMessages`, `useToast` | Sukses setelah aksi; error dengan langkah berikutnya |
-| Table/List | `ActionItems/Index`, `Meetings/Index` | Tabel ≥1280px; kartu <1280px; header sticky bila panjang |
+| Table/List | `ActionItems/Index`, `Meetings/Index` | Tabel tindak lanjut ≥1536px; kartu di bawahnya; header sticky bila panjang |
 | Card | `components/ui/card` | Padding 20–24px; radius panel; shadow tipis |
 | Empty state | `EmptyState` | Ikon, judul, satu kalimat, satu CTA |
 | Skeleton | `components/ui/skeleton` | Bentuk mengikuti konten; hanya saat loading nyata |
 | PageHeader | `PageHeader` | Judul + deskripsi singkat + aksi utama |
 
-## 4. Aksesibilitas
+## 4. Layout
+
+| Jenis halaman | Lebar maksimum | Alasan |
+|---|---:|---|
+| Workspace, editor, detail dokumen | 1800px | Editor dan panel samping butuh ruang |
+| Dashboard | 1440px | Ringkasan banyak kartu |
+| Daftar dokumen/catatan/tugas | 1280px | Fokus membaca daftar |
+| Jelajah topik | 1152px | Konten eksploratif lebih pendek |
+
+Gunakan `max-w-*` pada kontainer halaman, bukan pada setiap card, agar ritme antarhalaman konsisten.
+
+## 5. Aksesibilitas
 
 - Semua kontrol fokus terlihat (`focus-visible:ring-2`).
 - Navigasi sidebar dan bottom nav memakai `aria-current="page"`.
