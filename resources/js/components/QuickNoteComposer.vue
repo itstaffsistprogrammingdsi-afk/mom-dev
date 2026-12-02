@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MeetingEditor from '@/components/MeetingEditor.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -17,7 +18,7 @@ import { useI18n } from 'vue-i18n';
 
 interface Props {
     note?: QuickNote | null;
-    users: { id: number; name: string; email?: string; division_id?: number | null }[];
+    users: { id: number; name: string; email?: string; division_id?: number | null; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
     responseOptions: { value: number; label: string }[];
@@ -360,7 +361,10 @@ function submit() {
                                 {{ getInitials(usersById.get(person.id)?.name ?? person.label) }}
                             </span>
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-medium">{{ usersById.get(person.id)?.name ?? person.label }}</p>
+                                <div class="flex items-center gap-1.5">
+                                    <p class="truncate text-sm font-medium">{{ usersById.get(person.id)?.name ?? person.label }}</p>
+                                    <RoleBadge :job-title="usersById.get(person.id)?.job_title" :role="usersById.get(person.id)?.role" />
+                                </div>
                                 <p class="truncate text-xs text-muted-foreground">
                                     {{ usersById.get(person.id)?.email ?? t('quickNotes.composer.teamMember') }}
                                 </p>

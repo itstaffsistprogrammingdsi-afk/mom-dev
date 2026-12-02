@@ -122,7 +122,7 @@ export interface Participant {
     name: string | null;
     email: string | null;
     attendance: 'invited' | 'present' | 'absent' | 'excused';
-    user?: { id: number; name: string; email: string } | null;
+    user?: { id: number; name: string; email: string; job_title?: string | null; role?: UserRole } | null;
 }
 
 export interface Decision {
@@ -142,7 +142,7 @@ export interface ActionItemFeedback {
     response_status: 'acknowledged' | 'scheduled' | 'in_progress' | 'blocked' | 'done' | 'need_help';
     response_status_label: string;
     created_at: string;
-    user?: { id: number; name: string } | null;
+    user?: { id: number; name: string; job_title?: string | null; role?: UserRole } | null;
 }
 
 export interface ActionItem {
@@ -151,6 +151,7 @@ export interface ActionItem {
     description: string | null;
     due_date: string | null;
     status: 'new' | 'in_progress' | 'done' | 'cancelled';
+    priority: 'low' | 'medium' | 'urgent';
     is_overdue?: boolean;
     is_owned?: boolean;
     response_time_hours?: number | null;
@@ -165,7 +166,7 @@ export interface ActionItem {
     source: string;
     completed_at: string | null;
     meeting?: { id: number; title: string; scheduled_at?: string | null; confidentiality?: string | null } | null;
-    pic?: { id: number; name: string } | null;
+    pic?: { id: number; name: string; job_title?: string | null; role?: UserRole } | null;
     pic_name: string | null;
     division?: Division | null;
     feedback?: ActionItemFeedback[];
@@ -195,7 +196,7 @@ export interface QuickNoteMention {
     is_late: boolean;
     response_time_hours: number | null;
     overdue_hours: number | null;
-    user?: { id: number; name: string; email?: string } | null;
+    user?: { id: number; name: string; email?: string; job_title?: string | null; role?: UserRole } | null;
 }
 
 export interface QuickNote {
@@ -210,7 +211,7 @@ export interface QuickNote {
     photo_original_name: string | null;
     created_at: string;
     updated_at: string;
-    creator?: { id: number; name: string } | null;
+    creator?: { id: number; name: string; job_title?: string | null; role?: UserRole } | null;
     mentions?: QuickNoteMention[];
 }
 

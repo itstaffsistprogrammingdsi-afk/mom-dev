@@ -3,6 +3,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
 import QuickNoteResponseDialog from '@/components/QuickNoteResponseDialog.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { getInitials } from '@/composables/useInitials';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -155,9 +156,12 @@ function deleteNote() {
                                             {{ getInitials(mention.user?.name ?? t('quickNotes.mention.user')) }}
                                         </span>
                                         <div class="min-w-0">
-                                            <p class="truncate text-sm font-medium">
-                                                {{ mention.user?.name ?? t('quickNotes.mention.user') }}
-                                            </p>
+                                            <div class="flex items-center gap-1.5">
+                                                <p class="truncate text-sm font-medium">
+                                                    {{ mention.user?.name ?? t('quickNotes.mention.user') }}
+                                                </p>
+                                                <RoleBadge :job-title="mention.user?.job_title" :role="mention.user?.role" />
+                                            </div>
                                             <div class="mt-1.5">
                                                 <QuickNoteMentionChip :mention="mention" />
                                             </div>

@@ -470,7 +470,8 @@
             "saveAdmins": "Simpan admin dokumen",
             "continue": "Lanjutkan",
             "moreActions": "Aksi dokumen lainnya",
-            "trackoProgress": "Lampiran {synced}/{attachments} · Checklist {created}/{tasks}"
+            "trackoProgress": "Lampiran {synced}/{attachments} · Checklist {created}/{tasks}",
+            "priority": "Prioritas"
         }
     },
     "tasks": {
@@ -591,7 +592,10 @@
         },
         "durationDays": "{days} hari",
         "durationHours": "{hours} jam",
-        "overdueUnknown": "Terlambat"
+        "overdueUnknown": "Terlambat",
+        "priority": "Prioritas",
+        "priorityFilterAll": "Semua prioritas",
+        "priorityAria": "Prioritas tugas"
     },
     "notifications": {
         "title": "Notifikasi",
@@ -879,6 +883,11 @@
             "notulis": "Notulis",
             "member": "Anggota",
             "reader": "Pembaca"
+        },
+        "actionPriorities": {
+            "low": "Rendah",
+            "medium": "Sedang",
+            "urgent": "Mendesak"
         }
     },
     "minutes": {

@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { getInitials } from '@/composables/useInitials';
+import { roleLabels } from '@/lib/labels';
 import { sanitizeTipTapContent } from '@/lib/tiptap';
 import type { Division, User } from '@/types';
 import { HocuspocusProvider } from '@hocuspocus/provider';
@@ -60,7 +61,7 @@ import * as Y from 'yjs';
 interface Props {
     modelValue?: JSONContent | Record<string, unknown> | null;
     editable?: boolean;
-    users?: (Pick<User, 'id' | 'name'> & { division_id?: number | null })[];
+    users?: (Pick<User, 'id' | 'name'> & { division_id?: number | null; job_title?: string | null; role?: string })[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     collabUrl?: string | null;
@@ -130,6 +131,7 @@ interface MentionItem {
     label: string;
     type: 'person' | 'division' | 'topic';
     hint: string;
+    badge?: string;
     initials: string;
 }
 
@@ -143,6 +145,7 @@ function personAndDivisionItems(query: string): MentionItem[] {
             label: user.name,
             type: 'person' as const,
             hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? t('editor.suggestion.person'),
+            badge: user.job_title?.trim() || (user.role ? roleLabels[user.role] : ''),
             initials: getInitials(user.name),
         }));
 
@@ -225,7 +228,10 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
                                         ${avatar}
                                         <span class="mention-suggestion-copy">
                                             <span class="mention-suggestion-label">${escapeHtml(item.label)}</span>
-                                            <span class="mention-suggestion-hint">${escapeHtml(item.hint)}</span>
+                                            <span class="mention-suggestion-meta">
+                                                ${item.badge ? `<span class="mention-suggestion-badge">${escapeHtml(item.badge)}</span>` : ''}
+                                                <span class="mention-suggestion-hint">${escapeHtml(item.hint)}</span>
+                                            </span>
                                         </span>
                                     </div>
                                 `;

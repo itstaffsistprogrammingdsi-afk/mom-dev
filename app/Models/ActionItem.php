@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -35,6 +36,7 @@ class ActionItem extends Model
         'response_hours',
         'response_due_at',
         'status',
+        'priority',
         'notes',
         'source',
         'ai_confirmed',
@@ -60,6 +62,7 @@ class ActionItem extends Model
     {
         return [
             'status' => ActionItemStatus::class,
+            'priority' => ActionItemPriority::class,
             'due_date' => 'date',
             'response_hours' => 'integer',
             'response_due_at' => 'datetime',
@@ -204,6 +207,7 @@ class ActionItem extends Model
     {
         return $query
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
+            ->when($filters['priority'] ?? null, fn (Builder $q, $priority) => $q->where('priority', $priority))
             ->when($filters['pic'] ?? null, fn (Builder $q, $pic) => $q->where('pic_id', $pic))
             ->when($filters['division'] ?? null, fn (Builder $q, $division) => $q->where('division_id', $division))
             ->when($filters['overdue'] ?? null, fn (Builder $q) => $q->whereDate('due_date', '<', now())

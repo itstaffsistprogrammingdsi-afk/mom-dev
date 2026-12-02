@@ -189,4 +189,92 @@ class ActionItemManagementTest extends TestCase
         ]);
         Notification::assertNothingSent();
     }
+
+    public function test_priority_defaults_to_medium_and_can_be_changed(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($notulis)
+            ->post(route('action-items.store', $meeting), [
+                'title' => 'Tugas tanpa prioritas',
+            ])
+            ->assertRedirect();
+
+        $item = ActionItem::query()->where('meeting_id', $meeting->id)->firstOrFail();
+        $this->assertSame('medium', $item->priority->value);
+
+        $this->actingAs($notulis)
+            ->patch(route('action-items.update', $item), [
+                'title' => $item->title,
+                'priority' => 'urgent',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('urgent', $item->fresh()->priority->value);
+    }
+
+    public function test_invalid_priority_is_rejected(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($notulis)
+            ->post(route('action-items.store', $meeting), [
+                'title' => 'Tugas prioritas salah',
+                'priority' => 'critical',
+            ])
+            ->assertSessionHasErrors('priority');
+
+        $this->assertDatabaseMissing('action_items', ['title' => 'Tugas prioritas salah']);
+    }
+
+    public function test_index_filters_and_orders_action_items_by_priority(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+        $meeting = Meeting::factory()->create([
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $low = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'title' => 'Prioritas rendah',
+            'priority' => 'low',
+            'status' => 'new',
+            'due_date' => now()->addDays(2),
+        ]);
+        $urgent = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'title' => 'Prioritas mendesak',
+            'priority' => 'urgent',
+            'status' => 'new',
+            'due_date' => now()->addDays(5),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('action-items.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ActionItems/Index')
+                ->has('items.data', 2)
+                ->where('items.data.0.id', $urgent->id)
+                ->where('items.data.1.id', $low->id)
+            );
+
+        $this->actingAs($user)
+            ->get(route('action-items.index', ['priority' => 'low']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ActionItems/Index')
+                ->has('items.data', 1)
+                ->where('items.data.0.id', $low->id)
+            );
+    }
 }

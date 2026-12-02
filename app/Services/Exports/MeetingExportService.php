@@ -355,7 +355,7 @@ class MeetingExportService
                     $item->title,
                     $item->description ?? '-',
                     $item->title,
-                    '-',
+                    $item->priority?->label() ?? '-',
                     $item->division?->name ?? '-',
                     $item->pic?->name ?? $item->pic_name ?? '-',
                     $item->due_date?->format('d M Y') ?? '-',

@@ -5,6 +5,8 @@ import AvatarGroup from '@/components/AvatarGroup.vue';
 import MeetingSignaturePanel from '@/components/MeetingSignaturePanel.vue';
 import SignatureBlock from '@/components/minutes/SignatureBlock.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TagChip from '@/components/TagChip.vue';
 import TrackoAssignButton from '@/components/TrackoAssignButton.vue';
@@ -150,7 +152,7 @@ const props = defineProps<{
         lock?: boolean;
         unlock?: boolean;
     };
-    users?: { id: number; name: string }[];
+    users?: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     adminUsers?: { id: number; name: string }[];
@@ -264,6 +266,7 @@ const taskForm = reactive({
     division_id: '',
     due_date: '',
     response_hours: '24',
+    priority: 'medium',
     status: 'new',
 });
 
@@ -274,6 +277,7 @@ const editTaskForm = reactive({
     division_id: '',
     due_date: '',
     response_hours: '24',
+    priority: 'medium',
     status: 'new',
 });
 
@@ -542,6 +546,8 @@ const participants = computed(() =>
         id: participant.id,
         userId: participant.user?.id ?? null,
         name: participant.user?.name ?? participant.name ?? participant.email ?? t('meetings.show.untitled'),
+        jobTitle: participant.user?.job_title ?? null,
+        role: participant.user?.role ?? null,
         attendance: participant.attendance,
     })),
 );
@@ -824,6 +830,7 @@ function addTask() {
                     division_id: '',
                     due_date: '',
                     response_hours: '24',
+                    priority: 'medium',
                     status: 'new',
                 });
             },
@@ -840,6 +847,7 @@ function startEditTask(task: ActionItem) {
         division_id: task.division?.id ? String(task.division.id) : '',
         due_date: task.due_date ? String(task.due_date).slice(0, 10) : '',
         response_hours: String(task.response_hours ?? 24),
+        priority: task.priority ?? 'medium',
         status: task.status,
     });
 }
@@ -934,7 +942,7 @@ function restoreVersion(version: Version) {
         <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.meeting.title">
                 <template #actions>
-                    <div class="flex w-full items-center gap-2 sm:hidden">
+                    <div class="flex w-full items-center gap-2 xl:hidden">
                         <Button v-if="props.can.finalize && props.meeting.status === 'draft'" class="flex-1" @click="finalize">
                             <CheckCircle2 class="size-4" />
                             {{ t('meetings.detail.finalize') }}
@@ -1009,7 +1017,7 @@ function restoreVersion(version: Version) {
                         </DropdownMenu>
                     </div>
 
-                    <div class="hidden items-center gap-2 sm:flex">
+                    <div class="hidden flex-wrap items-center justify-end gap-2 xl:flex">
                         <Button v-if="canPushTracko" variant="outline" @click="trackoDialogOpen = true">
                             <Send class="size-4" />
                             {{ t('meetings.show.pushTracko') }}
@@ -1556,7 +1564,9 @@ function restoreVersion(version: Version) {
                                     <label for="task-pic" class="sr-only">{{ t('meetings.show.pic') }}</label>
                                     <Select id="task-pic" v-model="taskForm.pic_id">
                                         <option value="">{{ t('meetings.show.pic') }}</option>
-                                        <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">{{ person.name }}</option>
+                                        <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">
+                                            {{ person.name }}{{ person.job_title ? ` · ${person.job_title}` : '' }}
+                                        </option>
                                     </Select>
                                 </div>
                                 <div>
@@ -1566,6 +1576,14 @@ function restoreVersion(version: Version) {
                                         <option v-for="division in taskDivisions" :key="division.id" :value="String(division.id)">
                                             {{ division.name }}
                                         </option>
+                                    </Select>
+                                </div>
+                                <div>
+                                    <label for="task-priority" class="sr-only">{{ t('meetings.show.priority') }}</label>
+                                    <Select id="task-priority" v-model="taskForm.priority" :aria-label="t('meetings.show.priority')">
+                                        <option value="low">{{ t('labels.actionPriorities.low') }}</option>
+                                        <option value="medium">{{ t('labels.actionPriorities.medium') }}</option>
+                                        <option value="urgent">{{ t('labels.actionPriorities.urgent') }}</option>
                                     </Select>
                                 </div>
                                 <div>
@@ -1612,7 +1630,7 @@ function restoreVersion(version: Version) {
                                                 <Select id="edit-task-pic" v-model="editTaskForm.pic_id">
                                                     <option value="">{{ t('meetings.show.pic') }}</option>
                                                     <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">
-                                                        {{ person.name }}
+                                                        {{ person.name }}{{ person.job_title ? ` · ${person.job_title}` : '' }}
                                                     </option>
                                                 </Select>
                                             </div>
@@ -1623,6 +1641,18 @@ function restoreVersion(version: Version) {
                                                     <option v-for="division in taskDivisions" :key="division.id" :value="String(division.id)">
                                                         {{ division.name }}
                                                     </option>
+                                                </Select>
+                                            </div>
+                                            <div>
+                                                <label for="edit-task-priority" class="sr-only">{{ t('meetings.show.priority') }}</label>
+                                                <Select
+                                                    id="edit-task-priority"
+                                                    v-model="editTaskForm.priority"
+                                                    :aria-label="t('meetings.show.priority')"
+                                                >
+                                                    <option value="low">{{ t('labels.actionPriorities.low') }}</option>
+                                                    <option value="medium">{{ t('labels.actionPriorities.medium') }}</option>
+                                                    <option value="urgent">{{ t('labels.actionPriorities.urgent') }}</option>
                                                 </Select>
                                             </div>
                                             <div>
@@ -1664,13 +1694,16 @@ function restoreVersion(version: Version) {
                                         </div>
                                     </div>
 
-                                    <div v-else class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div v-else class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
                                         <div class="flex min-w-0 gap-3">
                                             <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                                                 <ListChecks class="size-4" aria-hidden="true" />
                                             </span>
                                             <div class="min-w-0">
-                                                <p class="text-sm font-semibold leading-6">{{ task.title }}</p>
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <p class="text-sm font-semibold leading-6">{{ task.title }}</p>
+                                                    <PriorityBadge :value="task.priority" />
+                                                </div>
                                                 <p v-if="task.description" class="mt-0.5 text-xs leading-5 text-muted-foreground">
                                                     {{ task.description }}
                                                 </p>
@@ -1681,7 +1714,10 @@ function restoreVersion(version: Version) {
                                                         >
                                                             {{ initials(task.pic?.name ?? task.pic_name ?? task.division?.name) }}
                                                         </span>
-                                                        {{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('meetings.show.noPic') }}
+                                                        <span>{{
+                                                            task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('meetings.show.noPic')
+                                                        }}</span>
+                                                        <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
                                                     </span>
                                                     <span v-if="task.division?.name && (task.pic?.name || task.pic_name)">{{
                                                         task.division.name
@@ -2038,14 +2074,17 @@ function restoreVersion(version: Version) {
                                         >
                                             {{ initials(participant.name) }}
                                         </span>
-                                        <Link
-                                            v-if="participant.userId"
-                                            :href="route('people.show', participant.userId)"
-                                            class="min-w-0 flex-1 truncate hover:text-primary hover:underline"
-                                        >
-                                            {{ participant.name }}
-                                        </Link>
-                                        <span v-else class="min-w-0 flex-1 truncate">{{ participant.name }}</span>
+                                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                                            <Link
+                                                v-if="participant.userId"
+                                                :href="route('people.show', participant.userId)"
+                                                class="min-w-0 truncate hover:text-primary hover:underline"
+                                            >
+                                                {{ participant.name }}
+                                            </Link>
+                                            <span v-else class="min-w-0 truncate">{{ participant.name }}</span>
+                                            <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                        </div>
                                         <AttendanceBadge :value="participant.attendance" />
                                     </li>
                                 </ul>

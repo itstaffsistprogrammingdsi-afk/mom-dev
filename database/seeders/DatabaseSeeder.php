@@ -246,6 +246,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Teknologi Informasi']->id,
             'due_date' => now()->subDays(2)->toDateString(),
             'status' => 'in_progress',
+            'priority' => 'urgent',
             'source' => 'manual',
         ]);
 
@@ -254,6 +255,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Teknologi Informasi']->id,
             'due_date' => now()->addDays(4)->toDateString(),
             'status' => 'new',
+            'priority' => 'low',
         ]);
 
         ActionItem::firstOrCreate(['meeting_id' => $meetingTwo->id, 'title' => 'Revisi kebijakan perjalanan dinas'], [
@@ -261,6 +263,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Keuangan']->id,
             'due_date' => now()->addDays(7)->toDateString(),
             'status' => 'new',
+            'priority' => 'medium',
             'source' => 'ai',
             'ai_confirmed' => true,
         ]);
@@ -270,6 +273,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Keuangan']->id,
             'due_date' => now()->subDays(5)->toDateString(),
             'status' => 'done',
+            'priority' => 'medium',
             'completed_at' => now()->subDays(5),
         ]);
 

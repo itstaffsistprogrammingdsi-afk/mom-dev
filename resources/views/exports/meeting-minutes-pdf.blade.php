@@ -382,7 +382,7 @@
                         <td>{{ $item->title }}</td>
                         <td>{{ $item->description ?? '-' }}</td>
                         <td>{{ $item->title }}</td>
-                        <td>-</td>
+                        <td>{{ $item->priority?->label() ?? '-' }}</td>
                         <td>{{ $item->division?->name ?? '-' }}</td>
                         <td>{{ $item->pic?->name ?? $item->pic_name ?? '-' }}</td>
                         <td>{{ $item->due_date?->format('d M Y') ?? '-' }}</td>

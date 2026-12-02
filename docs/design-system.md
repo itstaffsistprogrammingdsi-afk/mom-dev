@@ -136,3 +136,17 @@ Gunakan `max-w-*` pada kontainer halaman, bukan pada setiap card, agar ritme ant
 - [ ] Target sentuh ≥44px di mobile.
 - [ ] Ada state loading, kosong, error, dan sukses.
 - [ ] Diuji di 390px, 768px, 1440px, tema terang dan gelap.
+
+## 6. Prioritas tugas
+
+| Nilai | Label ID | Label EN | Badge |
+|---|---|---|---|
+| `low` | Rendah | Low | Neutral |
+| `medium` | Sedang | Medium | Warning |
+| `urgent` | Mendesak | Urgent | Destructive |
+
+- Default tugas baru: `medium`.
+- Urutan daftar: `urgent` -> `medium` -> `low`, lalu tenggat terdekat.
+- Filter prioritas tersedia di halaman Tindak lanjut.
+- Prioritas ikut tampil di kartu tindak lanjut, dashboard, form tambah/sunting, dan export PDF.
+- Role badge memakai `job_title` bila tersedia (mis. Kepala Cabang, Manager, SPV), fallback ke label peran.

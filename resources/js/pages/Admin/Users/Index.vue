@@ -201,6 +201,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                             <td class="p-3">
                                 <p class="font-medium">{{ user.name }}</p>
                                 <p class="text-xs text-muted-foreground">{{ user.email }}</p>
+                                <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
                             </td>
                             <td class="p-3">
                                 <Select
@@ -251,6 +252,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                         <div class="min-w-0">
                             <p class="font-medium">{{ user.name }}</p>
                             <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+                            <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
                         </div>
                         <button
                             type="button"

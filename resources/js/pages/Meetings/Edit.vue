@@ -2,6 +2,7 @@
 import AvatarGroup from '@/components/AvatarGroup.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import TagChip from '@/components/TagChip.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,7 +27,7 @@ interface EditableMeeting extends Meeting {
 
 const props = defineProps<{
     meeting: EditableMeeting;
-    users: { id: number; name: string }[];
+    users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
     collab?: { url: string; document: string; token: string; user: string } | null;
@@ -117,6 +118,8 @@ const participants = computed(() =>
         name: participant.user?.name ?? participant.name ?? participant.email ?? 'Tanpa nama',
         attendance: participant.attendance,
         email: participant.user?.email ?? participant.email ?? null,
+        jobTitle: participant.user?.job_title ?? null,
+        role: participant.user?.role ?? null,
     })),
 );
 
@@ -480,7 +483,10 @@ function submit() {
                                     >
                                         {{ initials(participant.name) }}
                                     </span>
-                                    <span class="min-w-0 flex-1 truncate">{{ participant.name }}</span>
+                                    <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                                        <span class="truncate">{{ participant.name }}</span>
+                                        <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                    </span>
                                     <span class="shrink-0 text-xs text-muted-foreground">{{ attendanceLabels[participant.attendance] }}</span>
                                 </li>
                             </ul>

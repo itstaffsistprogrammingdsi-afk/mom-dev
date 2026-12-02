@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActionItemFeedbackStatus;
+use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
 use App\Enums\Confidentiality;
 use App\Models\ActionItem;
@@ -28,12 +29,13 @@ class ActionItemController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'status', 'pic', 'division', 'overdue', 'owner']);
+        $filters = $request->only(['search', 'status', 'priority', 'pic', 'division', 'overdue', 'owner']);
 
         $query = ActionItem::query()
             ->visibleTo($user)
             ->filter($filters)
-            ->with(['meeting:id,title,scheduled_at,confidentiality', 'pic:id,name', 'division:id,name', 'feedback.user:id,name', 'statusChangedBy:id,name'])
+            ->with(['meeting:id,title,scheduled_at,confidentiality', 'pic:id,name,job_title,role', 'division:id,name', 'feedback.user:id,name', 'statusChangedBy:id,name'])
+            ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END")
             ->orderByRaw('due_date IS NULL')
             ->orderBy('due_date');
 
@@ -58,7 +60,7 @@ class ActionItemController extends Controller
                 'overdue' => (int) ($stats?->overdue ?? 0),
                 'done' => (int) ($stats?->done ?? 0),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'canUpdate' => $user->canWriteMinutes(),
         ]);
@@ -76,6 +78,7 @@ class ActionItemController extends Controller
         $item = $meeting->actionItems()->create([
             ...$validated,
             'status' => $status,
+            'priority' => ActionItemPriority::from($validated['priority'] ?? ActionItemPriority::Medium->value),
             'response_hours' => $responseHours,
             'response_due_at' => $status === ActionItemStatus::InProgress ? now()->addHours($responseHours) : null,
             'completed_at' => $status === ActionItemStatus::Done ? now() : null,
@@ -158,6 +161,7 @@ class ActionItemController extends Controller
             'due_date' => ['nullable', 'date'],
             'response_hours' => ['nullable', 'integer', 'in:1,4,24,48'],
             'status' => ['nullable', Rule::enum(ActionItemStatus::class)],
+            'priority' => ['sometimes', Rule::enum(ActionItemPriority::class)],
             'notes' => ['nullable', 'string'],
         ]);
     }

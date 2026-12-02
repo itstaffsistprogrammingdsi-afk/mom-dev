@@ -470,7 +470,8 @@
             "saveAdmins": "Save document admins",
             "continue": "Continue",
             "moreActions": "More document actions",
-            "trackoProgress": "Attachments {synced}/{attachments} · Checklist {created}/{tasks}"
+            "trackoProgress": "Attachments {synced}/{attachments} · Checklist {created}/{tasks}",
+            "priority": "Priority"
         }
     },
     "tasks": {
@@ -591,7 +592,10 @@
         },
         "durationDays": "{days} days",
         "durationHours": "{hours} hours",
-        "overdueUnknown": "Overdue"
+        "overdueUnknown": "Overdue",
+        "priority": "Priority",
+        "priorityFilterAll": "All priorities",
+        "priorityAria": "Task priority"
     },
     "notifications": {
         "title": "Notifications",
@@ -879,6 +883,11 @@
             "notulis": "Notetaker",
             "member": "Member",
             "reader": "Reader"
+        },
+        "actionPriorities": {
+            "low": "Low",
+            "medium": "Medium",
+            "urgent": "Urgent"
         }
     },
     "minutes": {

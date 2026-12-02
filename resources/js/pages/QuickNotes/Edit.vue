@@ -11,7 +11,7 @@ const { t } = useI18n();
 
 const props = defineProps<{
     note: QuickNote;
-    users: { id: number; name: string; email?: string; division_id?: number | null }[];
+    users: { id: number; name: string; email?: string; division_id?: number | null; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
     responseOptions: { value: number; label: string }[];

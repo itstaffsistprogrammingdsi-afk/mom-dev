@@ -2,6 +2,7 @@
 import AvatarGroup from '@/components/AvatarGroup.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -32,7 +33,7 @@ interface Template {
 const props = defineProps<{
     templates: Template[];
     divisions: Division[];
-    users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null })[];
+    users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null; job_title?: string | null; role?: string })[];
     topics: { id: number; name: string }[];
     defaultContent: JSONContent;
     documentTypes: { value: string; label: string; description: string }[];
@@ -476,7 +477,10 @@ watch(
                                     {{ initials(user.name) }}
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block truncate font-medium text-foreground">{{ user.name }}</span>
+                                    <span class="flex items-center gap-1.5">
+                                        <span class="truncate font-medium text-foreground">{{ user.name }}</span>
+                                        <RoleBadge :job-title="user.job_title" :role="user.role" />
+                                    </span>
                                     <span class="block truncate text-xs text-muted-foreground">{{ user.email }}</span>
                                 </span>
                             </label>

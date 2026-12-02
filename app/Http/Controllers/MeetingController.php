@@ -104,7 +104,7 @@ class MeetingController extends Controller
         return Inertia::render('Meetings/Create', [
             'templates' => $templates,
             'divisions' => $this->availableDivisions($request->user()),
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id', 'job_title', 'role']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'defaultContent' => $contentFactory->default(DocumentType::Meeting),
             'documentTypes' => collect(DocumentType::cases())->map(fn (DocumentType $type) => [
@@ -211,12 +211,12 @@ class MeetingController extends Controller
             'approver:id,name',
             'admins:id,name',
             'template:id,name,document_type',
-            'participants.user:id,name,email',
+            'participants.user:id,name,email,job_title,role',
             'tags',
             'decisions.topic:id,name,slug',
-            'actionItems.pic:id,name',
+            'actionItems.pic:id,name,job_title,role',
             'actionItems.division:id,name',
-            'actionItems.feedback.user:id,name',
+            'actionItems.feedback.user:id,name,job_title,role',
             'summaries' => fn ($query) => $query->latest('version')->limit(5),
             'attachments',
             'versions' => fn ($query) => $query
@@ -249,14 +249,14 @@ class MeetingController extends Controller
                 'lock' => $user->can('lock', $meeting),
                 'unlock' => $user->can('unlock', $meeting),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => $this->availableDivisions($user),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'adminUsers' => User::query()
                 ->whereIn('role', ['super_admin', 'admin'])
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name']),
+                ->get(['id', 'name', 'job_title', 'role']),
         ]);
     }
 
@@ -278,7 +278,7 @@ class MeetingController extends Controller
             'can' => [
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'collab' => $collabAvailable ? [

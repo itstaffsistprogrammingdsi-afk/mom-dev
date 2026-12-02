@@ -3,6 +3,8 @@ import ActionItemFeedbackDialog from '@/components/ActionItemFeedbackDialog.vue'
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import Pagination from '@/components/Pagination.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import StatStrip from '@/components/StatStrip.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TrackoAssignButton from '@/components/TrackoAssignButton.vue';
@@ -13,7 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { actionStatusLabels, formatDate, formatDateTime } from '@/lib/labels';
+import { actionPriorityLabels, actionStatusLabels, formatDate, formatDateTime } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Division, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { AlertTriangle, ListChecks, MessageSquare, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next';
@@ -32,7 +34,7 @@ const props = defineProps<{
     items: Paginated<ActionItem>;
     filters: Record<string, string | null>;
     stats: { total: number; open: number; overdue: number; done: number };
-    users: { id: number; name: string }[];
+    users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
     canUpdate: boolean;
 }>();
@@ -44,6 +46,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.tasks'), h
 const filters = reactive({
     search: props.filters.search ?? '',
     status: props.filters.status ?? '',
+    priority: props.filters.priority ?? '',
     pic: props.filters.pic ?? '',
     division: props.filters.division ?? '',
     overdue: props.filters.overdue ?? '',
@@ -54,7 +57,7 @@ const feedbackTaskId = ref<number | null>(null);
 const isLoading = ref(false);
 const showFilters = ref(false);
 const activeFilterCount = computed(
-    () => ['status', 'pic', 'division', 'overdue', 'owner'].filter((key) => filters[key as keyof typeof filters]).length,
+    () => ['status', 'priority', 'pic', 'division', 'overdue', 'owner'].filter((key) => filters[key as keyof typeof filters]).length,
 );
 const feedbackPendingStatus = ref<string | null>(null);
 const selectedFeedbackTask = computed(() => props.items.data.find((task) => task.id === feedbackTaskId.value) ?? null);
@@ -132,7 +135,7 @@ function applyFilters() {
 
 function resetFilters() {
     selectedIds.value = [];
-    Object.assign(filters, { search: '', status: '', pic: '', division: '', overdue: '', owner: '' });
+    Object.assign(filters, { search: '', status: '', priority: '', pic: '', division: '', overdue: '', owner: '' });
     applyFilters();
 }
 
@@ -244,10 +247,20 @@ function overdueText(hours?: number | null): string {
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label for="task-pic">PIC</Label>
+                            <Label for="task-priority">{{ t('tasks.priority') }}</Label>
+                            <Select id="task-priority" v-model="filters.priority">
+                                <option value="">{{ t('tasks.priorityFilterAll') }}</option>
+                                <option v-for="(label, value) in actionPriorityLabels" :key="value" :value="value">{{ label }}</option>
+                            </Select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <Label for="task-pic">{{ t('tasks.pic') }}</Label>
                             <Select id="task-pic" v-model="filters.pic">
                                 <option value="">{{ t('tasks.filters.picAll') }}</option>
-                                <option v-for="user in props.users" :key="user.id" :value="String(user.id)">{{ user.name }}</option>
+                                <option v-for="user in props.users" :key="user.id" :value="String(user.id)">
+                                    {{ user.name }}{{ user.job_title ? ` · ${user.job_title}` : '' }}
+                                </option>
                             </Select>
                         </div>
 
@@ -353,7 +366,10 @@ function overdueText(hours?: number | null): string {
                                     />
                                 </td>
                                 <td class="p-3">
-                                    <p class="font-medium leading-snug">{{ task.title }}</p>
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <p class="font-medium leading-snug">{{ task.title }}</p>
+                                        <PriorityBadge :value="task.priority" />
+                                    </div>
                                     <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                                     <Button size="sm" variant="ghost" class="mt-1 h-7 px-2 text-xs" @click="openFeedback(task)">
                                         <MessageSquare class="size-3.5" aria-hidden="true" />
@@ -366,7 +382,12 @@ function overdueText(hours?: number | null): string {
                                     </Link>
                                     <span v-else>-</span>
                                 </td>
-                                <td class="p-3">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</td>
+                                <td class="p-3">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span>{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</span>
+                                        <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
+                                    </div>
+                                </td>
                                 <td class="p-3">
                                     <div class="space-y-1">
                                         <span :class="task.is_overdue ? 'font-medium text-destructive-strong' : ''">{{
@@ -447,7 +468,10 @@ function overdueText(hours?: number | null): string {
                                 :aria-label="t('tasks.table.selectTask', { title: task.title })"
                             />
                             <div class="min-w-0 flex-1">
-                                <p class="font-medium leading-snug">{{ task.title }}</p>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <p class="font-medium leading-snug">{{ task.title }}</p>
+                                    <PriorityBadge :value="task.priority" />
+                                </div>
                                 <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                             </div>
                             <Badge v-if="task.is_overdue" variant="danger" class="gap-1">
@@ -459,7 +483,12 @@ function overdueText(hours?: number | null): string {
                         <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
                             <div>
                                 <p class="text-muted-foreground">{{ t('tasks.card.picOwner') }}</p>
-                                <p class="font-medium">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</p>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <p class="font-medium">
+                                        {{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}
+                                    </p>
+                                    <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
+                                </div>
                             </div>
                             <div>
                                 <p class="text-muted-foreground">{{ t('tasks.card.due') }}</p>

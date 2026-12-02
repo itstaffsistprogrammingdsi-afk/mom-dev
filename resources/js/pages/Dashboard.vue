@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
 import StatStrip from '@/components/StatStrip.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -222,7 +223,10 @@ const statItems = computed(() => [
                             class="group flex items-start justify-between gap-3 rounded-lg px-2 py-3 transition-colors duration-fast hover:bg-muted/50"
                         >
                             <div class="min-w-0 space-y-1">
-                                <p class="truncate text-sm font-medium leading-snug group-hover:text-primary">{{ task.title }}</p>
+                                <div class="flex items-center gap-1.5">
+                                    <p class="truncate text-sm font-medium leading-snug group-hover:text-primary">{{ task.title }}</p>
+                                    <PriorityBadge :value="task.priority" />
+                                </div>
                                 <p class="text-xs text-muted-foreground">{{ task.meeting?.title }} · {{ t('dashboard.labels.due', { date: formatDate(task.due_date) }) }}</p>
                             </div>
                             <span v-if="task.is_overdue" class="shrink-0 text-[11px] font-medium text-destructive-strong">{{ t('tasks.stats.overdue') }}</span>

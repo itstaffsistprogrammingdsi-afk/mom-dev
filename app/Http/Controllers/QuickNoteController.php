@@ -36,7 +36,7 @@ class QuickNoteController extends Controller
 
         $query = QuickNote::query()
             ->visibleTo($user)
-            ->with(['creator:id,name', 'division:id,name', 'mentions.user:id,name'])
+            ->with(['creator:id,name,job_title,role', 'division:id,name', 'mentions.user:id,name,job_title,role'])
             ->latest();
 
         if ($scope === 'mine') {
@@ -138,7 +138,7 @@ class QuickNoteController extends Controller
     {
         $this->authorize('view', $quickNote);
 
-        $quickNote->load(['creator:id,name', 'mentions.user:id,name']);
+        $quickNote->load(['creator:id,name,job_title,role', 'mentions.user:id,name,job_title,role']);
 
         $audit->log('quick_note.viewed', $quickNote, 'Membuka Quick Note');
 
@@ -369,7 +369,7 @@ class QuickNoteController extends Controller
             'users' => User::query()
                 ->where('is_active', true)
                 ->orderBy('name')
-                ->get(['id', 'name', 'email', 'division_id']),
+                ->get(['id', 'name', 'email', 'division_id', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'responseOptions' => collect([1, 4, 24, 48])
