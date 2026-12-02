@@ -50,7 +50,7 @@ class MeetingExportService
 
         $mpdf = new Mpdf([
             'mode' => 'utf-8',
-            'format' => 'A4',
+            'format' => $this->hasWideTable($meeting->content) ? 'A4-L' : 'A4',
             'margin_left' => 16,
             'margin_right' => 16,
             'margin_top' => 18,
@@ -423,6 +423,29 @@ class MeetingExportService
         @unlink($temp);
 
         return $content;
+    }
+
+    private function hasWideTable(?array $content, int $columns = 7): bool
+    {
+        if (! is_array($content)) {
+            return false;
+        }
+
+        if (($content['type'] ?? null) === 'table') {
+            $firstRow = $content['content'][0] ?? null;
+
+            if (is_array($firstRow) && count($firstRow['content'] ?? []) >= $columns) {
+                return true;
+            }
+        }
+
+        foreach ($content['content'] ?? [] as $child) {
+            if (is_array($child) && $this->hasWideTable($child, $columns)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function notetakerName(Meeting $meeting): string

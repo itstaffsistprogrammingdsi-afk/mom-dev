@@ -153,7 +153,7 @@
         .content th,
         .content td {
             border: 1px solid #4b5563;
-            padding: 4px;
+            padding: 3px 4px;
             vertical-align: top;
             font-size: 7.8pt;
             overflow-wrap: break-word;
@@ -169,12 +169,20 @@
             margin: 0;
         }
 
-        .content th p + p {
+        .content th .table-heading,
+        .content th .table-heading p {
+            font-size: 8pt;
+            font-weight: bold;
+            line-height: 1.2;
+        }
+
+        .content th .table-subheading,
+        .content th .table-subheading p {
             margin-top: 2px;
-            font-size: 6.5pt;
+            font-size: 6.4pt;
             font-weight: normal;
             font-style: italic;
-            line-height: 1.25;
+            line-height: 1.2;
             color: #4b5563;
         }
 
@@ -208,7 +216,8 @@
         }
 
         .signature-table {
-            margin-top: 14px;
+            margin-top: 8px;
+            page-break-inside: avoid;
         }
 
         .signature-table th,
@@ -224,13 +233,23 @@
             text-align: left;
         }
 
-        .signature-space {
-            height: 80px;
+        .signature-slot {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .signature-table .signature-slot td {
+            height: 60px;
+            padding: 0;
+            border: 0;
+            text-align: center;
+            vertical-align: middle;
         }
 
         .signature-image {
-            max-height: 80px;
+            max-height: 60px;
             max-width: 320px;
+            vertical-align: middle;
         }
 
         .signature-hint {
@@ -379,21 +398,33 @@
         </tr>
         <tr>
             <td>
-                @if ($creatorSignature ?? null)
-                    <img src="{{ $creatorSignature }}" alt="Tanda tangan notulis" class="signature-image">
-                @else
-                    <div class="signature-space"></div>
-                @endif
+                <table class="signature-slot">
+                    <tr>
+                        <td>
+                            @if ($creatorSignature ?? null)
+                                <img src="{{ $creatorSignature }}" alt="Tanda tangan notulis" class="signature-image">
+                            @else
+                                &nbsp;
+                            @endif
+                        </td>
+                    </tr>
+                </table>
                 <strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong>
                 <div class="muted">Notulis</div>
                 <div class="signature-hint">(wajib diisi nama penyusun notulen)</div>
             </td>
             <td>
-                @if ($approverSignature ?? null)
-                    <img src="{{ $approverSignature }}" alt="Tanda tangan pimpinan" class="signature-image">
-                @else
-                    <div class="signature-space"></div>
-                @endif
+                <table class="signature-slot">
+                    <tr>
+                        <td>
+                            @if ($approverSignature ?? null)
+                                <img src="{{ $approverSignature }}" alt="Tanda tangan pimpinan" class="signature-image">
+                            @else
+                                &nbsp;
+                            @endif
+                        </td>
+                    </tr>
+                </table>
                 <strong>{{ $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
                 <div class="muted">Pimpinan Rapat</div>
             </td>

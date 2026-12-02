@@ -40,7 +40,7 @@ class TiptapHtmlRenderer
             'codeBlock' => '<pre><code>'.e($this->plainText($node)).'</code></pre>',
             'table' => '<table>'.$content.'</table>',
             'tableRow' => '<tr>'.$content.'</tr>',
-            'tableHeader' => '<th>'.$content.'</th>',
+            'tableHeader' => $this->tableHeader($node),
             'tableCell' => '<td>'.$content.'</td>',
             'mention' => $this->mention($node),
             'topicMention' => $this->mention($node, '#'),
@@ -169,6 +169,25 @@ class TiptapHtmlRenderer
         }
 
         return '<img src="'.e($src).'" alt="'.e((string) ($node['attrs']['alt'] ?? '')).'" style="max-width:100%;">';
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function tableHeader(array $node): string
+    {
+        $content = '';
+
+        foreach ($node['content'] ?? [] as $index => $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+
+            $class = $index === 0 ? 'table-heading' : 'table-subheading';
+            $content .= '<div class="'.$class.'">'.$this->node($child).'</div>';
+        }
+
+        return '<th>'.$content.'</th>';
     }
 
     private function stripParagraphWrapper(string $html): string
