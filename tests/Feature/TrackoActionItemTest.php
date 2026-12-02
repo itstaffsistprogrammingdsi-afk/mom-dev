@@ -148,4 +148,59 @@ class TrackoActionItemTest extends TestCase
             ->postJson(route('action-items.tracko.store', $item), ['board_id' => (string) Str::uuid()])
             ->assertForbidden();
     }
+
+    public function test_linked_tracko_user_is_used_without_directory_lookup(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis', 'email' => 'notulis@example.test']);
+        $trackoUserId = (string) Str::uuid();
+        $pic = User::factory()->create([
+            'name' => 'Ayu',
+            'email' => 'ayu@example.test',
+            'tracko_user_id' => $trackoUserId,
+            'tracko_linked_at' => now(),
+        ]);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'title' => 'Rapat Mingguan',
+            'status' => MeetingStatus::Draft,
+            'confidentiality' => Confidentiality::Open,
+        ]);
+        $item = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'title' => 'Susun laporan',
+            'pic_id' => $pic->id,
+            'status' => 'new',
+        ]);
+
+        $workspaceId = (string) Str::uuid();
+        $campaignId = (string) Str::uuid();
+        $boardId = (string) Str::uuid();
+        $cardId = (string) Str::uuid();
+
+        Http::fake([
+            '*/mcp/v1/projects' => Http::response(['data' => [[
+                'id' => $workspaceId,
+                'name' => 'Divisi IT',
+                'campaigns' => [[
+                    'id' => $campaignId,
+                    'name' => 'Operasional',
+                    'boards' => [['id' => $boardId, 'name' => 'Tugas Rapat', 'type' => 'todo']],
+                ]],
+            ]]]),
+            '*/mcp/v1/boards/'.$boardId.'/cards' => Http::response(['data' => ['id' => $cardId]], 201),
+        ]);
+        Http::preventStrayRequests();
+
+        $this->actingAs($notulis)
+            ->postJson(route('action-items.tracko.store', $item), [
+                'board_id' => $boardId,
+                'assign_pic' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.assignee_matched', true);
+
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'assignment-candidates'));
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/cards')
+            && $request->data()['assignees'] === [$trackoUserId]);
+    }
 }

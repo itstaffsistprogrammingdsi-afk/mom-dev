@@ -919,7 +919,16 @@
         "addRow": "Row",
         "removeRow": "Row",
         "priorityAria": "Priority scale",
-        "headers": ["Discussion Point", "Notes", "Action Plan", "Priority Scale", "Division", "PIC", "Deadline", "Output"],
+        "headers": [
+            "Discussion Point",
+            "Notes",
+            "Action Plan",
+            "Priority Scale",
+            "Division",
+            "PIC",
+            "Deadline",
+            "Output"
+        ],
         "guidance": [
             "",
             "",
@@ -1149,7 +1158,14 @@
             "changeStatus": "Change status for {name}",
             "divisionAria": "Division for {name}",
             "roleAria": "Role for {name}",
-            "showing": "Showing {from}–{to} of {total} users"
+            "showing": "Showing {from}–{to} of {total} users",
+            "trackoSync": "Sync Tracko",
+            "trackoSyncHint": "Link users by email with the Tracko directory.",
+            "trackoLinked": "Linked",
+            "trackoUnlinked": "Not linked",
+            "trackoSummary": "{linked}/{total} linked",
+            "trackoNotConfigured": "Tracko integration is not configured.",
+            "trackoColumn": "Tracko"
         }
     },
     "palette": {

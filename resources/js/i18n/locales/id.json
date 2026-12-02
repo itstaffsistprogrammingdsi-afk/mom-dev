@@ -919,7 +919,16 @@
         "addRow": "Baris",
         "removeRow": "Baris",
         "priorityAria": "Skala prioritas",
-        "headers": ["Point Diskusi", "Keterangan", "Action Plan", "Skala Prioritas", "Divisi", "PIC", "Deadline", "Output"],
+        "headers": [
+            "Point Diskusi",
+            "Keterangan",
+            "Action Plan",
+            "Skala Prioritas",
+            "Divisi",
+            "PIC",
+            "Deadline",
+            "Output"
+        ],
         "guidance": [
             "",
             "",
@@ -1149,7 +1158,14 @@
             "changeStatus": "Ubah status {name}",
             "divisionAria": "Divisi {name}",
             "roleAria": "Peran {name}",
-            "showing": "Menampilkan {from}–{to} dari {total} pengguna"
+            "showing": "Menampilkan {from}–{to} dari {total} pengguna",
+            "trackoSync": "Sinkronkan Tracko",
+            "trackoSyncHint": "Hubungkan pengguna berdasarkan email dengan direktori Tracko.",
+            "trackoLinked": "Terhubung",
+            "trackoUnlinked": "Belum tertaut",
+            "trackoSummary": "{linked}/{total} tertaut",
+            "trackoNotConfigured": "Integrasi Tracko belum dikonfigurasi.",
+            "trackoColumn": "Tracko"
         }
     },
     "palette": {

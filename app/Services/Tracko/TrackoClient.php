@@ -27,6 +27,22 @@ class TrackoClient
     }
 
     /**
+     * Directory used to link Meet-Go users to their Tracko identity.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function assignmentDirectory(User $actor): array
+    {
+        return $this->request(
+            $actor,
+            'GET',
+            '/mcp/v1/users/assignment-candidates',
+            'mom_users_sync',
+            query: ['limit' => 1000],
+        );
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     public function assignmentCandidates(User $actor, string $query): array

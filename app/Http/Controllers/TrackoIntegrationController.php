@@ -61,7 +61,7 @@ class TrackoIntegrationController extends Controller
             ], 422);
         }
 
-        $actionItem->loadMissing(['meeting:id,title', 'pic:id,name,email', 'division:id,name']);
+        $actionItem->loadMissing(['meeting:id,title', 'pic:id,name,email,tracko_user_id', 'division:id,name']);
 
         $payload = [
             'title' => $actionItem->title,
@@ -135,7 +135,15 @@ class TrackoIntegrationController extends Controller
 
     private function resolvePicAssignee(ActionItem $actionItem, Request $request, TrackoClient $tracko): ?string
     {
-        if (! $request->boolean('assign_pic', true) || ! $actionItem->pic?->email) {
+        if (! $request->boolean('assign_pic', true) || ! $actionItem->pic) {
+            return null;
+        }
+
+        if (filled($actionItem->pic->tracko_user_id)) {
+            return (string) $actionItem->pic->tracko_user_id;
+        }
+
+        if (! $actionItem->pic->email) {
             return null;
         }
 

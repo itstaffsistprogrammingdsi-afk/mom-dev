@@ -7,6 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Division;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Tracko\TrackoClient;
+use App\Services\Tracko\TrackoException;
+use App\Services\Tracko\TrackoUserLinker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,6 +38,11 @@ class UserController extends Controller
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'roles' => $this->availableRoles($request->user()),
             'filters' => $request->only('search'),
+            'tracko' => [
+                'configured' => app(TrackoClient::class)->configured(),
+                'linked' => User::query()->whereNotNull('tracko_user_id')->count(),
+                'total' => User::query()->count(),
+            ],
         ]);
     }
 
@@ -85,6 +93,32 @@ class UserController extends Controller
         $audit->log('user.updated', $user, 'Memperbarui data pengguna', $user->getChanges());
 
         return back()->with('success', 'Data pengguna diperbarui.');
+    }
+
+    public function syncTracko(
+        Request $request,
+        TrackoClient $tracko,
+        TrackoUserLinker $linker,
+        AuditLogger $audit,
+    ): RedirectResponse {
+        abort_unless($request->user()->isAdmin(), 403);
+
+        if (! $tracko->configured()) {
+            return back()->with('error', 'Integrasi Tracko belum dikonfigurasi.');
+        }
+
+        try {
+            $result = $linker->sync($request->user());
+        } catch (TrackoException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        $audit->log('user.tracko_synced', null, 'Sinkronisasi pengguna dengan Tracko', $result);
+
+        return back()->with(
+            'success',
+            "{$result['linked']} pengguna dihubungkan ke Tracko. {$result['already']} sudah tertaut, {$result['unmatched']} tidak ditemukan."
+        );
     }
 
     /**

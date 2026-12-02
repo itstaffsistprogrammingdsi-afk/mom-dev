@@ -15,6 +15,8 @@ class User extends Authenticatable
 
     protected $fillable = [
         'division_id',
+        'tracko_user_id',
+        'tracko_linked_at',
         'name',
         'email',
         'google_id',
@@ -54,6 +56,7 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'notification_preferences' => 'array',
             'last_login_at' => 'datetime',
+            'tracko_linked_at' => 'datetime',
         ];
     }
 

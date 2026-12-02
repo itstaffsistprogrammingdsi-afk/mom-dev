@@ -13,7 +13,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { roleLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type UserRole } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Search, Users } from 'lucide-vue-next';
+import { Plus, RefreshCw, Search, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -24,6 +24,8 @@ interface AdminUser {
     role: UserRole;
     job_title: string | null;
     is_active: boolean;
+    tracko_user_id: string | null;
+    tracko_linked_at: string | null;
     division_id: number | null;
     division?: Division | null;
 }
@@ -43,6 +45,7 @@ const props = defineProps<{
     divisions: Division[];
     roles: { value: string; label: string }[];
     filters: { search?: string };
+    tracko: { configured: boolean; linked: number; total: number };
 }>();
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.users.title'), href: '/admin/pengguna' }]);
@@ -69,6 +72,13 @@ function applySearch() {
     router.get(route('admin.users.index'), { search: search.value }, { preserveState: true, replace: true });
 }
 
+const syncing = ref(false);
+
+function syncTracko() {
+    syncing.value = true;
+    router.post(route('admin.users.tracko-sync'), {}, { preserveScroll: true, onFinish: () => (syncing.value = false) });
+}
+
 function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active', value: string | number | boolean) {
     router.patch(
         route('admin.users.update', user.id),
@@ -91,6 +101,19 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
             <PageHeader :title="t('admin.users.title')" :description="t('admin.users.description')">
                 <template #actions>
+                    <span v-if="props.tracko.configured" class="text-xs text-muted-foreground">
+                        {{ t('admin.users.trackoSummary', { linked: props.tracko.linked, total: props.tracko.total }) }}
+                    </span>
+                    <Button
+                        variant="outline"
+                        :disabled="!props.tracko.configured"
+                        :loading="syncing"
+                        :title="props.tracko.configured ? t('admin.users.trackoSyncHint') : t('admin.users.trackoNotConfigured')"
+                        @click="syncTracko"
+                    >
+                        <RefreshCw class="size-4" aria-hidden="true" />
+                        {{ t('admin.users.trackoSync') }}
+                    </Button>
                     <Button variant="outline" as-child>
                         <Link :href="route('admin.roles.index')">{{ t('admin.users.rolesAction') }}</Link>
                     </Button>
@@ -187,13 +210,14 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
             />
 
             <div v-else class="hidden min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card md:block">
-                <table class="w-full min-w-[820px] text-sm">
+                <table class="w-full min-w-[920px] text-sm">
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
                             <th class="p-3">{{ t('admin.users.colName') }}</th>
                             <th class="p-3">{{ t('admin.users.colDivision') }}</th>
                             <th class="p-3">{{ t('admin.users.colRole') }}</th>
                             <th class="p-3">{{ t('admin.users.colStatus') }}</th>
+                            <th class="p-3">{{ t('admin.users.trackoColumn') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border/60">
@@ -241,6 +265,11 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                     </Badge>
                                 </button>
                             </td>
+                            <td class="p-3">
+                                <Badge :variant="user.tracko_user_id ? 'success' : 'neutral'">
+                                    {{ user.tracko_user_id ? t('admin.users.trackoLinked') : t('admin.users.trackoUnlinked') }}
+                                </Badge>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -254,17 +283,22 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                             <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
                             <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
                         </div>
-                        <button
-                            type="button"
-                            class="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
-                            :aria-pressed="user.is_active"
-                            :title="t('admin.users.changeStatus', { name: user.name })"
-                            @click="updateUser(user, 'is_active', !user.is_active)"
-                        >
-                            <Badge :variant="user.is_active ? 'success' : 'neutral'">
-                                {{ user.is_active ? t('admin.users.active') : t('admin.users.inactive') }}
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            <button
+                                type="button"
+                                class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
+                                :aria-pressed="user.is_active"
+                                :title="t('admin.users.changeStatus', { name: user.name })"
+                                @click="updateUser(user, 'is_active', !user.is_active)"
+                            >
+                                <Badge :variant="user.is_active ? 'success' : 'neutral'">
+                                    {{ user.is_active ? t('admin.users.active') : t('admin.users.inactive') }}
+                                </Badge>
+                            </button>
+                            <Badge :variant="user.tracko_user_id ? 'success' : 'neutral'">
+                                {{ user.tracko_user_id ? t('admin.users.trackoLinked') : t('admin.users.trackoUnlinked') }}
                             </Badge>
-                        </button>
+                        </div>
                     </div>
                     <div class="grid gap-2">
                         <div class="space-y-1">
