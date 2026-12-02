@@ -25,14 +25,16 @@ Endpoint tersebut membutuhkan ability `data:read` dan salah satu permission `use
 1. Buka **Administrasi → Pengguna**.
 2. Klik **Sinkronkan Tracko**.
 3. Meet-Go mengambil direktori pengguna Tracko, lalu mencocokkan berdasarkan **email** (case-insensitive).
-4. Pengguna yang cocok mendapat `tracko_user_id` dan `tracko_linked_at`.
-5. Badge **Terhubung** muncul di tabel/kartu pengguna admin.
+4. Pengguna Meet-Go yang cocok mendapat `tracko_user_id` dan `tracko_linked_at`.
+5. Pengguna Tracko yang belum ada di Meet-Go **diimpor otomatis** sebagai akun aktif dengan peran `member`.
+6. Badge **Terhubung** muncul di tabel/kartu pengguna admin.
 
 Ringkasan hasil sync:
 
-- jumlah pengguna yang baru dihubungkan,
+- jumlah pengguna baru yang diimpor,
+- jumlah pengguna lama yang dihubungkan,
 - jumlah yang sudah tertaut,
-- jumlah yang tidak ditemukan di direktori Tracko.
+- jumlah pengguna lokal yang belum cocok dengan Tracko.
 
 ## Dampak ke penugasan
 
@@ -44,6 +46,15 @@ Saat action item dikirim ke Tracko:
 3. Jika tetap tidak ditemukan, card tetap dibuat tanpa assignee dan UI menampilkan peringatan.
 
 Dengan cara ini, koneksi pengguna tidak bergantung pada nama yang bisa berubah, dan penugasan tidak perlu lookup berulang setelah berhasil ditautkan.
+
+## Aturan impor pengguna baru
+
+- Email dinormalisasi menjadi huruf kecil.
+- Peran Meet-Go selalu `member`; role Tracko tidak menaikkan hak akses Meet-Go.
+- Role Tracko `manager`, `admin`/`super_admin`, dan `hrd` disimpan sebagai `job_title` untuk badge tampilan.
+- Divisi pertama dari `division_names` dibuat otomatis bila belum ada, lalu ditautkan ke pengguna.
+- Password diisi acak; pengguna memakai **Lupa kata sandi** untuk membuat password sendiri.
+- Email langsung ditandai terverifikasi dan akun aktif agar dapat dipilih sebagai PIC.
 
 ## Batasan
 

@@ -117,7 +117,7 @@ class UserController extends Controller
 
         return back()->with(
             'success',
-            "{$result['linked']} pengguna dihubungkan ke Tracko. {$result['already']} sudah tertaut, {$result['unmatched']} tidak ditemukan."
+            "{$result['created']} pengguna baru diimpor, {$result['linked']} dihubungkan, {$result['already']} sudah tertaut, {$result['unmatched']} belum cocok dengan Tracko."
         );
     }
 

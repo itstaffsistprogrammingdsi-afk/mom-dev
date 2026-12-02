@@ -22,12 +22,19 @@ class TrackoUserLinkTest extends TestCase
         $matched = User::factory()->create(['email' => 'matched@example.test']);
         $unmatched = User::factory()->create(['email' => 'unmatched@example.test']);
         $trackoUserId = (string) Str::uuid();
+        $newTrackoUserId = (string) Str::uuid();
 
-        $this->mock(TrackoClient::class, function (MockInterface $mock) use ($trackoUserId) {
+        $this->mock(TrackoClient::class, function (MockInterface $mock) use ($trackoUserId, $newTrackoUserId) {
             $mock->shouldReceive('configured')->andReturnTrue();
             $mock->shouldReceive('assignmentDirectory')->once()->andReturn([
                 ['id' => $trackoUserId, 'name' => 'Matched User', 'email' => 'MATCHED@example.test'],
-                ['id' => (string) Str::uuid(), 'name' => 'Other User', 'email' => 'other@example.test'],
+                [
+                    'id' => $newTrackoUserId,
+                    'name' => 'Imported Manager',
+                    'email' => 'imported@example.test',
+                    'roles' => ['manager'],
+                    'division_names' => ['HC'],
+                ],
             ]);
         });
 
@@ -42,6 +49,15 @@ class TrackoUserLinkTest extends TestCase
         $this->assertSame($trackoUserId, $matched->tracko_user_id);
         $this->assertNotNull($matched->tracko_linked_at);
         $this->assertNull($unmatched->tracko_user_id);
+
+        $imported = User::query()->where('email', 'imported@example.test')->firstOrFail();
+
+        $this->assertSame($newTrackoUserId, $imported->tracko_user_id);
+        $this->assertSame('member', $imported->role->value);
+        $this->assertSame('Manager', $imported->job_title);
+        $this->assertSame('HC', $imported->division?->name);
+        $this->assertNotNull($imported->email_verified_at);
+        $this->assertTrue($imported->is_active);
     }
 
     public function test_member_cannot_sync_tracko_users(): void

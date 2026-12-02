@@ -1160,7 +1160,7 @@
             "roleAria": "Peran {name}",
             "showing": "Menampilkan {from}–{to} dari {total} pengguna",
             "trackoSync": "Sinkronkan Tracko",
-            "trackoSyncHint": "Hubungkan pengguna berdasarkan email dengan direktori Tracko.",
+            "trackoSyncHint": "Hubungkan pengguna berdasarkan email dan impor pengguna Tracko yang belum ada di Meet-Go.",
             "trackoLinked": "Terhubung",
             "trackoUnlinked": "Belum tertaut",
             "trackoSummary": "{linked}/{total} tertaut",

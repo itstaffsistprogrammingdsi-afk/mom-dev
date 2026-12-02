@@ -1160,7 +1160,7 @@
             "roleAria": "Role for {name}",
             "showing": "Showing {from}–{to} of {total} users",
             "trackoSync": "Sync Tracko",
-            "trackoSyncHint": "Link users by email with the Tracko directory.",
+            "trackoSyncHint": "Link users by email and import Tracko users that do not exist in Meet-Go yet.",
             "trackoLinked": "Linked",
             "trackoUnlinked": "Not linked",
             "trackoSummary": "{linked}/{total} linked",
