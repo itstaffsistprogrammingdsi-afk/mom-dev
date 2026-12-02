@@ -105,12 +105,12 @@ Dijalankan pada `https://mom.techfiqs.com/login` setelah perbaikan:
 
 | Kategori | Sebelum | Sesudah |
 |---|---:|---:|
-| Performance | 88 | 91 |
+| Performance | 88 | 98 |
 | Accessibility | 96 | 100 |
 | Best Practices | 100 | 100 |
 | PWA | Manual: manifest, service worker, ikon, theme-color tersedia | Manual: aset tersedia dan MIME manifest diperbaiki menjadi `application/manifest+json` |
 
-Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx, HTTP/2, cache immutable, dan pemisahan chunk pemilih tema/bahasa: performa 91 (variasi 90–97 antar-run), aksesibilitas 100.
+Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa temuan. Skor akhir diukur ulang setelah perbaikan MIME aset nginx, HTTP/2, cache immutable, pemisahan chunk pemilih tema/bahasa, dan lazy-load locale Inggris: performa **98** (stabil pada dua run berturut-turut), aksesibilitas 100.
 
 ## Perbaikan yang diterapkan pada pass ini
 
@@ -145,6 +145,8 @@ Kontras copyright login sudah lolos; audit `color-contrast` bernilai 1 tanpa tem
 - Pemilih tema dan bahasa memakai kontrol native sehingga chunk login turun dari sekitar 115 KB menjadi 5 KB.
 - Cookie `locale` dikecualikan dari enkripsi Laravel agar pilihan bahasa tamu benar-benar diingat server.
 - Nginx memakai HTTP/2 dan `Cache-Control: public, max-age=31536000, immutable` untuk aset `/build/`.
+- Bundle locale Inggris dipisah dan dimuat hanya saat dibutuhkan: app chunk turun dari 382 KB menjadi 339 KB, dengan chunk `en` 39 KB yang tidak dimuat pengguna Indonesia.
+- Aplikasi menunggu locale aktif siap sebelum mount, sehingga tidak ada flash kunci terjemahan.
 
 ## Verifikasi aksesibilitas
 
@@ -168,6 +170,6 @@ Lighthouse aksesibilitas dijalankan pada aplikasi lokal setelah login:
 
 ## Pekerjaan lanjutan
 
-- Lighthouse performance: bundle locale masih memuat dua bahasa sekaligus; pertimbangkan pemuatan locale secara lazy jika ingin menekan JS awal lebih jauh.
 - Pertimbangkan virtualisasi daftar bila jumlah dokumen sudah sangat besar.
 - Audit berkala aksesibilitas saat menambah komponen baru.
+- Jalankan Lighthouse performance pada halaman dalam aplikasi (bukan hanya login) bila ingin mengukur dampak editor dan tabel.
