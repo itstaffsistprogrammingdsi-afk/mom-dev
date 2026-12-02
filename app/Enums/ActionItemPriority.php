@@ -16,13 +16,4 @@ enum ActionItemPriority: string
             self::Urgent => 'Mendesak',
         };
     }
-
-    public function rank(): int
-    {
-        return match ($this) {
-            self::Urgent => 1,
-            self::Medium => 2,
-            self::Low => 3,
-        };
-    }
 }
