@@ -11,8 +11,8 @@ const { t, locale } = useI18n();
 
 const activeLocale = computed(() => locale.value as Locale);
 
-function changeLocale(value: Locale) {
-    setLocale(value);
+async function changeLocale(value: Locale) {
+    await setLocale(value);
 
     if (page.props.auth?.user) {
         router.put(
@@ -28,7 +28,7 @@ function changeLocale(value: Locale) {
 }
 
 function onLocaleChange(event: Event) {
-    changeLocale((event.target as HTMLSelectElement).value as Locale);
+    void changeLocale((event.target as HTMLSelectElement).value as Locale);
 }
 </script>
 

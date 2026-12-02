@@ -51,12 +51,12 @@ function close() {
     emit('update:open', false);
 }
 
-function changeLocale(value: Locale) {
+async function changeLocale(value: Locale) {
     if (value === locale.value) {
         return;
     }
 
-    setLocale(value);
+    await setLocale(value);
 
     if (page.props.auth?.user) {
         router.put(
