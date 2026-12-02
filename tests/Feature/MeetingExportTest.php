@@ -77,6 +77,30 @@ class MeetingExportTest extends TestCase
         $this->assertStringContainsString('Dilarang mengubah format notulensi', $html);
     }
 
+    public function test_official_meeting_pdf_uses_the_selected_notetaker_name(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis', 'name' => 'Admin Sistem']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'notetaker_name' => 'Tika',
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $meeting->load(['creator:id,name', 'approvedBy:id,name', 'participants.user:id,name,job_title', 'actionItems']);
+
+        $html = view('exports.meeting-minutes-pdf', [
+            'meeting' => $meeting,
+            'contentHtml' => '',
+            'nomor' => '01/I/TI/2026',
+            'logoPath' => public_path('company-logo.png'),
+            'hasTable' => false,
+            'hasResultHeading' => false,
+            'hasAgendaHeading' => false,
+        ])->render();
+
+        $this->assertStringContainsString('Tika', $html);
+        $this->assertStringNotContainsString('Admin Sistem', $html);
+    }
+
     public function test_pdf_can_be_opened_inline_for_printing(): void
     {
         $notulis = User::factory()->create(['role' => 'notulis']);

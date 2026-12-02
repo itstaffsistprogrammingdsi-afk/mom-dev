@@ -67,7 +67,7 @@ class MeetingExportService
         }
 
         $mpdf->SetTitle($meeting->title);
-        $mpdf->SetAuthor($meeting->creator?->name ?? 'Sistem Notulensi');
+        $mpdf->SetAuthor($this->notetakerName($meeting));
         $mpdf->SetHTMLFooter(
             '<div style="border-top:1px solid #e2e7f0;padding-top:4px;font-size:8pt;color:#536079;">'
             .'Sistem Notulensi (Meet-Go) · Halaman {PAGENO} dari {nbpg}'
@@ -92,7 +92,7 @@ class MeetingExportService
         $word->setDefaultFontSize(10);
         $word->getDocInfo()
             ->setTitle($meeting->title)
-            ->setCreator($meeting->creator?->name ?? 'Sistem Notulensi')
+            ->setCreator($this->notetakerName($meeting))
             ->setDescription('Dokumen '.($meeting->document_type?->label() ?? 'Notulen'));
 
         $section = $word->addSection([
@@ -209,7 +209,7 @@ class MeetingExportService
         $word->setDefaultFontSize(9);
         $word->getDocInfo()
             ->setTitle($meeting->title)
-            ->setCreator($meeting->creator?->name ?? 'Sistem Notulensi')
+            ->setCreator($this->notetakerName($meeting))
             ->setDescription('Notulensi Rapat');
 
         $section = $word->addSection([
@@ -390,7 +390,7 @@ class MeetingExportService
             $creatorCell->addText(' ');
         }
 
-        $creatorCell->addText($this->esc($meeting->creator?->name ?? '-'), ['size' => 8.5, 'bold' => true]);
+        $creatorCell->addText($this->esc($this->notetakerName($meeting)), ['size' => 8.5, 'bold' => true]);
         $creatorCell->addText('Notulis', ['size' => 8, 'color' => '4B5563']);
         $creatorCell->addText('(wajib diisi nama penyusun notulen)', ['size' => 7, 'italic' => true, 'color' => '4B5563']);
 
@@ -421,6 +421,11 @@ class MeetingExportService
         @unlink($temp);
 
         return $content;
+    }
+
+    private function notetakerName(Meeting $meeting): string
+    {
+        return $meeting->notetaker_name ?: ($meeting->creator?->name ?? 'Notulis');
     }
 
     public function filename(Meeting $meeting, string $extension): string

@@ -12,7 +12,7 @@ import { attendanceLabels, confidentialityLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type Meeting, type MeetingSignatures, type Participant, type SharedData, type Tag } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { AlertCircle, CheckCircle2, CircleDashed, Loader2, Users, Wifi } from 'lucide-vue-next';
+import { AlertCircle, CheckCircle2, CircleDashed, Loader2, UserRound, Users, Wifi } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -52,6 +52,7 @@ interface EditForm {
     nomor_notulensi: string;
     editor_mode: 'docs' | 'sheet';
     agenda: string;
+    notetaker_name: string;
     confidentiality: string;
     content: JSONContent;
 }
@@ -61,6 +62,7 @@ const form = useForm<EditForm>({
     nomor_notulensi: props.meeting.nomor_notulensi ?? '',
     editor_mode: (props.meeting.editor_mode ?? 'docs') as 'docs' | 'sheet',
     agenda: props.meeting.agenda ?? '',
+    notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
     confidentiality: props.meeting.confidentiality,
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
 });
@@ -198,7 +200,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.confidentiality, form.content],
+    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.notetaker_name, form.confidentiality, form.content],
     () => {
         if (!autosaveReady) {
             return;
@@ -246,6 +248,7 @@ async function runAutosave() {
                 nomor_notulensi: form.nomor_notulensi,
                 editor_mode: form.editor_mode,
                 agenda: form.agenda,
+                notetaker_name: form.notetaker_name,
                 confidentiality: form.confidentiality,
                 content: form.content,
             }),
@@ -363,7 +366,7 @@ function submit() {
                             :agenda="form.agenda"
                             :scheduled-at="props.meeting.scheduled_at"
                             :participants="participants"
-                            :creator-name="props.creatorName"
+                            :creator-name="form.notetaker_name || props.creatorName"
                             :approver-name="props.approverName"
                             :signatures="props.signatures"
                             :users="props.users"
@@ -391,6 +394,27 @@ function submit() {
                 <aside class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5">
                         <h2 class="text-sm font-semibold">{{ t('editor.settings') }}</h2>
+                        <div v-if="props.meeting.document_type === 'meeting'" class="mt-4 space-y-1.5">
+                            <Label for="notetaker_name" class="flex items-center gap-2">
+                                <UserRound class="size-4 text-muted-foreground" />
+                                {{ t('editor.notetaker') }}
+                            </Label>
+                            <Input
+                                id="notetaker_name"
+                                v-model="form.notetaker_name"
+                                list="edit-notetaker-options"
+                                :placeholder="t('editor.notetakerPlaceholder')"
+                                :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                aria-describedby="edit-notetaker-hint edit-notetaker-error"
+                            />
+                            <datalist id="edit-notetaker-options">
+                                <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
+                            </datalist>
+                            <p id="edit-notetaker-hint" class="text-xs text-muted-foreground">{{ t('editor.notetakerHint') }}</p>
+                            <p v-if="form.errors.notetaker_name" id="edit-notetaker-error" role="alert" class="text-xs font-medium text-destructive">
+                                {{ form.errors.notetaker_name }}
+                            </p>
+                        </div>
                         <div class="mt-4 space-y-1.5">
                             <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
                             <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">

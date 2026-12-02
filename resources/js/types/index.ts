@@ -80,6 +80,7 @@ export interface Meeting {
     division?: Division | null;
     creator?: { id: number; name: string } | null;
     approved_by?: { id: number; name: string } | null;
+    notetaker_name: string | null;
     created_by: number;
     finalized_at: string | null;
     tracko_card_id: string | null;

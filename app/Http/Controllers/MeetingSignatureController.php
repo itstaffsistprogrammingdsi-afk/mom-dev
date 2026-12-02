@@ -113,7 +113,7 @@ class MeetingSignatureController extends Controller
     private function signatureName(Meeting $meeting, string $role): string
     {
         if ($role === MeetingSignature::ROLE_CREATOR) {
-            return $meeting->creator?->name ?? 'Notulis';
+            return $meeting->notetaker_name ?: ($meeting->creator?->name ?? 'Notulis');
         }
 
         return $meeting->approver?->name ?? (string) config('app.default_approver_name');

@@ -122,7 +122,7 @@
             <td class="meta-label">Pembuat</td>
             <td class="meta-value">{{ $meeting->creator?->name ?? '-' }}</td>
             <td class="meta-label">Notulen</td>
-            <td class="meta-value">{{ $meeting->creator?->name ?? '-' }}</td>
+            <td class="meta-value">{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</td>
         </tr>
         <tr>
             <td class="meta-label">Lokasi</td>

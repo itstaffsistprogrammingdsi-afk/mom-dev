@@ -384,7 +384,7 @@
                 @else
                     <div class="signature-space"></div>
                 @endif
-                <strong>{{ $meeting->creator?->name ?? '-' }}</strong>
+                <strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong>
                 <div class="muted">Notulis</div>
                 <div class="signature-hint">(wajib diisi nama penyusun notulen)</div>
             </td>

@@ -601,7 +601,7 @@ function resetFilters() {
                             <span aria-hidden="true">·</span>
                             <span>{{ meeting.division?.name ?? 'Tanpa divisi' }}</span>
                             <span aria-hidden="true">·</span>
-                            <span>Notulis: {{ meeting.creator?.name ?? '-' }}</span>
+                            <span>Notulis: {{ meeting.notetaker_name || meeting.creator?.name || '-' }}</span>
                         </div>
                     </div>
 

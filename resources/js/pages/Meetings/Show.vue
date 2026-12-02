@@ -304,6 +304,7 @@ const confirmState = reactive<{
 const finalizeApproverId = ref('');
 
 const canManage = computed(() => props.can.manage ?? props.can.update);
+const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));
 const taskUsers = computed(() => props.users ?? []);
@@ -1173,7 +1174,7 @@ function restoreVersion(version: Version) {
                 <span class="inline-flex items-center gap-1.5">
                     <UserRound class="size-4" aria-hidden="true" />
                     {{ props.meeting.document_type === 'meeting' ? t('meetings.show.notetaker') : t('meetings.show.creator') }}
-                    {{ props.meeting.creator?.name ?? '-' }}
+                    {{ notetakerName }}
                 </span>
             </div>
 
@@ -1213,7 +1214,7 @@ function restoreVersion(version: Version) {
                         </div>
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4">
                             <SignatureBlock
-                                :creator-name="props.meeting.creator?.name ?? '-'"
+                                :creator-name="notetakerName"
                                 :approver-name="props.meeting.approver?.name ?? props.signatures.approver?.name ?? t('minutes.chair')"
                                 :creator-signature="props.signatures.creator ?? null"
                                 :approver-signature="props.signatures.approver ?? null"
@@ -1979,7 +1980,7 @@ function restoreVersion(version: Version) {
                                                 props.meeting.document_type === 'meeting' ? t('meetings.show.notetaker') : t('meetings.show.creator')
                                             }}
                                         </p>
-                                        <p class="mt-0.5">{{ props.meeting.creator?.name ?? '-' }}</p>
+                                        <p class="mt-0.5">{{ notetakerName }}</p>
                                     </div>
                                 </div>
                                 <div>
@@ -2009,7 +2010,7 @@ function restoreVersion(version: Version) {
                             <MeetingSignaturePanel
                                 :meeting-id="props.meeting.id"
                                 :signatures="props.signatures"
-                                :creator-name="props.meeting.creator?.name ?? '-'"
+                                :creator-name="notetakerName"
                                 :approver-name="props.meeting.approver?.name ?? t('minutes.chair')"
                                 :can-sign-creator="props.can.signCreator ?? false"
                                 :can-sign-approver="props.can.signApprover ?? false"

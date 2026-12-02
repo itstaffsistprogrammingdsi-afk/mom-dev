@@ -11,7 +11,7 @@ import { confidentialityLabels, documentTypeClasses, documentTypeLabels, meeting
 import { type BreadcrumbItem, type Division, type User } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, Users } from 'lucide-vue-next';
+import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, UserRound, Users } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -55,6 +55,7 @@ interface CreateForm {
     meeting_type: string;
     meeting_template_id: string;
     division_id: string;
+    notetaker_name: string;
     scheduled_at: string;
     location: string;
     meeting_link: string;
@@ -71,6 +72,7 @@ const form = useForm<CreateForm>({
     meeting_type: 'division',
     meeting_template_id: '',
     division_id: '',
+    notetaker_name: props.creatorName,
     scheduled_at: localNow,
     location: '',
     meeting_link: '',
@@ -293,7 +295,7 @@ watch(
                             :agenda="form.agenda"
                             :scheduled-at="form.scheduled_at"
                             :participants="selectedParticipants"
-                            :creator-name="props.creatorName"
+                            :creator-name="form.notetaker_name || props.creatorName"
                             :approver-name="props.approverName"
                             :users="props.users"
                             :divisions="props.divisions"
@@ -334,6 +336,28 @@ watch(
                                         {{ division.name }}
                                     </option>
                                 </Select>
+                            </div>
+
+                            <div v-if="isMeetingDocument" class="space-y-1.5">
+                                <Label for="notetaker_name" class="flex items-center gap-2">
+                                    <UserRound class="size-4 text-muted-foreground" />
+                                    {{ t('meetings.create.notetaker') }}
+                                </Label>
+                                <Input
+                                    id="notetaker_name"
+                                    v-model="form.notetaker_name"
+                                    list="notetaker-options"
+                                    :placeholder="t('meetings.create.notetakerPlaceholder')"
+                                    :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                    aria-describedby="notetaker-hint notetaker-error"
+                                />
+                                <datalist id="notetaker-options">
+                                    <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
+                                </datalist>
+                                <p id="notetaker-hint" class="text-xs text-muted-foreground">{{ t('meetings.create.notetakerHint') }}</p>
+                                <p v-if="form.errors.notetaker_name" id="notetaker-error" role="alert" class="text-xs font-medium text-destructive">
+                                    {{ form.errors.notetaker_name }}
+                                </p>
                             </div>
 
                             <template v-if="isMeetingDocument">

@@ -32,6 +32,7 @@ class Meeting extends Model
         'meeting_template_id',
         'division_id',
         'created_by',
+        'notetaker_name',
         'scheduled_at',
         'started_at',
         'ended_at',

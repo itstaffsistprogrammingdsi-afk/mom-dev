@@ -50,7 +50,7 @@ class MeetingController extends Controller
                 ->filter(collect($filters)->except(['search', 'scope'])->all())
                 ->searchText($search)
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
                 ->with(['division:id,name', 'creator:id,name'])
@@ -62,7 +62,7 @@ class MeetingController extends Controller
             $meetings = $base
                 ->filter(collect($filters)->except('scope')->all())
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
                 ->with(['division:id,name', 'creator:id,name'])
@@ -134,6 +134,7 @@ class MeetingController extends Controller
             'meeting_type' => ['required', Rule::enum(MeetingType::class)],
             'meeting_template_id' => ['nullable', 'exists:meeting_templates,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
+            'notetaker_name' => ['nullable', 'string', 'max:255'],
             'scheduled_at' => ['nullable', 'date'],
             'location' => ['nullable', 'string', 'max:255'],
             'meeting_link' => ['nullable', 'url', 'max:255'],
@@ -161,6 +162,10 @@ class MeetingController extends Controller
         $division = Division::query()->find($validated['division_id'] ?? null);
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
             ?: app(MeetingNumberGenerator::class)->generate($division, $validated['scheduled_at'] ?? null);
+
+        $validated['notetaker_name'] = filled($validated['notetaker_name'] ?? null)
+            ? trim($validated['notetaker_name'])
+            : $request->user()->name;
 
         $meeting = Meeting::create([
             ...collect($validated)->except(['participant_ids', 'content'])->all(),
@@ -302,9 +307,14 @@ class MeetingController extends Controller
             'nomor_notulensi' => ['sometimes', 'nullable', 'string', 'max:255'],
             'editor_mode' => ['sometimes', Rule::in(['docs', 'sheet'])],
             'agenda' => ['nullable', 'string'],
+            'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
             'content' => ['nullable', 'array'],
         ]);
+
+        $notetakerName = array_key_exists('notetaker_name', $validated)
+            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+            : $meeting->notetaker_name;
 
         $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
 
@@ -328,6 +338,7 @@ class MeetingController extends Controller
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
+            'notetaker_name' => $notetakerName,
             'confidentiality' => $confidentiality['value'],
             'content' => $content,
             'content_text' => $parser->parse($content)['text'],
@@ -366,9 +377,14 @@ class MeetingController extends Controller
             'nomor_notulensi' => ['nullable', 'string', 'max:255'],
             'editor_mode' => ['nullable', Rule::in(['docs', 'sheet'])],
             'agenda' => ['nullable', 'string'],
+            'notetaker_name' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
             'content' => ['nullable', 'array'],
         ]);
+
+        $notetakerName = array_key_exists('notetaker_name', $validated)
+            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+            : $meeting->notetaker_name;
 
         $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
 
@@ -385,7 +401,8 @@ class MeetingController extends Controller
         }
 
         $meeting->update([
-            ...$validated,
+            ...collect($validated)->except('notetaker_name')->all(),
+            'notetaker_name' => $notetakerName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'confidentiality' => $confidentiality['value'],
