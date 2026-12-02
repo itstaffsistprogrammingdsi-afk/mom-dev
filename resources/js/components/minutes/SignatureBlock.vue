@@ -41,7 +41,7 @@ withDefaults(
                             v-if="creatorSignature"
                             :src="creatorSignature.url"
                             :alt="`${t('minutes.createdBy')} ${creatorSignature.name ?? creatorName}`"
-                            class="max-h-12 w-auto object-contain"
+                            class="max-h-12 w-auto rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ creatorSignature?.name ?? creatorName }}</p>
@@ -57,7 +57,7 @@ withDefaults(
                             v-if="approverSignature"
                             :src="approverSignature.url"
                             :alt="`${t('minutes.approvedBy')} ${approverSignature.name ?? approverName}`"
-                            class="max-h-12 w-auto object-contain"
+                            class="max-h-12 w-auto rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ approverSignature?.name ?? approverName }}</p>

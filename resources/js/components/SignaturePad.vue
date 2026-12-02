@@ -53,6 +53,8 @@ function configureCanvas(): void {
     context.lineWidth = 2.4;
     context.lineCap = 'round';
     context.lineJoin = 'round';
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, rect.width, rect.height);
     context.strokeStyle = '#0f172a';
     context.fillStyle = '#0f172a';
 
@@ -130,7 +132,9 @@ function clear(): void {
         return;
     }
 
-    context.clearRect(0, 0, element.clientWidth, element.clientHeight);
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, element.clientWidth, element.clientHeight);
+    context.fillStyle = '#0f172a';
     hasInk.value = false;
     lastPoint = null;
 }
