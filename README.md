@@ -64,6 +64,9 @@ npm run dev
 |---|---|---|
 | Super Admin | `SUPER_ADMIN_EMAIL` | `SUPER_ADMIN_PASSWORD` |
 | Admin | admin@mom.test | password |
+| Kepala Cabang | kepala.cabang@mom.test | password |
+| Manager | manager@mom.test | password |
+| SPV | spv@mom.test | password |
 | Notulis | notulis@mom.test | password |
 | Manajer Divisi IT | manager@mom.test | password |
 | Manajer Keuangan | keuangan@mom.test | password |
@@ -77,16 +80,18 @@ Registrasi publik aktif secara default hanya saat `APP_ENV=local`; pengguna baru
 
 ## Peran dan Cakupan
 
-Scope peran mengikuti hierarki Tracko:
+Scope peran mengikuti hierarki organisasi:
 
-- **Super Admin** — seluruh dokumen, pengguna, divisi, dan tugas; dapat memberi tugas ke siapa pun.
+- **Super Admin** — seluruh cabang, dokumen, pengguna, divisi, dan tugas; dapat memberi tugas ke siapa pun.
 - **Admin** — seluruh dokumen operasional dan pengelolaan sistem, kecuali pengelolaan akun Super Admin.
-- **Manajer** — dokumen dan tugas pada divisi yang dikelola; dapat memberi tugas ke anggota divisinya.
+- **Kepala Cabang** — seluruh divisi dan dokumen terbuka/divisi pada cabangnya; dapat memberi tugas ke pengguna cabang.
+- **Manager** — dokumen dan tugas pada divisi yang dikelola; dapat memberi tugas ke anggota divisinya.
+- **SPV** — dokumen dan tugas pada divisinya; dapat memberi tugas ke anggota divisinya.
 - **Notulis** — membuat, menyunting, memfinalkan, dan memberi tindak lanjut pada dokumen yang dapat diakses.
 - **Anggota** — membaca dokumen sesuai hak akses dan memperbarui tugas yang menjadi tanggung jawabnya.
 - **Pembaca** — membaca dokumen tanpa menyunting atau mengubah tugas.
 
-Manajer ditentukan dari peran **Manajer** dan `division_id`/kepala divisi pada data divisi. Dokumen bertingkat `rahasia` tetap hanya terbuka bagi pengguna yang secara eksplisit ditunjuk.
+Cabang dan divisi dikelola dari menu **Administrasi > Cabang/Divisi**. Setiap divisi berada di satu cabang; perpindahan divisi dan user dicatat di audit log. Dokumen bertingkat `rahasia` tetap hanya terbuka bagi pengguna yang secara eksplisit ditunjuk.
 
 ## AI
 

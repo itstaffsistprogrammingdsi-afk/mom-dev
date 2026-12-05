@@ -20,6 +20,14 @@ class MeetingPolicy
 
     public function create(User $user): bool
     {
+        if ($user->isAdmin()) {
+            return $user->canWriteMinutes();
+        }
+
+        if ($user->branch_id !== null && ! $user->branch()->where('is_active', true)->exists()) {
+            return false;
+        }
+
         return $user->canWriteMinutes();
     }
 
@@ -41,6 +49,15 @@ class MeetingPolicy
             return $meeting->created_by === $user->id || $this->managesDivision($user, $meeting);
         }
 
+        if ($user->isKepalaCabang()) {
+            return $meeting->created_by === $user->id || $this->managesBranch($user, $meeting);
+        }
+
+        if ($user->isSpv()) {
+            return $meeting->created_by === $user->id
+                || ($meeting->division_id !== null && (int) $meeting->division_id === (int) $user->division_id);
+        }
+
         return $meeting->created_by === $user->id || $user->canWriteMinutes();
     }
 
@@ -51,7 +68,8 @@ class MeetingPolicy
             && ($user->isAdmin()
                 || $meeting->created_by === $user->id
                 || $this->managesDivision($user, $meeting)
-                || (! $user->isManager() && $user->canWriteMinutes()));
+                || $this->managesBranch($user, $meeting)
+                || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes()));
     }
 
     public function pushToTracko(User $user, Meeting $meeting): bool
@@ -63,7 +81,9 @@ class MeetingPolicy
         return $user->isAdmin()
             || $meeting->created_by === $user->id
             || $this->managesDivision($user, $meeting)
-            || (! $user->isManager() && $user->canWriteMinutes());
+            || $this->managesBranch($user, $meeting)
+            || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
+            || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
     }
 
     public function share(User $user, Meeting $meeting): bool
@@ -75,19 +95,25 @@ class MeetingPolicy
         if (in_array($meeting->confidentiality, [Confidentiality::Restricted, Confidentiality::Secret], true)) {
             return $user->isAdmin()
                 || $meeting->created_by === $user->id
-                || $this->managesDivision($user, $meeting);
+                || $this->managesDivision($user, $meeting)
+                || $this->managesBranch($user, $meeting);
         }
 
         return $user->isAdmin()
             || $meeting->created_by === $user->id
             || $this->managesDivision($user, $meeting)
-            || (! $user->isManager() && $user->canWriteMinutes());
+            || $this->managesBranch($user, $meeting)
+            || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
+            || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
     }
 
     public function changeConfidentiality(User $user, Meeting $meeting): bool
     {
         return $this->view($user, $meeting)
-            && ($user->isAdmin() || $meeting->created_by === $user->id || $this->managesDivision($user, $meeting));
+            && ($user->isAdmin()
+                || $meeting->created_by === $user->id
+                || $this->managesDivision($user, $meeting)
+                || $this->managesBranch($user, $meeting));
     }
 
     public function signCreator(User $user, Meeting $meeting): bool
@@ -122,5 +148,14 @@ class MeetingPolicy
         return $user->isManager()
             && $meeting->division_id !== null
             && $user->managesDivision($meeting->division_id);
+    }
+
+    private function managesBranch(User $user, Meeting $meeting): bool
+    {
+        return $user->isKepalaCabang()
+            && $user->branch_id !== null
+            && $meeting->division()
+                ->where('branch_id', $user->branch_id)
+                ->exists();
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActionItemController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\BranchController as AdminBranchController;
 use App\Http\Controllers\Admin\DivisionController as AdminDivisionController;
 use App\Http\Controllers\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Admin\TemplateController as AdminTemplateController;
@@ -19,8 +20,8 @@ use App\Http\Controllers\MeetingAiController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MeetingExportController;
 use App\Http\Controllers\MeetingShareController;
-use App\Http\Controllers\MeetingTrackoController;
 use App\Http\Controllers\MeetingSignatureController;
+use App\Http\Controllers\MeetingTrackoController;
 use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PeopleController;
@@ -99,7 +100,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('ai-summaries/{aiSummary}', [MeetingAiController::class, 'update'])->name('ai-summaries.update');
     Route::post('ai-summaries/{aiSummary}/terapkan', [MeetingAiController::class, 'applyActionItems'])->name('ai-summaries.apply');
 
-
     Route::get('quick-notes', [QuickNoteController::class, 'index'])->name('quick-notes.index');
     Route::get('quick-notes/buat', [QuickNoteController::class, 'create'])->name('quick-notes.create');
     Route::post('quick-notes', [QuickNoteController::class, 'store'])->name('quick-notes.store');
@@ -153,8 +153,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('collab.token');
 
     Route::middleware('admin')->prefix('admin')->name('admin.')->group(function () {
+        Route::get('cabang', [AdminBranchController::class, 'index'])->name('branches.index');
+        Route::post('cabang', [AdminBranchController::class, 'store'])->name('branches.store');
+        Route::patch('cabang/{branch}', [AdminBranchController::class, 'update'])->name('branches.update');
+        Route::delete('cabang/{branch}', [AdminBranchController::class, 'destroy'])->name('branches.destroy');
+
         Route::get('divisi', [AdminDivisionController::class, 'index'])->name('divisions.index');
         Route::post('divisi', [AdminDivisionController::class, 'store'])->name('divisions.store');
+        Route::patch('divisi/{division}', [AdminDivisionController::class, 'update'])->name('divisions.update');
+        Route::delete('divisi/{division}', [AdminDivisionController::class, 'destroy'])->name('divisions.destroy');
 
         Route::get('peran', [AdminRoleController::class, 'index'])->name('roles.index');
 

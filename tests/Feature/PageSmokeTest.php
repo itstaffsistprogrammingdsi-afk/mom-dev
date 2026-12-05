@@ -36,6 +36,7 @@ class PageSmokeTest extends TestCase
             '/tugas',
             '/notifikasi',
             '/admin/divisi',
+            '/admin/cabang',
             '/admin/topik',
             '/admin/template',
             '/admin/pengguna',

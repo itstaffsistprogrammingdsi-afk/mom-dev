@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Confidentiality;
 use App\Enums\MeetingStatus;
+use App\Models\Branch;
 use App\Models\Division;
 use App\Models\Meeting;
 use App\Models\Topic;
@@ -74,9 +75,13 @@ class AdminManagementTest extends TestCase
     public function test_division_and_topic_changes_are_audited(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
+        $branch = Branch::factory()->create();
 
         $this->actingAs($admin)
-            ->post(route('admin.divisions.store'), ['name' => 'Divisi Audit'])
+            ->post(route('admin.divisions.store'), [
+                'branch_id' => $branch->id,
+                'name' => 'Divisi Audit',
+            ])
             ->assertRedirect();
 
         $this->actingAs($admin)

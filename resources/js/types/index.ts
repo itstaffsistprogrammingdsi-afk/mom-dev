@@ -42,6 +42,8 @@ export interface SharedData {
 export interface Division {
     id: number;
     name: string;
+    branch_id?: number | null;
+    branch?: { id: number; name: string; code?: string | null } | null;
 }
 
 export interface User {

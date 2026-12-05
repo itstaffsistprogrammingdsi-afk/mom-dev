@@ -334,7 +334,7 @@ watch(
                                 <Select id="division_id" v-model="form.division_id">
                                     <option value="">{{ t('meetings.create.noDivision') }}</option>
                                     <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
-                                        {{ division.name }}
+                                        {{ division.name }}{{ division.branch ? ` — ${division.branch.name}` : '' }}
                                     </option>
                                 </Select>
                             </div>

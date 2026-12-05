@@ -3,8 +3,10 @@
 namespace App\Services\Tracko;
 
 use App\Enums\UserRole;
+use App\Models\Branch;
 use App\Models\Division;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -28,7 +30,13 @@ class TrackoUserLinker
             ->get()
             ->keyBy(fn (User $user) => mb_strtolower(trim((string) $user->email)));
 
+        $defaultBranch = Branch::query()
+            ->where('slug', config('services.tracko.default_branch', 'dsi'))
+            ->first()
+            ?? Branch::query()->orderBy('id')->first();
+
         $divisions = Division::query()
+            ->when($defaultBranch !== null, fn ($query) => $query->where('branch_id', $defaultBranch->id))
             ->get()
             ->keyBy(fn (Division $division) => mb_strtolower(trim((string) $division->name)));
 
@@ -69,13 +77,19 @@ class TrackoUserLinker
             // hundreds of users does not block a web request for minutes.
             $passwordHash = Hash::make(Str::random(40), ['rounds' => 4]);
 
+            $divisionId = $this->divisionId($candidate['division_names'] ?? [], $divisions, $defaultBranch?->id);
+            $divisionBranchId = $divisionId !== null
+                ? Division::query()->whereKey($divisionId)->value('branch_id')
+                : $defaultBranch?->id;
+
             $id = DB::table('users')->insertGetId([
                 'name' => $name,
                 'email' => $email,
                 'password' => $passwordHash,
                 'role' => UserRole::Member->value,
                 'job_title' => $this->jobTitle($candidate['roles'] ?? []),
-                'division_id' => $this->divisionId($candidate['division_names'] ?? [], $divisions),
+                'branch_id' => $divisionBranchId,
+                'division_id' => $divisionId,
                 'is_active' => true,
                 'email_verified_at' => now(),
                 'tracko_user_id' => $trackoUserId,
@@ -99,9 +113,9 @@ class TrackoUserLinker
 
     /**
      * @param  array<int, mixed>  $divisionNames
-     * @param  \Illuminate\Support\Collection<string, Division>  $divisions
+     * @param  Collection<string, Division>  $divisions
      */
-    private function divisionId(array $divisionNames, $divisions): ?int
+    private function divisionId(array $divisionNames, $divisions, ?int $defaultBranchId): ?int
     {
         $name = collect($divisionNames)
             ->map(fn ($name) => is_string($name) ? trim($name) : '')
@@ -127,6 +141,7 @@ class TrackoUserLinker
         }
 
         $division = Division::create([
+            'branch_id' => $defaultBranchId,
             'name' => $name,
             'slug' => $slug,
         ]);

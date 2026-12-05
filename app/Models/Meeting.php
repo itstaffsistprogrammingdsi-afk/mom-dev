@@ -238,6 +238,24 @@ class Meeting extends Model
                     });
                 }
             }
+
+            if ($user->isKepalaCabang() && $user->branch_id !== null) {
+                $query->orWhere(function (Builder $q) use ($user) {
+                    $q->whereIn($q->qualifyColumn('confidentiality'), [
+                        Confidentiality::Open->value,
+                        Confidentiality::Division->value,
+                    ])->whereHas('division', fn (Builder $division) => $division->where('branch_id', $user->branch_id));
+                });
+            }
+
+            if ($user->isSpv() && $user->division_id !== null) {
+                $query->orWhere(function (Builder $q) use ($user) {
+                    $q->whereIn($q->qualifyColumn('confidentiality'), [
+                        Confidentiality::Open->value,
+                        Confidentiality::Division->value,
+                    ])->where($q->qualifyColumn('division_id'), $user->division_id);
+                });
+            }
         });
     }
 

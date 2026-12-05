@@ -70,6 +70,9 @@ class ActionItemController extends Controller
     {
         $this->authorize('update', $meeting);
 
+        $meeting->loadMissing('division.branch');
+        abort_if($meeting->division?->branch !== null && ! $meeting->division->branch->is_active, 403, 'Cabang nonaktif tidak dapat menambah tugas baru.');
+
         $validated = $this->validatePayload($request);
         $this->assertDivisionScope($request->user(), $validated, $meeting);
         $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $meeting, $request->user());
@@ -198,6 +201,49 @@ class ActionItemController extends Controller
      */
     private function assertDivisionScope(User $actor, array &$validated, Meeting $meeting): void
     {
+        if ($actor->isKepalaCabang()) {
+            $divisionId = $validated['division_id'] ?? null;
+
+            if ($divisionId === null) {
+                if ($meeting->division_id !== null) {
+                    $validated['division_id'] = $meeting->division_id;
+                }
+
+                return;
+            }
+
+            $allowed = Division::query()
+                ->whereKey($divisionId)
+                ->where('branch_id', $actor->branch_id)
+                ->exists();
+
+            if (! $allowed) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'Divisi tugas berada di luar cabang Anda.',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($actor->isSpv()) {
+            $divisionId = $validated['division_id'] ?? null;
+
+            if ($divisionId === null) {
+                $validated['division_id'] = $actor->division_id;
+
+                return;
+            }
+
+            if ((int) $divisionId !== (int) $actor->division_id) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'Divisi tugas harus divisi Anda sendiri.',
+                ]);
+            }
+
+            return;
+        }
+
         if (! $actor->isManager()) {
             return;
         }

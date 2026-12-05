@@ -15,6 +15,7 @@ class Division extends Model
     use HasFactory;
 
     protected $fillable = [
+        'branch_id',
         'name',
         'slug',
         'description',
@@ -28,6 +29,11 @@ class Division extends Model
                 $division->slug = Str::slug($division->name);
             }
         });
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function head(): BelongsTo

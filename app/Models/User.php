@@ -15,6 +15,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'division_id',
+        'branch_id',
         'tracko_user_id',
         'tracko_linked_at',
         'name',
@@ -60,6 +61,24 @@ class User extends Authenticatable
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if ($user->division_id) {
+                $branchId = Division::query()->whereKey($user->division_id)->value('branch_id');
+
+                if ($branchId !== null) {
+                    $user->branch_id = $branchId;
+                }
+            }
+        });
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class);
@@ -103,6 +122,32 @@ class User extends Authenticatable
     public function isManager(): bool
     {
         return $this->role === UserRole::Manager;
+    }
+
+    public function isKepalaCabang(): bool
+    {
+        return $this->role === UserRole::KepalaCabang;
+    }
+
+    public function isSpv(): bool
+    {
+        return $this->role === UserRole::Spv;
+    }
+
+    /**
+     * Cakupan cabang untuk Kepala Cabang. Admin/Super Admin tidak dibatasi.
+     */
+    public function managesBranch(?int $branchId = null): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        if (! $this->isKepalaCabang() || $this->branch_id === null) {
+            return false;
+        }
+
+        return $branchId === null || (int) $branchId === (int) $this->branch_id;
     }
 
     /**
@@ -152,11 +197,21 @@ class User extends Authenticatable
             return true;
         }
 
-        if (! $this->isManager()) {
+        if ($target->isAdmin()) {
             return true;
         }
 
-        if ($target->isSuperAdmin()) {
+        if ($this->isKepalaCabang()) {
+            return $this->branch_id !== null
+                && (int) $target->branch_id === (int) $this->branch_id;
+        }
+
+        if ($this->isSpv()) {
+            return $this->division_id !== null
+                && (int) $target->division_id === (int) $this->division_id;
+        }
+
+        if (! $this->isManager()) {
             return true;
         }
 
@@ -169,7 +224,9 @@ class User extends Authenticatable
         return in_array($this->role, [
             UserRole::SuperAdmin,
             UserRole::Admin,
+            UserRole::KepalaCabang,
             UserRole::Manager,
+            UserRole::Spv,
             UserRole::Notulis,
         ], true);
     }

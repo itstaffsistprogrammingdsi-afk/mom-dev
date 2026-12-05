@@ -62,6 +62,7 @@ return [
         'frontend_url' => env('TRACKO_FRONTEND_URL'),
         'timeout' => (int) env('TRACKO_TIMEOUT', 15),
         'upload_timeout' => (int) env('TRACKO_UPLOAD_TIMEOUT', 120),
+        'default_branch' => env('TRACKO_DEFAULT_BRANCH', 'dsi'),
     ],
 
 ];

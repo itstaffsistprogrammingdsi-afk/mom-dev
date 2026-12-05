@@ -122,6 +122,8 @@ Catatan:
   - Admin: lihat saja.
   - Hapus ditolak bila masih punya divisi/user.
 - **Admin > Divisi**: tambah pilihan cabang, sunting, hapus (dengan validasi), filter per cabang.
+  - Super Admin dan Admin dapat mengelola divisi (mempertahankan kemampuan Admin yang sudah ada).
+  - CRUD Cabang tetap khusus Super Admin.
 - **Admin > Pengguna**: pilihan cabang, filter cabang, validasi divisi sesuai cabang; role baru muncul di dropdown.
 - **Role & Access**: role baru muncul di kartu dan matrix; tetap read-only dengan catatan bahwa permission melekat di kode.
 - **RoleBadge**: selalu menampilkan label role; job title ditampilkan sebagai teks/badge terpisah agar Kepala Cabang/Manager/SPV terlihat.
