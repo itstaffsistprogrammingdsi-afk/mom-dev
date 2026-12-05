@@ -298,6 +298,8 @@
             "confidentiality": "Confidentiality",
             "priority": "Priority",
             "priorityHint": "Priority helps important documents surface first.",
+            "hidePanel": "Hide panel",
+            "showPanel": "Show panel",
             "attendanceAria": "Attendance for {name}",
             "removeParticipant": "Remove {name} from attendees",
             "participantsTitle": "Attendees",

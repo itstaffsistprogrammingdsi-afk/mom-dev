@@ -3,15 +3,16 @@ import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, meetingTypeLabels } from '@/lib/labels';
+import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type User } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, UserRound, Users, X } from 'lucide-vue-next';
+import { CalendarDays, ChevronDown, FileText, Link2, MapPin, PanelRightClose, PanelRightOpen, Search, ShieldCheck, UserRound, Users, X } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -90,6 +91,54 @@ const selectedTemplate = computed(() => props.templates.find((template) => Strin
 const participantCount = computed(() => form.participant_ids.length);
 const isMeetingDocument = computed(() => !selectedTemplate.value || selectedTemplate.value.document_type === 'meeting');
 
+function storedPanelState(key: string): boolean {
+    if (typeof window === 'undefined') {
+        return true;
+    }
+
+    return window.localStorage.getItem(key) !== 'closed';
+}
+
+const panelOpen = ref(storedPanelState('meeting-create:panel'));
+const detailsOpen = ref(storedPanelState('meeting-create:details'));
+const attendanceOpen = ref(storedPanelState('meeting-create:attendance'));
+
+watch(panelOpen, (open) => window.localStorage.setItem('meeting-create:panel', open ? 'open' : 'closed'));
+watch(detailsOpen, (open) => window.localStorage.setItem('meeting-create:details', open ? 'open' : 'closed'));
+watch(attendanceOpen, (open) => window.localStorage.setItem('meeting-create:attendance', open ? 'open' : 'closed'));
+
+watch(
+    () => [
+        form.errors.scheduled_at,
+        form.errors.division_id,
+        form.errors.notetaker_name,
+        form.errors.location,
+        form.errors.meeting_link,
+        form.errors.confidentiality,
+        form.errors.priority,
+    ],
+    (errors) => {
+        if (errors.some(Boolean)) {
+            panelOpen.value = true;
+            detailsOpen.value = true;
+        }
+    },
+);
+
+watch(
+    () => form.errors.participant_ids,
+    (error) => {
+        if (error) {
+            panelOpen.value = true;
+            attendanceOpen.value = true;
+        }
+    },
+);
+
+function togglePanel() {
+    panelOpen.value = !panelOpen.value;
+}
+
 const groupedTemplates = computed(() => {
     const groups: Record<string, Template[]> = {};
 
@@ -138,6 +187,26 @@ const selectedParticipants = computed(() =>
             attendance: form.participant_attendance[user.id] ?? 'invited',
         })),
 );
+
+const presentCount = computed(() => selectedParticipants.value.filter((participant) => participant.attendance === 'present').length);
+
+const detailsSummary = computed(() => {
+    const parts: string[] = [];
+
+    if (form.scheduled_at) {
+        parts.push(formatDateTime(form.scheduled_at));
+    }
+
+    if (selectedDivision.value) {
+        parts.push(`${selectedDivision.value.name}${selectedDivision.value.branch ? ` · ${selectedDivision.value.branch.name}` : ''}`);
+    }
+
+    parts.push(actionPriorityLabels[form.priority] ?? form.priority);
+
+    return parts.join(' · ');
+});
+
+const attendanceSummary = computed(() => `${participantCount.value} peserta · ${presentCount.value} hadir`);
 
 function initials(name: string): string {
     return name
@@ -234,6 +303,18 @@ watch(
             <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="flex-1 sm:flex-none"
+                            :aria-pressed="panelOpen"
+                            :title="panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel')"
+                            @click="togglePanel"
+                        >
+                            <PanelRightClose v-if="panelOpen" class="size-4" aria-hidden="true" />
+                            <PanelRightOpen v-else class="size-4" aria-hidden="true" />
+                            <span class="hidden sm:inline">{{ panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel') }}</span>
+                        </Button>
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
                         </Button>
@@ -242,7 +323,7 @@ watch(
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+            <div :class="['grid gap-6', panelOpen ? 'xl:grid-cols-[minmax(0,1fr)_400px]' : 'grid-cols-1']">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
@@ -356,12 +437,22 @@ watch(
                     </section>
                 </div>
 
-                <aside class="min-w-0 space-y-6 xl:sticky xl:top-20 xl:self-start">
-                    <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">{{ t('meetings.create.detailsTitle') }}</h2>
-                        <p class="mt-1 text-xs text-muted-foreground">{{ t('meetings.create.detailsHint') }}</p>
-
-                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <aside v-show="panelOpen" class="min-w-0 space-y-6 xl:sticky xl:top-20 xl:self-start">
+                    <Collapsible v-model:open="detailsOpen" class="rounded-lg border border-border bg-card">
+                        <CollapsibleTrigger type="button" class="flex w-full items-start justify-between gap-3 rounded-lg p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                            <div class="min-w-0">
+                                <h2 class="text-sm font-semibold">{{ t('meetings.create.detailsTitle') }}</h2>
+                                <p class="mt-1 text-xs text-muted-foreground">{{ detailsOpen ? t('meetings.create.detailsHint') : detailsSummary }}</p>
+                            </div>
+                            <ChevronDown
+                                class="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-fast"
+                                :class="detailsOpen ? 'rotate-180' : ''"
+                                aria-hidden="true"
+                            />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                            <div class="px-5 pb-5">
+                                <div class="grid gap-4 sm:grid-cols-2">
                             <div class="space-y-1.5 sm:col-span-2">
                                 <Label for="scheduled_at" class="flex items-center gap-2">
                                     <CalendarDays class="size-4 text-muted-foreground" />
@@ -460,28 +551,41 @@ watch(
                                 </Select>
                                 <p class="text-xs text-muted-foreground">{{ t('meetings.create.priorityHint') }}</p>
                             </div>
-                        </div>
-                    </section>
+                                </div>
+                            </div>
+                        </CollapsibleContent>
+                    </Collapsible>
 
-                    <section class="rounded-lg border border-border bg-card p-5">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
+                    <Collapsible v-model:open="attendanceOpen" class="rounded-lg border border-border bg-card">
+                        <CollapsibleTrigger type="button" class="flex w-full items-start justify-between gap-3 rounded-lg p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                            <div class="min-w-0">
                                 <h2 id="participants-heading" class="flex items-center gap-2 text-sm font-semibold">
                                     <Users class="size-4 text-muted-foreground" />
                                     {{ t('meetings.create.participantsTitle') }}
                                 </h2>
                                 <p class="mt-1 text-xs text-muted-foreground">
                                     {{
-                                        selectedDivision
-                                            ? t('meetings.create.participantsAuto', { division: selectedDivision.name })
-                                            : t('meetings.create.participantsHint')
+                                        attendanceOpen
+                                            ? selectedDivision
+                                                ? t('meetings.create.participantsAuto', { division: selectedDivision.name })
+                                                : t('meetings.create.participantsHint')
+                                            : attendanceSummary
                                     }}
                                 </p>
                             </div>
-                            <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{
-                                t('meetings.create.selectedCount', { n: participantCount })
-                            }}</span>
-                        </div>
+                            <div class="flex shrink-0 items-center gap-2">
+                                <span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{
+                                    t('meetings.create.selectedCount', { n: participantCount })
+                                }}</span>
+                                <ChevronDown
+                                    class="size-4 text-muted-foreground transition-transform duration-fast"
+                                    :class="attendanceOpen ? 'rotate-180' : ''"
+                                    aria-hidden="true"
+                                />
+                            </div>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                            <div class="px-5 pb-5">
 
                         <div v-if="selectedParticipants.length" class="mt-4 space-y-2">
                             <p class="text-xs font-medium text-muted-foreground">{{ t('meetings.create.selectedLabel') }}</p>
@@ -587,7 +691,9 @@ watch(
                         >
                             {{ form.errors.participant_ids }}
                         </p>
-                    </section>
+                            </div>
+                        </CollapsibleContent>
+                    </Collapsible>
                 </aside>
             </div>
         </form>

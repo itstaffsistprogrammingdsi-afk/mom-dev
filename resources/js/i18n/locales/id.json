@@ -298,6 +298,8 @@
             "confidentiality": "Kerahasiaan",
             "priority": "Prioritas",
             "priorityHint": "Prioritas membantu dokumen penting muncul lebih dulu.",
+            "hidePanel": "Sembunyikan panel",
+            "showPanel": "Tampilkan panel",
             "attendanceAria": "Kehadiran {name}",
             "removeParticipant": "Hapus {name} dari peserta",
             "participantsTitle": "Peserta",
