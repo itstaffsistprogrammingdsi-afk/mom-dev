@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -35,30 +36,44 @@ class ActionItem extends Model
         'response_hours',
         'response_due_at',
         'status',
+        'priority',
         'notes',
         'source',
         'ai_confirmed',
         'completed_at',
         'first_responded_at',
+        'status_changed_by',
+        'status_changed_at',
         'reminder_h3_sent_at',
         'reminder_h1_sent_at',
         'overdue_notified_at',
         'sort_order',
+        'tracko_card_id',
+        'tracko_board_id',
+        'tracko_campaign_id',
+        'tracko_workspace_id',
+        'tracko_board_name',
+        'tracko_card_url',
+        'tracko_pushed_at',
+        'tracko_pushed_by',
     ];
 
     protected function casts(): array
     {
         return [
             'status' => ActionItemStatus::class,
+            'priority' => ActionItemPriority::class,
             'due_date' => 'date',
             'response_hours' => 'integer',
             'response_due_at' => 'datetime',
             'ai_confirmed' => 'boolean',
             'completed_at' => 'datetime',
             'first_responded_at' => 'datetime',
+            'status_changed_at' => 'datetime',
             'reminder_h3_sent_at' => 'datetime',
             'reminder_h1_sent_at' => 'datetime',
             'overdue_notified_at' => 'datetime',
+            'tracko_pushed_at' => 'datetime',
         ];
     }
 
@@ -75,6 +90,11 @@ class ActionItem extends Model
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class);
+    }
+
+    public function statusChangedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'status_changed_by');
     }
 
     public function feedback(): HasMany
@@ -143,6 +163,20 @@ class ActionItem extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (ActionItem $actionItem) {
+            if ($actionItem->status_changed_at === null && auth()->id() !== null) {
+                $actionItem->status_changed_by = auth()->id();
+                $actionItem->status_changed_at = $actionItem->freshTimestamp();
+            }
+        });
+
+        static::updating(function (ActionItem $actionItem) {
+            if ($actionItem->isDirty('status')) {
+                $actionItem->status_changed_by = auth()->id();
+                $actionItem->status_changed_at = $actionItem->freshTimestamp();
+            }
+        });
+
         static::deleting(function (ActionItem $actionItem) {
             $paths = $actionItem->feedback()
                 ->whereNotNull('photo_path')
@@ -173,6 +207,7 @@ class ActionItem extends Model
     {
         return $query
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
+            ->when($filters['priority'] ?? null, fn (Builder $q, $priority) => $q->where('priority', $priority))
             ->when($filters['pic'] ?? null, fn (Builder $q, $pic) => $q->where('pic_id', $pic))
             ->when($filters['division'] ?? null, fn (Builder $q, $division) => $q->where('division_id', $division))
             ->when($filters['overdue'] ?? null, fn (Builder $q) => $q->whereDate('due_date', '<', now())

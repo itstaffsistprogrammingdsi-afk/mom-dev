@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Enums\AttendanceStatus;
-use App\Enums\DocumentType;
 use App\Models\ActionItem;
 use App\Models\AiSummary;
 use App\Models\Decision;
@@ -12,7 +11,6 @@ use App\Models\Meeting;
 use App\Models\MeetingTemplate;
 use App\Models\Topic;
 use App\Models\User;
-use App\Services\TemplateContentFactory;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,6 +19,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(SuperAdminSeeder::class);
+
         $divisions = collect([
             ['name' => 'Sekretariat & Umum', 'description' => 'Administrasi, notulensi, dan koordinasi lintas divisi.'],
             ['name' => 'Keuangan', 'description' => 'Anggaran, realisasi, dan pelaporan keuangan.'],
@@ -36,9 +36,9 @@ class DatabaseSeeder extends Seeder
         $users = collect([
             ['name' => 'Admin Sistem', 'email' => 'admin@mom.test', 'role' => 'admin', 'division' => 'Teknologi Informasi', 'job_title' => 'Administrator Sistem'],
             ['name' => 'Rina Notulis', 'email' => 'notulis@mom.test', 'role' => 'notulis', 'division' => 'Sekretariat & Umum', 'job_title' => 'Sekretaris'],
-            ['name' => 'Budi Manajer', 'email' => 'manager@mom.test', 'role' => 'notulis', 'division' => 'Teknologi Informasi', 'job_title' => 'Kepala Divisi IT'],
-            ['name' => 'Sari Keuangan', 'email' => 'keuangan@mom.test', 'role' => 'member', 'division' => 'Keuangan', 'job_title' => 'Kepala Divisi Keuangan'],
-            ['name' => 'Dewi SDM', 'email' => 'hr@mom.test', 'role' => 'member', 'division' => 'Sumber Daya Manusia', 'job_title' => 'Kepala Divisi SDM'],
+            ['name' => 'Budi Manajer', 'email' => 'manager@mom.test', 'role' => 'manager', 'division' => 'Teknologi Informasi', 'job_title' => 'Kepala Divisi IT'],
+            ['name' => 'Sari Keuangan', 'email' => 'keuangan@mom.test', 'role' => 'manager', 'division' => 'Keuangan', 'job_title' => 'Kepala Divisi Keuangan'],
+            ['name' => 'Dewi SDM', 'email' => 'hr@mom.test', 'role' => 'manager', 'division' => 'Sumber Daya Manusia', 'job_title' => 'Kepala Divisi SDM'],
             ['name' => 'Andi Staf', 'email' => 'staff@mom.test', 'role' => 'member', 'division' => 'Teknologi Informasi', 'job_title' => 'Staf IT'],
             ['name' => 'Dewi Direksi', 'email' => 'direksi@mom.test', 'role' => 'reader', 'division' => 'Sekretariat & Umum', 'job_title' => 'Direktur'],
         ])->mapWithKeys(function (array $data) use ($divisions) {
@@ -62,30 +62,9 @@ class DatabaseSeeder extends Seeder
         $divisions['Keuangan']->update(['head_id' => $users['keuangan@mom.test']->id]);
         $divisions['Sumber Daya Manusia']->update(['head_id' => $users['hr@mom.test']->id]);
 
-        $templateFactory = app(TemplateContentFactory::class);
+        $this->call(MeetingTemplateSeeder::class);
 
-        $templateDefinitions = [
-            ['name' => 'Notulen Resmi', 'document_type' => 'meeting', 'meeting_type' => 'weekly', 'description' => 'Format resmi notulensi dengan agenda, tabel hasil rapat, action plan, PIC, deadline, dan output.', 'content' => $templateFactory->officialMeeting()],
-            ['name' => 'Rapat Mingguan Standar', 'document_type' => 'meeting', 'meeting_type' => 'weekly', 'description' => 'Agenda, pembahasan, keputusan, dan action item mingguan.'],
-            ['name' => 'Rapat Divisi', 'document_type' => 'meeting', 'meeting_type' => 'division', 'description' => 'Laporan progres dan kendala divisi.'],
-            ['name' => 'Rapat Manajemen', 'document_type' => 'meeting', 'meeting_type' => 'management', 'description' => 'Keputusan strategis dan lintas divisi.'],
-            ['name' => 'Notulen Lintas Divisi', 'document_type' => 'meeting', 'meeting_type' => 'cross_division', 'description' => 'Koordinasi lintas divisi, keputusan bersama, dan tindak lanjut.'],
-            ['name' => 'Proposal Proyek', 'document_type' => 'proposal', 'meeting_type' => 'other', 'description' => 'Usulan proyek dengan tujuan, ruang lingkup, timeline, dan anggaran.'],
-            ['name' => 'Laporan Bulanan', 'document_type' => 'report', 'meeting_type' => 'other', 'description' => 'Laporan berkala dengan temuan, analisis, dan rekomendasi.'],
-            ['name' => 'Brosur Produk', 'document_type' => 'brochure', 'meeting_type' => 'other', 'description' => 'Materi promosi singkat untuk produk, layanan, atau program.'],
-        ];
-
-        $templates = collect($templateDefinitions)->map(function (array $data) use ($templateFactory) {
-            $type = DocumentType::from($data['document_type']);
-            $content = $data['content'] ?? $templateFactory->default($type);
-
-            return MeetingTemplate::updateOrCreate(['name' => $data['name']], [
-                ...$data,
-                'sections' => $templateFactory->sectionTitles($content),
-                'content' => $content,
-                'is_active' => true,
-            ]);
-        });
+        $templates = MeetingTemplate::query()->get();
 
         $topics = collect([
             ['name' => 'Anggaran', 'description' => 'Perencanaan dan realisasi anggaran.'],
@@ -267,6 +246,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Teknologi Informasi']->id,
             'due_date' => now()->subDays(2)->toDateString(),
             'status' => 'in_progress',
+            'priority' => 'urgent',
             'source' => 'manual',
         ]);
 
@@ -275,6 +255,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Teknologi Informasi']->id,
             'due_date' => now()->addDays(4)->toDateString(),
             'status' => 'new',
+            'priority' => 'low',
         ]);
 
         ActionItem::firstOrCreate(['meeting_id' => $meetingTwo->id, 'title' => 'Revisi kebijakan perjalanan dinas'], [
@@ -282,6 +263,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Keuangan']->id,
             'due_date' => now()->addDays(7)->toDateString(),
             'status' => 'new',
+            'priority' => 'medium',
             'source' => 'ai',
             'ai_confirmed' => true,
         ]);
@@ -291,6 +273,7 @@ class DatabaseSeeder extends Seeder
             'division_id' => $divisions['Keuangan']->id,
             'due_date' => now()->subDays(5)->toDateString(),
             'status' => 'done',
+            'priority' => 'medium',
             'completed_at' => now()->subDays(5),
         ]);
 

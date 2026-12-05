@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="id">
+@php($en = app()->getLocale() === 'en')
+<html lang="{{ app()->getLocale() }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Halaman tidak ditemukan - {{ config('app.name', 'MoM') }}</title>
+        <title>{{ $en ? 'Page not found' : 'Halaman tidak ditemukan' }} - {{ config('app.name', 'Meet-Go') }}</title>
         <style>
             :root {
                 color-scheme: light dark;
@@ -119,13 +120,13 @@
     </head>
     <body>
         <main class="card">
-            <span class="mark" aria-hidden="true">MoM</span>
+            <span class="mark" aria-hidden="true">Meet-Go</span>
             <div class="code">404</div>
-            <h1>Halaman tidak ditemukan</h1>
-            <p>Alamat yang Anda buka tidak tersedia atau sudah dipindahkan. Periksa kembali tautan yang digunakan.</p>
+            <h1>{{ $en ? 'Page not found' : 'Halaman tidak ditemukan' }}</h1>
+            <p>{{ $en ? 'The address you opened is unavailable or has moved. Check the link you are using.' : 'Alamat yang Anda buka tidak tersedia atau sudah dipindahkan. Periksa kembali tautan yang digunakan.' }}</p>
             <div class="actions">
-                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">Kembali ke dashboard</a>
-                <a class="secondary" href="{{ url()->previous() }}">Halaman sebelumnya</a>
+                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">{{ $en ? 'Back to dashboard' : 'Kembali ke dashboard' }}</a>
+                <a class="secondary" href="{{ url()->previous() }}">{{ $en ? 'Previous page' : 'Halaman sebelumnya' }}</a>
             </div>
         </main>
     </body>

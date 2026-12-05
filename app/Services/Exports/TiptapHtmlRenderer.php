@@ -22,7 +22,7 @@ class TiptapHtmlRenderer
     private function node(array $node): string
     {
         $type = $node['type'] ?? null;
-        $content = $this->children($node['content'] ?? []);
+        $content = $type === 'table' ? '' : $this->children($node['content'] ?? []);
 
         return match ($type) {
             'doc' => $content,
@@ -38,9 +38,9 @@ class TiptapHtmlRenderer
             'taskItem' => $this->taskItem($node, $content),
             'blockquote' => '<blockquote>'.$content.'</blockquote>',
             'codeBlock' => '<pre><code>'.e($this->plainText($node)).'</code></pre>',
-            'table' => '<table>'.$content.'</table>',
+            'table' => $this->table($node),
             'tableRow' => '<tr>'.$content.'</tr>',
-            'tableHeader' => '<th>'.$content.'</th>',
+            'tableHeader' => $this->tableHeader($node),
             'tableCell' => '<td>'.$content.'</td>',
             'mention' => $this->mention($node),
             'topicMention' => $this->mention($node, '#'),
@@ -169,6 +169,61 @@ class TiptapHtmlRenderer
         }
 
         return '<img src="'.e($src).'" alt="'.e((string) ($node['attrs']['alt'] ?? '')).'" style="max-width:100%;">';
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function table(array $node): string
+    {
+        $rows = array_values(array_filter(
+            $node['content'] ?? [],
+            fn ($child) => is_array($child) && ($child['type'] ?? null) === 'tableRow',
+        ));
+
+        $header = null;
+        $firstRow = $rows[0] ?? null;
+
+        if (is_array($firstRow)) {
+            $cells = $firstRow['content'] ?? [];
+            $isHeaderRow = $cells !== [] && array_reduce(
+                $cells,
+                fn (bool $carry, $cell) => $carry && is_array($cell) && ($cell['type'] ?? null) === 'tableHeader',
+                true,
+            );
+
+            if ($isHeaderRow) {
+                $header = array_shift($rows);
+            }
+        }
+
+        $html = $header ? '<thead>'.$this->node($header).'</thead>' : '';
+        $body = '';
+
+        foreach ($rows as $row) {
+            $body .= $this->node($row);
+        }
+
+        return '<table>'.$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function tableHeader(array $node): string
+    {
+        $content = '';
+
+        foreach ($node['content'] ?? [] as $index => $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+
+            $class = $index === 0 ? 'table-heading' : 'table-subheading';
+            $content .= '<div class="'.$class.'">'.$this->node($child).'</div>';
+        }
+
+        return '<th>'.$content.'</th>';
     }
 
     private function stripParagraphWrapper(string $html): string

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
 import StatStrip from '@/components/StatStrip.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -9,8 +10,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { documentTypeLabels, formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Meeting, type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { AlertTriangle, ChevronRight, FileText, Plus, StickyNote } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { AlertTriangle, ChevronRight, Eye, EyeOff, FileText, Plus, StickyNote } from 'lucide-vue-next';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -74,6 +75,17 @@ const attentionItems = computed<AttentionItem[]>(() => [
     })),
 ].slice(0, 6));
 
+const attentionHidden = ref(false);
+
+onMounted(() => {
+    attentionHidden.value = localStorage.getItem('dashboard:attention-hidden') === '1';
+});
+
+function toggleAttention() {
+    attentionHidden.value = !attentionHidden.value;
+    localStorage.setItem('dashboard:attention-hidden', attentionHidden.value ? '1' : '0');
+}
+
 const statItems = computed(() => [
     { label: t('dashboard.stats.meetings'), value: props.stats.meetings_this_month },
     { label: t('dashboard.stats.openTasks'), value: props.stats.open_tasks },
@@ -93,28 +105,35 @@ const statItems = computed(() => [
         <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 py-5 pb-24 md:px-8 md:py-7 md:pb-7">
             <PageHeader :title="t('dashboard.title')" :description="`${today} · ${user.division?.name ?? '—'}`">
                 <template #actions>
-                    <Button variant="outline" as-child>
-                        <Link :href="route('quick-notes.create')">
-                            <StickyNote class="size-4" aria-hidden="true" />
-                            {{ t('dashboard.newNote') }}
-                        </Link>
-                    </Button>
-                    <Button v-if="user.role === 'admin' || user.role === 'notulis'" as-child>
-                        <Link :href="route('meetings.create')">
-                            <Plus class="size-4" aria-hidden="true" />
-                            {{ t('dashboard.newMeeting') }}
-                        </Link>
-                    </Button>
+                    <div class="hidden items-center gap-2 md:flex">
+                        <Button variant="outline" as-child>
+                            <Link :href="route('quick-notes.create')">
+                                <StickyNote class="size-4" aria-hidden="true" />
+                                {{ t('dashboard.newNote') }}
+                            </Link>
+                        </Button>
+                        <Button v-if="user.can_write_minutes" as-child>
+                            <Link :href="route('meetings.create')">
+                                <Plus class="size-4" aria-hidden="true" />
+                                {{ t('dashboard.newMeeting') }}
+                            </Link>
+                        </Button>
+                    </div>
                 </template>
             </PageHeader>
 
-            <Card v-if="attentionItems.length" class="border-border/80 shadow-none">
+            <Card v-if="attentionItems.length && !attentionHidden" class="border-border/80 shadow-none">
                 <CardHeader class="flex-row items-center justify-between space-y-0 pb-3">
                     <CardTitle class="flex items-center gap-2 text-base">
                         <AlertTriangle class="size-4 text-muted-foreground" aria-hidden="true" />
                         {{ t('dashboard.attention') }}
                     </CardTitle>
-                    <span class="text-xs tabular-nums text-muted-foreground">{{ t('dashboard.attentionCount', { n: attentionItems.length }) }}</span>
+                    <div class="flex items-center gap-1">
+                        <span class="text-xs tabular-nums text-muted-foreground">{{ t('dashboard.attentionCount', { n: attentionItems.length }) }}</span>
+                        <Button variant="ghost" size="icon" :aria-label="t('dashboard.hideAttention')" @click="toggleAttention">
+                            <EyeOff class="size-4" aria-hidden="true" />
+                        </Button>
+                    </div>
                 </CardHeader>
                 <CardContent class="divide-y divide-border/70 pt-0">
                     <Link
@@ -133,6 +152,17 @@ const statItems = computed(() => [
                 </CardContent>
             </Card>
 
+            <Button
+                v-if="attentionItems.length && attentionHidden"
+                variant="outline"
+                size="sm"
+                class="self-start"
+                @click="toggleAttention"
+            >
+                <Eye class="size-4" aria-hidden="true" />
+                {{ t('dashboard.showAttention') }}
+            </Button>
+
             <StatStrip :items="statItems" />
 
             <div class="grid gap-4 lg:grid-cols-2">
@@ -150,7 +180,7 @@ const statItems = computed(() => [
                             :title="t('dashboard.emptyUpcoming')"
                             :description="t('dashboard.emptyUpcomingBody')"
                         >
-                            <Button v-if="user.role === 'admin' || user.role === 'notulis'" size="sm" variant="outline" as-child>
+                            <Button v-if="user.can_write_minutes" size="sm" variant="outline" as-child>
                                 <Link :href="route('meetings.create')">{{ t('dashboard.newMeeting') }}</Link>
                             </Button>
                         </EmptyState>
@@ -193,7 +223,10 @@ const statItems = computed(() => [
                             class="group flex items-start justify-between gap-3 rounded-lg px-2 py-3 transition-colors duration-fast hover:bg-muted/50"
                         >
                             <div class="min-w-0 space-y-1">
-                                <p class="truncate text-sm font-medium leading-snug group-hover:text-primary">{{ task.title }}</p>
+                                <div class="flex items-center gap-1.5">
+                                    <p class="truncate text-sm font-medium leading-snug group-hover:text-primary">{{ task.title }}</p>
+                                    <PriorityBadge :value="task.priority" />
+                                </div>
                                 <p class="text-xs text-muted-foreground">{{ task.meeting?.title }} · {{ t('dashboard.labels.due', { date: formatDate(task.due_date) }) }}</p>
                             </div>
                             <span v-if="task.is_overdue" class="shrink-0 text-[11px] font-medium text-destructive-strong">{{ t('tasks.stats.overdue') }}</span>

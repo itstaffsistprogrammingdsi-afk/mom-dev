@@ -37,6 +37,7 @@ class ActionItemAssignedNotification extends Notification implements ShouldQueue
         return [
             'title' => 'Action item baru',
             'message' => "Anda mendapat tugas \"{$this->actionItem->title}\" dari notulen \"{$this->actionItem->meeting?->title}\".",
+            'priority' => $this->actionItem->priority?->value,
             'url' => route('action-items.index'),
             'type' => 'action_item.assigned',
             'action_item_id' => $this->actionItem->id,
@@ -54,6 +55,7 @@ class ActionItemAssignedNotification extends Notification implements ShouldQueue
             ->line("Anda ditetapkan sebagai PIC untuk \"{$this->actionItem->title}\".")
             ->line('Notulen: '.($this->actionItem->meeting?->title ?? '-'))
             ->line('Tenggat: '.$due)
+            ->line('Prioritas: '.($this->actionItem->priority?->label() ?? '-'))
             ->action('Lihat action item', route('action-items.index'));
     }
 }

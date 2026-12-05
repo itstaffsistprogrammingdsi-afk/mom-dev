@@ -6,8 +6,11 @@ import type { Division, MeetingSignatures } from '@/types';
 import type { JSONContent } from '@tiptap/core';
 import { FileSpreadsheet, FileText } from 'lucide-vue-next';
 import { computed, defineAsyncComponent } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 const MeetingEditor = defineAsyncComponent(() => import('@/components/MeetingEditor.vue'));
+
+const { t } = useI18n();
 
 type EditorMode = 'docs' | 'sheet';
 
@@ -80,9 +83,9 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-t-lg border border-border bg-card px-3 py-2">
             <p class="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <FileText class="size-4 text-muted-foreground" aria-hidden="true" />
-                Format notulen
+                {{ t('minutes.format') }}
             </p>
-            <div class="inline-flex rounded-md border border-border bg-muted p-0.5" role="tablist" aria-label="Mode editor notulen">
+            <div class="inline-flex rounded-md border border-border bg-muted p-0.5" role="tablist" :aria-label="t('minutes.modeAria')">
                 <button
                     type="button"
                     role="tab"
@@ -109,18 +112,18 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
         </div>
 
         <div v-if="mode === 'docs'" class="rounded-b-lg border border-t-0 border-border bg-muted/20 p-3 sm:p-6">
-            <div class="mx-auto max-w-[860px] rounded-lg border border-border bg-card p-5 shadow-sm sm:p-8">
+            <div class="mx-auto max-w-[960px] rounded-lg border border-border bg-card p-5 shadow-sm sm:p-8">
                 <div class="grid items-center gap-4 border-b border-border pb-4 sm:grid-cols-[140px_1fr_140px]">
                     <img src="/company-logo.png" alt="Derma Semulia Indonesia" class="h-12 w-auto rounded-sm bg-white object-contain p-1 sm:h-14" />
                     <div class="text-center">
-                        <h1 class="text-lg font-bold tracking-wide text-foreground sm:text-xl">NOTULENSI RAPAT</h1>
+                        <h1 class="text-lg font-bold tracking-wide text-foreground sm:text-xl">{{ t('minutes.meetingTitle') }}</h1>
                         <label class="mt-1 flex flex-wrap items-center justify-center gap-1 text-[11px] text-destructive-strong">
-                            <span>Nomor Notulensi:</span>
+                            <span>{{ t('minutes.numberLabel') }}</span>
                             <input
                                 v-model="nomor"
                                 class="w-44 border-b border-dashed border-border bg-transparent px-1 py-0.5 text-center text-[11px] text-foreground focus:border-primary focus:outline-none"
-                                placeholder="otomatis saat disimpan"
-                                aria-label="Nomor notulensi"
+                                :placeholder="t('minutes.numberPlaceholder')"
+                                :aria-label="t('minutes.numberAria')"
                             />
                         </label>
                     </div>
@@ -130,22 +133,22 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 <table class="mt-4 w-full border-collapse text-xs sm:text-sm">
                     <tbody>
                         <tr>
-                            <th class="w-24 border border-border bg-muted p-2 text-left font-semibold">Topik</th>
+                            <th class="w-24 border border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.topic') }}</th>
                             <td class="border border-border p-2">{{ props.title || '-' }}</td>
                         </tr>
                         <tr>
-                            <th class="border border-border bg-muted p-2 text-left font-semibold">Tanggal</th>
+                            <th class="border border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.date') }}</th>
                             <td class="border border-border p-2">{{ formatDateTime(props.scheduledAt) }}</td>
                         </tr>
                         <tr>
-                            <th class="border border-border bg-muted p-2 text-left font-semibold">Peserta</th>
+                            <th class="border border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.participants') }}</th>
                             <td class="border border-border p-2">{{ participantsText }}</td>
                         </tr>
                     </tbody>
                 </table>
 
                 <div class="mt-4 border border-border">
-                    <div class="border-b border-border bg-muted p-2 text-xs font-semibold sm:text-sm">Agenda Pembahasan</div>
+                    <div class="border-b border-border bg-muted p-2 text-xs font-semibold sm:text-sm">{{ t('minutes.agenda') }}</div>
                     <div
                         v-for="(line, index) in displayedAgenda"
                         :key="`agenda-${index}`"
@@ -158,7 +161,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
 
                 <div class="mt-4 border border-border">
                     <div class="border-b border-border bg-warning-soft/60 p-2 text-center text-xs font-bold text-warning-strong sm:text-sm">
-                        HASIL RAPAT
+                        {{ t('minutes.result') }}
                     </div>
                     <MeetingEditor
                         v-model="content"
@@ -169,7 +172,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                         :collab-document="props.collabDocument"
                         :collab-token="props.collabToken"
                         :collab-user="props.collabUser"
-                        placeholder="Tulis hasil rapat di sini..."
+                        :placeholder="t('minutes.emptyPlaceholder')"
                         flat
                     />
                 </div>
@@ -184,24 +187,24 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 </div>
 
                 <p class="mt-3 text-[11px] italic text-muted-foreground">
-                    Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.
+                    {{ t('minutes.notes') }}
                 </p>
             </div>
         </div>
 
         <div v-else class="rounded-b-lg border border-t-0 border-border bg-muted/20 p-3 sm:p-6">
-            <div class="mx-auto max-w-[1100px] overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+            <div class="mx-auto max-w-[1320px] overflow-hidden rounded-lg border border-border bg-card shadow-sm">
                 <div class="flex flex-wrap items-center justify-center gap-3 border-b border-border bg-warning-soft/60 p-3">
                     <img src="/company-logo.png" alt="Derma Semulia Indonesia" class="h-10 w-auto rounded-sm bg-white object-contain p-1" />
                     <div class="text-center">
-                        <h1 class="text-base font-bold tracking-wide text-warning-strong sm:text-lg">NOTULENSI RAPAT</h1>
+                        <h1 class="text-base font-bold tracking-wide text-warning-strong sm:text-lg">{{ t('minutes.meetingTitle') }}</h1>
                         <label class="mt-0.5 flex flex-wrap items-center justify-center gap-1 text-[11px] text-destructive-strong">
-                            <span>Nomor Notulensi:</span>
+                            <span>{{ t('minutes.numberLabel') }}</span>
                             <input
                                 v-model="nomor"
                                 class="w-44 border-b border-dashed border-border bg-transparent px-1 py-0.5 text-center text-[11px] text-foreground focus:border-primary focus:outline-none"
-                                placeholder="otomatis saat disimpan"
-                                aria-label="Nomor notulensi"
+                                :placeholder="t('minutes.numberPlaceholder')"
+                                :aria-label="t('minutes.numberAria')"
                             />
                         </label>
                     </div>
@@ -210,19 +213,19 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 <table class="w-full border-collapse text-xs sm:text-sm">
                     <tbody>
                         <tr>
-                            <th class="w-36 border-b border-r border-border bg-muted p-2 text-left font-semibold">Topik</th>
+                            <th class="w-36 border-b border-r border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.topic') }}</th>
                             <td class="border-b border-border p-2">{{ props.title || '-' }}</td>
                         </tr>
                         <tr>
-                            <th class="border-b border-r border-border bg-muted p-2 text-left font-semibold">Tanggal</th>
+                            <th class="border-b border-r border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.date') }}</th>
                             <td class="border-b border-border p-2">{{ formatDateTime(props.scheduledAt) }}</td>
                         </tr>
                         <tr>
-                            <th class="border-b border-r border-border bg-muted p-2 text-left font-semibold">Peserta</th>
+                            <th class="border-b border-r border-border bg-muted p-2 text-left font-semibold">{{ t('minutes.participants') }}</th>
                             <td class="border-b border-border p-2">{{ participantsText }}</td>
                         </tr>
                         <tr>
-                            <th class="border-r border-border bg-muted p-2 text-left align-top font-semibold">Agenda Pembahasan</th>
+                            <th class="border-r border-border bg-muted p-2 text-left align-top font-semibold">{{ t('minutes.agenda') }}</th>
                             <td class="p-2">
                                 <div v-for="(line, index) in displayedAgenda" :key="`sheet-agenda-${index}`" class="py-0.5">
                                     {{ index + 1 }}. {{ line }}
@@ -233,7 +236,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 </table>
 
                 <div class="border-y border-border bg-warning-soft/60 p-2 text-center text-xs font-bold text-warning-strong sm:text-sm">
-                    HASIL RAPAT
+                    {{ t('minutes.result') }}
                 </div>
 
                 <MinutesSheet v-model="content" />
@@ -246,7 +249,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                         :approver-signature="props.signatures?.approver ?? null"
                     />
                     <p class="mt-3 text-[11px] italic text-muted-foreground">
-                        Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.
+                        {{ t('minutes.notes') }}
                     </p>
                 </div>
             </div>

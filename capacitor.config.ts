@@ -4,7 +4,7 @@ const serverUrl = process.env.CAPACITOR_SERVER_URL ?? '';
 
 const config: CapacitorConfig = {
     appId: 'id.mom.notulensi',
-    appName: 'MoM',
+    appName: 'Meet-Go',
     webDir: 'mobile/www',
     server: serverUrl
         ? {

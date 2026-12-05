@@ -1,6 +1,6 @@
 {
-  "name": "MoM — Sistem Notulensi",
-  "short_name": "MoM",
+  "name": "Meet-Go — Sistem Notulensi",
+  "short_name": "Meet-Go",
   "description": "Notulen, keputusan, dan tindak lanjut rapat lintas divisi.",
   "lang": "id",
   "start_url": "/dashboard",

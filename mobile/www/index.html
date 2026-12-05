@@ -1,23 +1,73 @@
 <!doctype html>
 <html lang="id">
     <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta name="theme-color" content="#f7f2ea">
-        <title>MoM</title>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#f7f2ea" />
+        <title>Meet-Go</title>
         <style>
+            :root {
+                color-scheme: light dark;
+            }
+
             body {
-                margin: 0;
-                min-height: 100svh;
                 display: grid;
-                place-items: center;
+                min-height: 100svh;
+                place-content: center;
+                justify-items: center;
+                gap: 16px;
+                margin: 0;
                 background: #f7f2ea;
                 color: #221f1b;
-                font-family: 'Plus Jakarta Sans', Inter, sans-serif;
+                font-family:
+                    'Plus Jakarta Sans',
+                    Inter,
+                    system-ui,
+                    sans-serif;
+            }
+
+            .mark {
+                display: flex;
+                gap: 4px;
+                transform: rotate(-3deg);
+            }
+
+            .mark i {
+                display: block;
+                width: 12px;
+                height: 26px;
+                border-radius: 7px;
+                background: #2456c7;
+                transform: skew(-18deg);
+            }
+
+            .mark i + i {
+                width: 9px;
+                height: 21px;
+                margin-top: 5px;
+                opacity: 0.55;
+            }
+
+            p {
+                margin: 0;
+                color: #6b625a;
+                font-size: 14px;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                body {
+                    background: #12100e;
+                    color: #f2ede6;
+                }
+
+                p {
+                    color: #a69d93;
+                }
             }
         </style>
     </head>
     <body>
-        <p>Memuat MoM…</p>
+        <div class="mark" aria-hidden="true"><i></i><i></i></div>
+        <p>Memuat Meet-Go&hellip;</p>
     </body>
 </html>

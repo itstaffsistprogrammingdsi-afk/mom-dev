@@ -13,6 +13,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { FilePenLine, Plus } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Template {
     id: number;
@@ -24,13 +25,15 @@ interface Template {
     is_active: boolean;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     templates: Template[];
     documentTypes: { value: string; label: string; description: string }[];
     meetingTypes: { value: string; label: string }[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Template Dokumen', href: '/admin/template' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.templates.title'), href: '/admin/template' }]);
 
 const form = useForm({
     name: '',
@@ -64,63 +67,66 @@ function toggle(template: Template) {
 </script>
 
 <template>
-    <Head title="Template Dokumen" />
+    <Head :title="t('admin.templates.headTitle')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Template Dokumen" description="Kelola struktur notulen, proposal, laporan, brosur, dan dokumen lain." />
+            <PageHeader :title="t('admin.templates.title')" :description="t('admin.templates.description')" />
 
             <Card>
-                <CardHeader><CardTitle class="text-base">Tambah template</CardTitle></CardHeader>
+                <CardHeader
+                    ><CardTitle class="text-base">{{ t('admin.templates.createTitle') }}</CardTitle></CardHeader
+                >
                 <CardContent class="space-y-3">
                     <form class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" @submit.prevent="submit">
                         <div class="space-y-1.5">
-                            <Label for="template-name">Nama template</Label>
-                            <Input id="template-name" v-model="form.name" required placeholder="Nama template" />
+                            <Label for="template-name">{{ t('admin.templates.name') }}</Label>
+                            <Input id="template-name" v-model="form.name" required :placeholder="t('admin.templates.namePlaceholder')" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="template-document-type">Jenis dokumen</Label>
+                            <Label for="template-document-type">{{ t('admin.templates.documentType') }}</Label>
                             <Select id="template-document-type" v-model="form.document_type">
                                 <option v-for="type in props.documentTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
                             </Select>
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="template-meeting-type">Jenis rapat</Label>
+                            <Label for="template-meeting-type">{{ t('admin.templates.meetingType') }}</Label>
                             <Select id="template-meeting-type" v-model="form.meeting_type">
                                 <option v-for="type in props.meetingTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
                             </Select>
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="template-description">Deskripsi</Label>
-                            <Input id="template-description" v-model="form.description" placeholder="Deskripsi singkat" />
+                            <Label for="template-description">{{ t('admin.templates.descriptionLabel') }}</Label>
+                            <Input id="template-description" v-model="form.description" :placeholder="t('admin.templates.descriptionPlaceholder')" />
                         </div>
                         <div class="flex items-end sm:col-span-2 xl:col-span-4">
                             <Button type="submit" :loading="form.processing">
                                 <Plus class="size-4" aria-hidden="true" />
-                                Buat template
+                                {{ t('admin.templates.create') }}
                             </Button>
                         </div>
                     </form>
                     <p v-if="selectedType" class="text-xs text-muted-foreground">
-                        {{ selectedType.description }} Template akan dibuat dengan struktur dasar yang dapat Anda sunting.
+                        {{ selectedType.description }} {{ t('admin.templates.structureHint') }}
                     </p>
                     <p v-if="form.errors.name" class="text-xs font-medium text-destructive-strong">{{ form.errors.name }}</p>
                 </CardContent>
             </Card>
 
             <Card class="min-w-0"
-                ><CardHeader><CardTitle class="text-base">Daftar template</CardTitle></CardHeader
+                ><CardHeader
+                    ><CardTitle class="text-base">{{ t('admin.templates.listTitle') }}</CardTitle></CardHeader
                 ><CardContent class="min-w-0 overflow-x-auto">
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[880px] text-sm">
+                        <table class="hidden w-full min-w-[880px] text-sm md:table">
                             <thead class="border-b border-border/60 text-left text-xs font-medium text-subtle-foreground">
                                 <tr>
-                                    <th class="py-2 pr-3">Nama</th>
-                                    <th class="py-2 pr-3">Jenis dokumen</th>
-                                    <th class="py-2 pr-3">Jenis rapat</th>
-                                    <th class="py-2 pr-3">Struktur</th>
-                                    <th class="py-2 pr-3">Status</th>
-                                    <th class="py-2">Aksi</th>
+                                    <th class="py-2 pr-3">{{ t('admin.templates.colName') }}</th>
+                                    <th class="py-2 pr-3">{{ t('admin.templates.colDocumentType') }}</th>
+                                    <th class="py-2 pr-3">{{ t('admin.templates.colMeetingType') }}</th>
+                                    <th class="py-2 pr-3">{{ t('admin.templates.colStructure') }}</th>
+                                    <th class="py-2 pr-3">{{ t('admin.templates.colStatus') }}</th>
+                                    <th class="py-2">{{ t('admin.templates.colActions') }}</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-border/60">
@@ -136,14 +142,14 @@ function toggle(template: Template) {
                                         {{ meetingTypeLabels[template.meeting_type] ?? template.meeting_type }}
                                     </td>
                                     <td class="py-3 pr-3 text-xs text-muted-foreground">
-                                        {{ template.sections?.length ?? 0 }} bagian
+                                        {{ t('admin.templates.sections', { n: template.sections?.length ?? 0 }) }}
                                         <span v-if="template.sections?.length" class="block max-w-xs truncate">
                                             {{ template.sections.join(' · ') }}
                                         </span>
                                     </td>
                                     <td class="py-3 pr-3">
                                         <Badge :variant="template.is_active ? 'success' : 'neutral'">
-                                            {{ template.is_active ? 'Aktif' : 'Nonaktif' }}
+                                            {{ template.is_active ? t('admin.templates.active') : t('admin.templates.inactive') }}
                                         </Badge>
                                     </td>
                                     <td class="py-3">
@@ -151,17 +157,48 @@ function toggle(template: Template) {
                                             <Button size="sm" variant="outline" as-child>
                                                 <Link :href="route('admin.templates.edit', template.id)">
                                                     <FilePenLine class="size-4" />
-                                                    Sunting isi
+                                                    {{ t('admin.templates.editContent') }}
                                                 </Link>
                                             </Button>
                                             <Button size="sm" variant="ghost" @click="toggle(template)">
-                                                {{ template.is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                {{ template.is_active ? t('admin.templates.deactivate') : t('admin.templates.activate') }}
                                             </Button>
                                         </div>
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
+                    </div>
+
+                    <div class="divide-y divide-border md:hidden">
+                        <div v-for="template in props.templates" :key="template.id" class="space-y-3 p-4">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="font-medium">{{ template.name }}</p>
+                                    <p class="mt-0.5 text-xs text-muted-foreground">{{ template.description ?? '-' }}</p>
+                                </div>
+                                <Badge :variant="template.is_active ? 'success' : 'neutral'" class="shrink-0">
+                                    {{ template.is_active ? t('admin.templates.active') : t('admin.templates.inactive') }}
+                                </Badge>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <DocumentTypeBadge :type="template.document_type" />
+                                <span>{{ meetingTypeLabels[template.meeting_type] ?? template.meeting_type }}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{{ t('admin.templates.sections', { n: template.sections?.length ?? 0 }) }}</span>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button size="sm" variant="outline" as-child>
+                                    <Link :href="route('admin.templates.edit', template.id)">
+                                        <FilePenLine class="size-4" />
+                                        {{ t('admin.templates.editContent') }}
+                                    </Link>
+                                </Button>
+                                <Button size="sm" variant="ghost" @click="toggle(template)">
+                                    {{ template.is_active ? t('admin.templates.deactivate') : t('admin.templates.activate') }}
+                                </Button>
+                            </div>
+                        </div>
                     </div>
                 </CardContent>
             </Card>

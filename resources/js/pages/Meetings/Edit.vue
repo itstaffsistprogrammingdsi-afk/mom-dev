@@ -2,6 +2,7 @@
 import AvatarGroup from '@/components/AvatarGroup.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import TagChip from '@/components/TagChip.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +13,7 @@ import { attendanceLabels, confidentialityLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type Meeting, type MeetingSignatures, type Participant, type SharedData, type Tag } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { AlertCircle, CheckCircle2, CircleDashed, Loader2, Users, Wifi } from 'lucide-vue-next';
+import { AlertCircle, CheckCircle2, CircleDashed, Loader2, UserRound, Users, Wifi } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -26,7 +27,7 @@ interface EditableMeeting extends Meeting {
 
 const props = defineProps<{
     meeting: EditableMeeting;
-    users: { id: number; name: string }[];
+    users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
     collab?: { url: string; document: string; token: string; user: string } | null;
@@ -41,17 +42,18 @@ const user = computed(() => page.props.auth.user);
 const { t, locale } = useI18n();
 const collabUrl = props.collab?.url ?? null;
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dokumen', href: '/notulen' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.documents'), href: '/notulen' },
     { title: props.meeting.title, href: `/notulen/${props.meeting.id}` },
-    { title: 'Sunting', href: `/notulen/${props.meeting.id}/sunting` },
-];
+    { title: t('editor.breadcrumbEdit'), href: `/notulen/${props.meeting.id}/sunting` },
+]);
 
 interface EditForm {
     title: string;
     nomor_notulensi: string;
     editor_mode: 'docs' | 'sheet';
     agenda: string;
+    notetaker_name: string;
     confidentiality: string;
     content: JSONContent;
 }
@@ -61,6 +63,7 @@ const form = useForm<EditForm>({
     nomor_notulensi: props.meeting.nomor_notulensi ?? '',
     editor_mode: (props.meeting.editor_mode ?? 'docs') as 'docs' | 'sheet',
     agenda: props.meeting.agenda ?? '',
+    notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
     confidentiality: props.meeting.confidentiality,
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
 });
@@ -115,6 +118,8 @@ const participants = computed(() =>
         name: participant.user?.name ?? participant.name ?? participant.email ?? 'Tanpa nama',
         attendance: participant.attendance,
         email: participant.user?.email ?? participant.email ?? null,
+        jobTitle: participant.user?.job_title ?? null,
+        role: participant.user?.role ?? null,
     })),
 );
 
@@ -198,7 +203,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.confidentiality, form.content],
+    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.notetaker_name, form.confidentiality, form.content],
     () => {
         if (!autosaveReady) {
             return;
@@ -246,6 +251,7 @@ async function runAutosave() {
                 nomor_notulensi: form.nomor_notulensi,
                 editor_mode: form.editor_mode,
                 agenda: form.agenda,
+                notetaker_name: form.notetaker_name,
                 confidentiality: form.confidentiality,
                 content: form.content,
             }),
@@ -291,10 +297,10 @@ function submit() {
 </script>
 
 <template>
-    <Head :title="`Sunting ${props.meeting.title}`" />
+    <Head :title="t('editor.editHead', { title: props.meeting.title })" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
+        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
             <PageHeader
                 :title="props.meeting.document_type === 'meeting' ? t('editor.title') : t('editor.titleDocument')"
                 :description="t('editor.description')"
@@ -322,7 +328,7 @@ function submit() {
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
@@ -344,7 +350,7 @@ function submit() {
                                 v-model="form.agenda"
                                 rows="3"
                                 class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                placeholder="Agenda rapat"
+                                :placeholder="t('editor.agendaPlaceholder')"
                             />
                         </div>
                     </section>
@@ -363,7 +369,7 @@ function submit() {
                             :agenda="form.agenda"
                             :scheduled-at="props.meeting.scheduled_at"
                             :participants="participants"
-                            :creator-name="props.creatorName"
+                            :creator-name="form.notetaker_name || props.creatorName"
                             :approver-name="props.approverName"
                             :signatures="props.signatures"
                             :users="props.users"
@@ -390,14 +396,35 @@ function submit() {
 
                 <aside class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Pengaturan</h2>
+                        <h2 class="text-sm font-semibold">{{ t('editor.settings') }}</h2>
+                        <div v-if="props.meeting.document_type === 'meeting'" class="mt-4 space-y-1.5">
+                            <Label for="notetaker_name" class="flex items-center gap-2">
+                                <UserRound class="size-4 text-muted-foreground" />
+                                {{ t('editor.notetaker') }}
+                            </Label>
+                            <Input
+                                id="notetaker_name"
+                                v-model="form.notetaker_name"
+                                list="edit-notetaker-options"
+                                :placeholder="t('editor.notetakerPlaceholder')"
+                                :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                aria-describedby="edit-notetaker-hint edit-notetaker-error"
+                            />
+                            <datalist id="edit-notetaker-options">
+                                <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
+                            </datalist>
+                            <p id="edit-notetaker-hint" class="text-xs text-muted-foreground">{{ t('editor.notetakerHint') }}</p>
+                            <p v-if="form.errors.notetaker_name" id="edit-notetaker-error" role="alert" class="text-xs font-medium text-destructive">
+                                {{ form.errors.notetaker_name }}
+                            </p>
+                        </div>
                         <div class="mt-4 space-y-1.5">
-                            <Label for="confidentiality">Kerahasiaan</Label>
+                            <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
                             <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">
                                 <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
                             </Select>
                             <p v-if="!props.can.changeConfidentiality" class="text-xs text-muted-foreground">
-                                Hanya pembuat notulen atau admin yang dapat mengubah tingkat kerahasiaan.
+                                {{ t('editor.confidentialityHint') }}
                             </p>
                         </div>
                     </section>
@@ -405,7 +432,7 @@ function submit() {
                     <section class="rounded-lg border border-border bg-card p-5">
                         <h2 class="flex items-center gap-2 text-sm font-semibold">
                             <Wifi class="size-4 text-muted-foreground" />
-                            Kolaborasi
+                            {{ t('editor.collaboration') }}
                         </h2>
                         <div class="mt-3 flex items-start gap-3">
                             <span
@@ -414,38 +441,36 @@ function submit() {
                                 aria-hidden="true"
                             ></span>
                             <div>
-                                <p class="text-sm font-medium">{{ collabActive ? 'Kolaborasi aktif' : 'Mode tunggal' }}</p>
+                                <p class="text-sm font-medium">
+                                    {{ collabActive ? t('editor.collabActive') : t('editor.collabInactive') }}
+                                </p>
                                 <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                                    {{
-                                        collabActive
-                                            ? 'Perubahan dari rekan tim muncul langsung di editor.'
-                                            : 'Layanan kolaborasi tidak aktif. Perubahan hanya tersimpan dari perangkat ini.'
-                                    }}
+                                    {{ collabActive ? t('editor.collabActiveBody') : t('editor.collabInactiveBody') }}
                                 </p>
                             </div>
                         </div>
                     </section>
 
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Tag aktif</h2>
-                        <p class="mt-1 text-xs text-muted-foreground">Tag disinkronkan otomatis dari mention di isi dokumen saat disimpan.</p>
+                        <h2 class="text-sm font-semibold">{{ t('editor.activeTags') }}</h2>
+                        <p class="mt-1 text-xs text-muted-foreground">{{ t('editor.tagsHint') }}</p>
                         <div v-if="props.meeting.tags.length" class="mt-3 flex flex-wrap gap-1.5">
                             <TagChip
                                 v-for="tag in props.meeting.tags"
                                 :key="tag.id"
                                 :kind="tag.type"
-                                :label="tag.target_name ?? 'Tanpa nama'"
+                                :label="tag.target_name ?? t('editor.untitled')"
                                 :href="tagHref(tag)"
                             />
                         </div>
-                        <p v-else class="mt-3 text-sm text-muted-foreground">Belum ada tag.</p>
+                        <p v-else class="mt-3 text-sm text-muted-foreground">{{ t('editor.noTags') }}</p>
                     </section>
 
                     <section class="rounded-lg border border-border bg-card p-5">
                         <div class="flex items-center justify-between gap-3">
                             <h2 class="flex items-center gap-2 text-sm font-semibold">
                                 <Users class="size-4 text-muted-foreground" />
-                                Peserta
+                                {{ t('editor.participants') }}
                             </h2>
                             <span class="text-xs text-muted-foreground">{{ participants.length }}</span>
                         </div>
@@ -458,12 +483,15 @@ function submit() {
                                     >
                                         {{ initials(participant.name) }}
                                     </span>
-                                    <span class="min-w-0 flex-1 truncate">{{ participant.name }}</span>
+                                    <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                                        <span class="truncate">{{ participant.name }}</span>
+                                        <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                    </span>
                                     <span class="shrink-0 text-xs text-muted-foreground">{{ attendanceLabels[participant.attendance] }}</span>
                                 </li>
                             </ul>
                         </div>
-                        <p v-else class="mt-3 text-sm text-muted-foreground">Belum ada peserta.</p>
+                        <p v-else class="mt-3 text-sm text-muted-foreground">{{ t('editor.noParticipants') }}</p>
                     </section>
                 </aside>
             </div>

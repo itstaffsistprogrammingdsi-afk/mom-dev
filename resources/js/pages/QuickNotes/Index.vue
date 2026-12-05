@@ -6,12 +6,14 @@ import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/labels';
 import type { BreadcrumbItem, Division, QuickNote } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Clock3, MessageSquare, Plus, Search, StickyNote, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Paginated<T> {
     data: T[];
@@ -21,6 +23,8 @@ interface Paginated<T> {
     total: number;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     notes: Paginated<QuickNote>;
     filters: { scope: string; search: string; division: string };
@@ -28,25 +32,60 @@ const props = defineProps<{
     stats: { visible: number; mine: number; pending: number; overdue: number };
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Catatan cepat', href: '/quick-notes' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.quickNotes'), href: '/quick-notes' }]);
 
 const scope = ref(props.filters.scope ?? 'all');
 const search = ref(props.filters.search ?? '');
 const division = ref(props.filters.division ?? '');
+const isLoading = ref(false);
 
-const tabs = [
-    { value: 'all', label: 'Semua' },
-    { value: 'mentions', label: 'Untuk saya' },
-    { value: 'mine', label: 'Catatan saya' },
-];
+const tabs = computed(() => [
+    {
+        value: 'all',
+        label: t('quickNotes.index.tabs.all'),
+        description: t('quickNotes.index.tabs.allDescription'),
+    },
+    {
+        value: 'mentions',
+        label: t('quickNotes.index.tabs.mentions'),
+        description: t('quickNotes.index.tabs.mentionsDescription'),
+    },
+    {
+        value: 'mine',
+        label: t('quickNotes.index.tabs.mine'),
+        description: t('quickNotes.index.tabs.mineDescription'),
+    },
+]);
 
-const activeTab = computed(() => tabs.find((tab) => tab.value === scope.value) ?? tabs[0]);
+const activeTab = computed(() => tabs.value.find((tab) => tab.value === scope.value) ?? tabs.value[0]);
+
+const emptyCopy = computed(() => {
+    if (scope.value === 'mentions') {
+        return {
+            title: t('quickNotes.index.empty.mentionsTitle'),
+            body: t('quickNotes.index.empty.mentionsBody'),
+        };
+    }
+
+    if (scope.value === 'mine') {
+        return {
+            title: t('quickNotes.index.empty.mineTitle'),
+            body: t('quickNotes.index.empty.mineBody'),
+        };
+    }
+
+    return {
+        title: t('quickNotes.index.empty.allTitle'),
+        body: t('quickNotes.index.empty.allBody'),
+    };
+});
 
 function applyFilters() {
+    isLoading.value = true;
     router.get(
         route('quick-notes.index'),
         { scope: scope.value, search: search.value || undefined, division: division.value || undefined },
-        { preserveState: true, replace: true },
+        { preserveState: true, replace: true, onFinish: () => (isLoading.value = false) },
     );
 }
 
@@ -74,39 +113,38 @@ function overdueMentions(note: QuickNote) {
 </script>
 
 <template>
-    <Head title="Catatan cepat" />
+    <Head :title="t('quickNotes.index.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-            <PageHeader
-                title="Catatan cepat"
-                description="Catat inspirasi atau temuan cepat, lalu tag orang yang perlu merespons dengan batas waktu yang jelas."
-            >
+        <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+            <PageHeader :title="t('quickNotes.index.title')" :description="t('quickNotes.index.description')">
                 <template #actions>
-                    <Button as-child>
-                        <Link :href="route('quick-notes.create')">
-                            <Plus class="size-4" />
-                            Catatan baru
-                        </Link>
-                    </Button>
+                    <div class="hidden items-center gap-2 md:flex">
+                        <Button as-child>
+                            <Link :href="route('quick-notes.create')">
+                                <Plus class="size-4" />
+                                {{ t('quickNotes.index.new') }}
+                            </Link>
+                        </Button>
+                    </div>
                 </template>
             </PageHeader>
 
-            <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Ringkasan Catatan cepat">
-                <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Catatan terlihat</p>
+            <section class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4" :aria-label="t('quickNotes.index.statsAria')">
+                <div class="rounded-lg border border-border bg-card p-3 sm:p-4">
+                    <p class="text-xs text-muted-foreground">{{ t('quickNotes.index.stats.accessible') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.visible }}</p>
                 </div>
-                <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Catatan saya</p>
+                <div class="rounded-lg border border-border bg-card p-3 sm:p-4">
+                    <p class="text-xs text-muted-foreground">{{ t('quickNotes.index.stats.mine') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.mine }}</p>
                 </div>
-                <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Menunggu respons saya</p>
+                <div class="rounded-lg border border-border bg-card p-3 sm:p-4">
+                    <p class="text-xs text-muted-foreground">{{ t('quickNotes.index.stats.pending') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ props.stats.pending }}</p>
                 </div>
-                <div class="rounded-lg border border-border bg-card p-4">
-                    <p class="text-xs text-muted-foreground">Lewat batas</p>
+                <div class="rounded-lg border border-border bg-card p-3 sm:p-4">
+                    <p class="text-xs text-muted-foreground">{{ t('quickNotes.index.stats.overdue') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums" :class="props.stats.overdue > 0 ? 'text-destructive-strong' : ''">
                         {{ props.stats.overdue }}
                     </p>
@@ -114,14 +152,15 @@ function overdueMentions(note: QuickNote) {
             </section>
 
             <section class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 md:flex-row md:items-center md:justify-between">
-                <div class="flex flex-wrap gap-1" role="tablist" aria-label="Filter Catatan cepat">
+                <div class="flex flex-wrap gap-1" role="tablist" :aria-label="t('quickNotes.index.tabs.aria')">
                     <button
                         v-for="tab in tabs"
                         :key="tab.value"
                         type="button"
                         role="tab"
                         :aria-selected="scope === tab.value"
-                        class="inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        :title="tab.description"
+                        class="inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-3"
                         :class="
                             scope === tab.value
                                 ? 'bg-secondary text-secondary-foreground'
@@ -135,21 +174,21 @@ function overdueMentions(note: QuickNote) {
 
                 <div class="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
                     <div class="w-full sm:w-48">
-                        <label for="quick-note-division" class="sr-only">Filter divisi</label>
+                        <label for="quick-note-division" class="sr-only">{{ t('quickNotes.index.filters.division') }}</label>
                         <Select
                             id="quick-note-division"
                             v-model="division"
                             wrapper-class="w-full"
-                            aria-label="Filter divisi"
+                            :aria-label="t('quickNotes.index.filters.division')"
                             @update:model-value="applyDivisionFilter"
                         >
-                            <option value="">Semua divisi</option>
+                            <option value="">{{ t('quickNotes.index.filters.allDivisions') }}</option>
                             <option v-for="item in props.divisions" :key="item.id" :value="String(item.id)">{{ item.name }}</option>
                         </Select>
                     </div>
 
                     <div class="relative w-full sm:w-64">
-                        <label for="quick-note-search" class="sr-only">Cari catatan</label>
+                        <label for="quick-note-search" class="sr-only">{{ t('quickNotes.index.filters.search') }}</label>
                         <Search
                             class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                             aria-hidden="true"
@@ -158,7 +197,7 @@ function overdueMentions(note: QuickNote) {
                             id="quick-note-search"
                             v-model="search"
                             type="search"
-                            placeholder="Cari catatan"
+                            :placeholder="t('quickNotes.index.filters.search')"
                             class="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
                             @keydown.enter.prevent="applyFilters"
                         />
@@ -166,7 +205,7 @@ function overdueMentions(note: QuickNote) {
                             v-if="search"
                             type="button"
                             class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            aria-label="Hapus pencarian"
+                            :aria-label="t('quickNotes.index.filters.clearSearch')"
                             @click="resetSearch"
                         >
                             <X class="size-4" />
@@ -175,23 +214,38 @@ function overdueMentions(note: QuickNote) {
                 </div>
             </section>
 
-            <div class="flex items-end justify-between gap-2">
-                <div>
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div class="min-w-0">
                     <h2 class="text-sm font-semibold text-foreground">{{ activeTab.label }}</h2>
-                    <p class="text-xs text-muted-foreground">{{ props.notes.total }} catatan</p>
+                    <p class="mt-0.5 text-xs leading-5 text-muted-foreground">{{ activeTab.description }}</p>
+                </div>
+                <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                    {{ t('quickNotes.index.list.count', { n: props.notes.total }) }}
+                </span>
+            </div>
+
+            <div
+                v-if="isLoading"
+                class="overflow-hidden rounded-lg border border-border bg-card"
+                aria-busy="true"
+                :aria-label="t('common.loadingNotes')"
+            >
+                <div v-for="index in 3" :key="index" class="flex items-start gap-4 border-b border-border/60 p-4 last:border-b-0">
+                    <Skeleton class="hidden size-16 shrink-0 rounded-md sm:block" />
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <Skeleton class="h-4 w-2/3" />
+                        <Skeleton class="h-3 w-full" />
+                        <Skeleton class="h-3 w-1/3" />
+                    </div>
+                    <Skeleton class="h-5 w-16 shrink-0 rounded-full" />
                 </div>
             </div>
 
-            <EmptyState
-                v-if="props.notes.data.length === 0"
-                :icon="StickyNote"
-                title="Belum ada Catatan cepat"
-                description="Catatan cepat yang Anda buat atau yang menyebut Anda akan muncul di sini."
-            >
+            <EmptyState v-else-if="props.notes.data.length === 0" :icon="StickyNote" :title="emptyCopy.title" :description="emptyCopy.body">
                 <Button as-child class="mt-3">
                     <Link :href="route('quick-notes.create')">
                         <Plus class="size-4" />
-                        Buat Catatan cepat
+                        {{ t('quickNotes.index.empty.create') }}
                     </Link>
                 </Button>
             </EmptyState>
@@ -217,7 +271,7 @@ function overdueMentions(note: QuickNote) {
                                     {{ note.title }}
                                 </h3>
                                 <p class="line-clamp-2 text-sm leading-6 text-muted-foreground">
-                                    {{ note.content_text || 'Belum ada isi catatan.' }}
+                                    {{ note.content_text || t('quickNotes.index.list.emptyContent') }}
                                 </p>
                             </div>
                         </div>
@@ -225,7 +279,7 @@ function overdueMentions(note: QuickNote) {
                             v-if="overdueMentions(note)"
                             class="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive-strong"
                         >
-                            {{ overdueMentions(note) }} lewat batas
+                            {{ t('quickNotes.index.list.overdue', { n: overdueMentions(note) }) }}
                         </span>
                     </div>
 
@@ -238,11 +292,11 @@ function overdueMentions(note: QuickNote) {
                             <Clock3 class="size-3.5" aria-hidden="true" />
                             {{ formatDateTime(note.created_at) }}
                         </span>
-                        <span>oleh {{ note.creator?.name ?? 'Pengguna' }}</span>
-                        <span>{{ note.division?.name ?? 'Tanpa divisi' }}</span>
+                        <span>{{ t('quickNotes.index.list.createdBy', { name: note.creator?.name ?? t('quickNotes.mention.user') }) }}</span>
+                        <span>{{ note.division?.name ?? t('quickNotes.index.list.noDivision') }}</span>
                         <span v-if="pendingMentions(note)" class="inline-flex items-center gap-1.5">
                             <MessageSquare class="size-3.5" aria-hidden="true" />
-                            {{ pendingMentions(note) }} menunggu respons
+                            {{ t('quickNotes.index.list.pending', { n: pendingMentions(note) }) }}
                         </span>
                     </div>
                 </Link>
@@ -250,7 +304,7 @@ function overdueMentions(note: QuickNote) {
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-muted-foreground">
-                    Menampilkan {{ props.notes.from ?? 0 }}–{{ props.notes.to ?? 0 }} dari {{ props.notes.total }} catatan
+                    {{ t('quickNotes.index.list.showing', { from: props.notes.from ?? 0, to: props.notes.to ?? 0, total: props.notes.total }) }}
                 </p>
                 <Pagination :links="props.notes.links" />
             </div>

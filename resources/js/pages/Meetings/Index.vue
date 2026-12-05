@@ -53,6 +53,7 @@ function dateParts(value?: string | null): { day: string; month: string } {
 
 const filters = reactive({
     search: props.filters.search ?? '',
+    scope: props.filters.scope ?? 'all',
     division: props.filters.division ?? '',
     topic: props.filters.topic ?? '',
     status: props.filters.status ?? '',
@@ -66,6 +67,56 @@ const isLoading = ref(false);
 const showFilters = ref(false);
 const toast = useToast();
 const { t, locale } = useI18n();
+
+const scopeTabs = computed(() => [
+    {
+        value: 'all',
+        label: t('meetings.scope.all'),
+        description: t('meetings.scope.allDescription'),
+    },
+    {
+        value: 'involved',
+        label: t('meetings.scope.involved'),
+        description: t('meetings.scope.involvedDescription'),
+    },
+    {
+        value: 'mine',
+        label: t('meetings.scope.mine'),
+        description: t('meetings.scope.mineDescription'),
+    },
+]);
+
+const activeScope = computed(() => scopeTabs.value.find((tab) => tab.value === filters.scope) ?? scopeTabs.value[0]);
+
+const scopeEmptyCopy = computed(() => {
+    if (filters.scope === 'involved') {
+        return {
+            title: t('meetings.emptyScope.involved'),
+            body: t('meetings.emptyScope.involvedBody'),
+        };
+    }
+
+    if (filters.scope === 'mine') {
+        return {
+            title: t('meetings.emptyScope.mine'),
+            body: t('meetings.emptyScope.mineBody'),
+        };
+    }
+
+    return {
+        title: t('meetings.emptyScope.all'),
+        body: t('meetings.emptyScope.allBody'),
+    };
+});
+
+function setScope(value: string) {
+    if (filters.scope === value) {
+        return;
+    }
+
+    filters.scope = value;
+    applyFilters();
+}
 
 const activeFilterCount = computed(() => {
     return ['division', 'topic', 'status', 'type', 'document_type', 'from', 'to'].filter((key) => filters[key as keyof typeof filters]).length;
@@ -136,7 +187,7 @@ function savePreset() {
     presets.value = [...presets.value, { id: `${Date.now()}`, name, filters: { ...filters } }];
     persistPresets();
     presetName.value = '';
-    toast.success('Preset disimpan', name);
+    toast.success(t('meetings.presets.savedTitle'), name);
 }
 
 function applyPreset(preset: FilterPreset) {
@@ -155,10 +206,10 @@ function deletePreset(id: string) {
     }
 
     toast.push({
-        title: 'Preset dihapus',
+        title: t('meetings.presets.deletedTitle'),
         description: removed.name,
         variant: 'neutral',
-        actionLabel: 'Urungkan',
+        actionLabel: t('common.undo'),
         onAction: () => {
             presets.value = [...presets.value, removed];
             persistPresets();
@@ -186,7 +237,10 @@ const activeFilterChips = computed<{ key: FilterKey; label: string }[]>(() => {
     }
 
     if (filters.document_type) {
-        chips.push({ key: 'document_type', label: `${t('meetings.filters.documentType')}: ${documentTypeLabels[filters.document_type] ?? filters.document_type}` });
+        chips.push({
+            key: 'document_type',
+            label: `${t('meetings.filters.documentType')}: ${documentTypeLabels[filters.document_type] ?? filters.document_type}`,
+        });
     }
 
     if (filters.type) {
@@ -214,8 +268,10 @@ function clearFilter(key: FilterKey) {
 }
 
 function applyFilters() {
+    showFilters.value = false;
     isLoading.value = true;
-    router.get(route('meetings.index'), { ...filters }, {
+    const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '' && value !== null && value !== undefined));
+    router.get(route('meetings.index'), params, {
         preserveState: true,
         replace: true,
         only: ['meetings', 'filters'],
@@ -238,10 +294,10 @@ function resetFilters() {
     });
 
     toast.push({
-        title: 'Filter direset',
-        description: 'Filter sebelumnya masih bisa dikembalikan.',
+        title: t('meetings.presets.resetTitle'),
+        description: t('meetings.presets.resetBody'),
         variant: 'info',
-        actionLabel: 'Urungkan',
+        actionLabel: t('common.undo'),
         onAction: () => {
             Object.assign(filters, previous);
             applyFilters();
@@ -253,20 +309,45 @@ function resetFilters() {
 </script>
 
 <template>
-    <Head title="Dokumen" />
+    <Head :title="t('meetings.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="t('meetings.title')" :description="t('meetings.description')">
                 <template #actions>
-                    <Button v-if="props.canCreate" as-child>
-                        <Link :href="route('meetings.create')">
-                            <Plus class="size-4" aria-hidden="true" />
-                            {{ t('meetings.new') }}
-                        </Link>
-                    </Button>
+                    <div class="hidden items-center gap-2 md:flex">
+                        <Button v-if="props.canCreate" as-child>
+                            <Link :href="route('meetings.create')">
+                                <Plus class="size-4" aria-hidden="true" />
+                                {{ t('meetings.new') }}
+                            </Link>
+                        </Button>
+                    </div>
                 </template>
             </PageHeader>
+
+            <section class="rounded-lg border border-border bg-card px-2 py-2">
+                <div class="flex flex-wrap gap-1" role="tablist" :aria-label="t('meetings.scope.aria')">
+                    <button
+                        v-for="tab in scopeTabs"
+                        :key="tab.value"
+                        type="button"
+                        role="tab"
+                        :aria-selected="filters.scope === tab.value"
+                        :title="tab.description"
+                        class="inline-flex min-h-11 items-center rounded-md px-4 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-3"
+                        :class="
+                            filters.scope === tab.value
+                                ? 'bg-secondary text-secondary-foreground'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                        "
+                        @click="setScope(tab.value)"
+                    >
+                        {{ tab.label }}
+                    </button>
+                </div>
+                <p class="px-2 pt-2 text-xs leading-5 text-muted-foreground">{{ activeScope.description }}</p>
+            </section>
 
             <form class="space-y-3" @submit.prevent="applyFilters">
                 <div class="flex flex-col gap-2 sm:flex-row">
@@ -286,7 +367,7 @@ function resetFilters() {
                             v-if="filters.search"
                             type="button"
                             class="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            aria-label="Hapus kata kunci"
+                            :aria-label="t('common.removeKeyword')"
                             @click="filters.search = ''"
                         >
                             <X class="size-4" aria-hidden="true" />
@@ -294,10 +375,18 @@ function resetFilters() {
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <Button type="button" variant="outline" class="flex-1 sm:flex-none" :aria-expanded="showFilters" @click="showFilters = !showFilters">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="flex-1 sm:flex-none"
+                            :aria-expanded="showFilters"
+                            @click="showFilters = !showFilters"
+                        >
                             <SlidersHorizontal class="size-4" aria-hidden="true" />
                             {{ t('common.filter') }}
-                            <span v-if="activeFilterCount" class="rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{{ activeFilterCount }}</span>
+                            <span v-if="activeFilterCount" class="rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">{{
+                                activeFilterCount
+                            }}</span>
                         </Button>
                         <Button type="button" variant="outline" class="flex-1 sm:flex-none" @click="presetDialogOpen = true">
                             <Bookmark class="size-4" aria-hidden="true" />
@@ -310,13 +399,36 @@ function resetFilters() {
                     </div>
                 </div>
 
-                <div v-show="showFilters" class="rounded-xl border border-border/80 bg-surface p-4 md:p-5">
+                <div
+                    v-if="showFilters"
+                    class="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] md:hidden"
+                    aria-hidden="true"
+                    @click="showFilters = false"
+                />
+                <div
+                    v-show="showFilters"
+                    class="rounded-xl border border-border/80 bg-surface p-4 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50 max-md:max-h-[88dvh] max-md:overflow-y-auto max-md:rounded-b-none max-md:rounded-t-3xl max-md:border-x-0 max-md:border-b-0 max-md:p-5 max-md:pb-[calc(1.25rem+env(safe-area-inset-bottom))] max-md:shadow-popover md:p-5"
+                >
+                    <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-border md:hidden" aria-hidden="true" />
+                    <div class="mb-4 flex items-center justify-between md:hidden">
+                        <h2 class="text-base font-semibold">{{ t('common.filter') }}</h2>
+                        <button
+                            type="button"
+                            class="-mr-1 inline-flex size-10 items-center justify-center rounded-md text-muted-foreground active:bg-accent"
+                            :aria-label="t('common.close')"
+                            @click="showFilters = false"
+                        >
+                            <X class="size-5" aria-hidden="true" />
+                        </button>
+                    </div>
                     <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <div class="space-y-1.5">
                             <Label for="filter-division">{{ t('meetings.filters.division') }}</Label>
                             <Select id="filter-division" v-model="filters.division">
                                 <option value="">{{ t('meetings.filters.allDivisions') }}</option>
-                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">{{ division.name }}</option>
+                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
+                                    {{ division.name }}
+                                </option>
                             </Select>
                         </div>
 
@@ -332,7 +444,9 @@ function resetFilters() {
                             <Label for="filter-document-type">{{ t('meetings.filters.documentType') }}</Label>
                             <Select id="filter-document-type" v-model="filters.document_type">
                                 <option value="">{{ t('meetings.filters.allTypes') }}</option>
-                                <option v-for="type in props.documentTypes" :key="type.value" :value="type.value">{{ documentTypeLabels[type.value] ?? type.label }}</option>
+                                <option v-for="type in props.documentTypes" :key="type.value" :value="type.value">
+                                    {{ documentTypeLabels[type.value] ?? type.label }}
+                                </option>
                             </Select>
                         </div>
 
@@ -385,7 +499,9 @@ function resetFilters() {
                         </div>
                     </div>
 
-                    <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-4">
+                    <div
+                        class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-4 max-md:sticky max-md:bottom-0 max-md:-mx-5 max-md:bg-surface max-md:px-5 max-md:pb-1"
+                    >
                         <Button type="button" variant="outline" @click="resetFilters">{{ t('common.reset') }}</Button>
                         <Button type="submit">
                             <Search class="size-4" aria-hidden="true" />
@@ -402,7 +518,7 @@ function resetFilters() {
                     :key="chip.key"
                     type="button"
                     class="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs text-secondary-foreground transition-colors duration-fast ease-out-soft hover:border-primary/30 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                    :aria-label="`Hapus filter ${chip.label}`"
+                    :aria-label="t('common.removeFilter', { label: chip.label })"
                     @click="clearFilter(chip.key)"
                 >
                     {{ chip.label }}
@@ -412,15 +528,24 @@ function resetFilters() {
             </div>
 
             <div class="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                    <h2 class="text-sm font-semibold text-foreground">{{ t('meetings.listTitle') }}</h2>
-                    <p class="text-xs text-muted-foreground">
-                        {{ activeFilterChips.length ? t('meetings.countFiltered', { n: props.meetings.total }) : t('meetings.count', { n: props.meetings.total }) }}
+                <div class="min-w-0">
+                    <h2 class="text-sm font-semibold text-foreground">{{ activeScope.label }}</h2>
+                    <p class="mt-0.5 text-xs text-muted-foreground">
+                        {{
+                            activeFilterChips.length
+                                ? t('meetings.countFiltered', { n: props.meetings.total })
+                                : t('meetings.count', { n: props.meetings.total })
+                        }}
                     </p>
                 </div>
             </div>
 
-            <div v-if="isLoading" class="overflow-hidden rounded-lg border border-border bg-card" aria-busy="true" aria-label="Memuat dokumen">
+            <div
+                v-if="isLoading"
+                class="overflow-hidden rounded-lg border border-border bg-card"
+                aria-busy="true"
+                :aria-label="t('common.loadingDocuments')"
+            >
                 <div v-for="index in 3" :key="index" class="flex items-center gap-4 border-b border-border/60 p-4 last:border-b-0">
                     <Skeleton class="size-10 shrink-0 rounded-md" />
                     <div class="min-w-0 flex-1 space-y-2">
@@ -434,8 +559,8 @@ function resetFilters() {
             <EmptyState
                 v-else-if="props.meetings.data.length === 0"
                 :icon="FileText"
-                :title="t('meetings.emptyTitle')"
-                :description="t('meetings.emptyBody')"
+                :title="scopeEmptyCopy.title"
+                :description="scopeEmptyCopy.body"
             >
                 <div class="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" @click="resetFilters">
@@ -476,7 +601,7 @@ function resetFilters() {
                             <span aria-hidden="true">·</span>
                             <span>{{ meeting.division?.name ?? 'Tanpa divisi' }}</span>
                             <span aria-hidden="true">·</span>
-                            <span>Notulis: {{ meeting.creator?.name ?? '-' }}</span>
+                            <span>Notulis: {{ meeting.notetaker_name || meeting.creator?.name || '-' }}</span>
                         </div>
                     </div>
 
@@ -498,26 +623,26 @@ function resetFilters() {
         <Dialog v-model:open="presetDialogOpen">
             <DialogContent class="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Preset filter</DialogTitle>
-                    <DialogDescription>Simpan kombinasi filter untuk dipakai lagi tanpa mengatur ulang.</DialogDescription>
+                    <DialogTitle>{{ t('meetings.presets.title') }}</DialogTitle>
+                    <DialogDescription>{{ t('meetings.presets.description') }}</DialogDescription>
                 </DialogHeader>
 
                 <div class="space-y-4">
                     <div class="space-y-1.5">
-                        <Label for="preset-name">Nama preset</Label>
+                        <Label for="preset-name">{{ t('meetings.presets.name') }}</Label>
                         <div class="flex gap-2">
                             <Input
                                 id="preset-name"
                                 v-model="presetName"
-                                placeholder="Contoh: Rapat IT bulan ini"
+                                :placeholder="t('meetings.presets.placeholder')"
                                 @keydown.enter.prevent="savePreset"
                             />
-                            <Button type="button" :disabled="!presetName.trim()" @click="savePreset">Simpan</Button>
+                            <Button type="button" :disabled="!presetName.trim()" @click="savePreset">{{ t('meetings.presets.save') }}</Button>
                         </div>
                     </div>
 
                     <div v-if="presets.length" class="space-y-2">
-                        <p class="text-xs font-medium text-subtle-foreground">Preset tersimpan</p>
+                        <p class="text-xs font-medium text-subtle-foreground">{{ t('meetings.presets.saved') }}</p>
                         <div
                             v-for="preset in presets"
                             :key="preset.id"
@@ -534,7 +659,7 @@ function resetFilters() {
                                 variant="ghost"
                                 size="icon"
                                 class="size-8"
-                                :aria-label="`Hapus preset ${preset.name}`"
+                                :aria-label="t('meetings.presets.delete', { name: preset.name })"
                                 @click="deletePreset(preset.id)"
                             >
                                 <Trash2 class="size-4" aria-hidden="true" />
@@ -542,11 +667,11 @@ function resetFilters() {
                         </div>
                     </div>
 
-                    <p v-else class="text-sm text-muted-foreground">Belum ada preset. Simpan filter saat ini untuk mulai.</p>
+                    <p v-else class="text-sm text-muted-foreground">{{ t('meetings.presets.empty') }}</p>
                 </div>
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" @click="presetDialogOpen = false">Tutup</Button>
+                    <Button type="button" variant="outline" @click="presetDialogOpen = false">{{ t('meetings.presets.close') }}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

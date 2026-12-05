@@ -21,7 +21,7 @@ class MeetingAdminController extends Controller
 
         $adminIds = User::query()
             ->whereIn('id', $validated['admin_ids'] ?? [])
-            ->where('role', 'admin')
+            ->whereIn('role', ['super_admin', 'admin'])
             ->where('is_active', true)
             ->pluck('id')
             ->all();

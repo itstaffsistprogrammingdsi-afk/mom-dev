@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 interface PaginationLink {
     url: string | null;
@@ -22,7 +25,7 @@ function prettyLabel(label: string): string {
 </script>
 
 <template>
-    <nav v-if="links.length > 3" class="flex flex-wrap items-center gap-1" aria-label="Paginasi">
+    <nav v-if="links.length > 3" class="flex flex-wrap items-center gap-1" :aria-label="t('common.pagination')">
         <template v-for="(link, index) in links" :key="index">
             <Link
                 v-if="link.url"

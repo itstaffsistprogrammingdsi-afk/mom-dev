@@ -2,6 +2,7 @@
 import AvatarGroup from '@/components/AvatarGroup.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,10 +12,13 @@ import { confidentialityLabels, documentTypeClasses, documentTypeLabels, meeting
 import { type BreadcrumbItem, type Division, type User } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, Users } from 'lucide-vue-next';
+import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, UserRound, Users } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 const MeetingEditor = defineAsyncComponent(() => import('@/components/MeetingEditor.vue'));
+
+const { t } = useI18n();
 
 interface Template {
     id: number;
@@ -29,7 +33,7 @@ interface Template {
 const props = defineProps<{
     templates: Template[];
     divisions: Division[];
-    users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null })[];
+    users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null; job_title?: string | null; role?: string })[];
     topics: { id: number; name: string }[];
     defaultContent: JSONContent;
     documentTypes: { value: string; label: string; description: string }[];
@@ -37,10 +41,10 @@ const props = defineProps<{
     approverName: string;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dokumen', href: '/notulen' },
-    { title: 'Buat', href: '/notulen/buat' },
-];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.documents'), href: '/notulen' },
+    { title: t('meetings.create.breadcrumb'), href: '/notulen/buat' },
+]);
 
 const now = new Date();
 const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -52,6 +56,7 @@ interface CreateForm {
     meeting_type: string;
     meeting_template_id: string;
     division_id: string;
+    notetaker_name: string;
     scheduled_at: string;
     location: string;
     meeting_link: string;
@@ -68,6 +73,7 @@ const form = useForm<CreateForm>({
     meeting_type: 'division',
     meeting_template_id: '',
     division_id: '',
+    notetaker_name: props.creatorName,
     scheduled_at: localNow,
     location: '',
     meeting_link: '',
@@ -171,56 +177,56 @@ watch(
 </script>
 
 <template>
-    <Head title="Buat dokumen" />
+    <Head :title="t('meetings.create.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
-            <PageHeader title="Buat dokumen" description="Mulai dari template notulen, proposal, laporan, brosur, atau struktur kosong.">
+        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
+            <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
-                            <Link :href="route('meetings.index')">Batal</Link>
+                            <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
                         </Button>
-                        <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">Simpan draf</Button>
+                        <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">{{ t('meetings.create.saveDraft') }}</Button>
                     </div>
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_360px]">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
-                            <Label for="title">Judul dokumen</Label>
+                            <Label for="title">{{ t('meetings.create.titleLabel') }}</Label>
                             <Input
                                 id="title"
                                 v-model="form.title"
                                 class="h-11 text-base"
-                                placeholder="Contoh: Rapat koordinasi mingguan divisi IT"
+                                :placeholder="t('meetings.create.titlePlaceholder')"
                                 :aria-invalid="Boolean(form.errors.title)"
                                 aria-describedby="title-hint title-error"
                             />
-                            <p id="title-hint" class="text-xs text-muted-foreground">Gunakan judul yang spesifik agar mudah ditemukan kembali.</p>
+                            <p id="title-hint" class="text-xs text-muted-foreground">{{ t('meetings.create.titleHint') }}</p>
                             <p v-if="form.errors.title" id="title-error" class="text-xs font-medium text-destructive">{{ form.errors.title }}</p>
                         </div>
 
                         <div class="mt-5 grid gap-4 sm:grid-cols-2">
                             <div v-if="isMeetingDocument" class="space-y-1.5">
-                                <Label for="meeting_type">Jenis rapat</Label>
+                                <Label for="meeting_type">{{ t('meetings.create.meetingType') }}</Label>
                                 <Select id="meeting_type" v-model="form.meeting_type">
                                     <option v-for="(label, value) in meetingTypeLabels" :key="value" :value="value">{{ label }}</option>
                                 </Select>
                             </div>
                             <div v-else class="space-y-1.5">
-                                <Label>Jenis dokumen</Label>
+                                <Label>{{ t('meetings.create.documentType') }}</Label>
                                 <div class="flex h-10 items-center rounded-md border border-border bg-muted/40 px-3 text-sm text-muted-foreground">
                                     {{ documentTypeLabels[selectedTemplate?.document_type ?? 'other'] }}
                                 </div>
                             </div>
 
                             <div class="space-y-1.5">
-                                <Label for="template">Template</Label>
+                                <Label for="template">{{ t('meetings.create.template') }}</Label>
                                 <Select id="template" v-model="form.meeting_template_id">
-                                    <option value="">Tanpa template (default)</option>
+                                    <option value="">{{ t('meetings.create.noTemplate') }}</option>
                                     <optgroup v-for="group in groupedTemplates" :key="group.value" :label="group.label">
                                         <option v-for="template in group.templates" :key="template.id" :value="String(template.id)">
                                             {{ template.name }}
@@ -247,7 +253,7 @@ watch(
                                     <p class="text-sm font-semibold">{{ selectedTemplate.name }}</p>
                                 </div>
                                 <p class="mt-1 text-sm leading-6 text-muted-foreground">
-                                    {{ selectedTemplate.description ?? 'Template siap digunakan.' }}
+                                    {{ selectedTemplate.description ?? t('meetings.create.templateReady') }}
                                 </p>
                                 <div v-if="selectedTemplate.sections?.length" class="mt-2 flex flex-wrap gap-1.5">
                                     <span
@@ -264,25 +270,22 @@ watch(
 
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
-                            <Label for="agenda">Agenda atau ringkasan</Label>
+                            <Label for="agenda">{{ t('meetings.create.agendaLabel') }}</Label>
                             <textarea
                                 id="agenda"
                                 v-model="form.agenda"
                                 rows="4"
                                 class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                placeholder="Tuliskan poin agenda yang akan dibahas"
+                                :placeholder="t('meetings.create.agendaPlaceholder')"
                             />
-                            <p class="text-xs text-muted-foreground">Agenda membantu peserta memahami konteks sebelum membaca isi dokumen.</p>
+                            <p class="text-xs text-muted-foreground">{{ t('meetings.create.agendaHint') }}</p>
                         </div>
                     </section>
 
                     <section class="space-y-2">
                         <div class="flex flex-wrap items-end justify-between gap-2">
-                            <Label>Isi dokumen</Label>
-                            <p class="text-xs text-muted-foreground">
-                                Ketik <span class="font-semibold text-foreground">@</span> untuk orang atau divisi,
-                                <span class="font-semibold text-foreground">#</span> untuk topik.
-                            </p>
+                            <Label>{{ t('meetings.create.contentLabel') }}</Label>
+                            <p class="text-xs text-muted-foreground">{{ t('meetings.create.contentHint') }}</p>
                         </div>
                         <MinutesCanvas
                             v-if="isMeetingDocument"
@@ -293,7 +296,7 @@ watch(
                             :agenda="form.agenda"
                             :scheduled-at="form.scheduled_at"
                             :participants="selectedParticipants"
-                            :creator-name="props.creatorName"
+                            :creator-name="form.notetaker_name || props.creatorName"
                             :approver-name="props.approverName"
                             :users="props.users"
                             :divisions="props.divisions"
@@ -305,14 +308,14 @@ watch(
 
                 <aside class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Detail dokumen</h2>
-                        <p class="mt-1 text-xs text-muted-foreground">Jadwal, lokasi, dan tingkat kerahasiaan.</p>
+                        <h2 class="text-sm font-semibold">{{ t('meetings.create.detailsTitle') }}</h2>
+                        <p class="mt-1 text-xs text-muted-foreground">{{ t('meetings.create.detailsHint') }}</p>
 
                         <div class="mt-4 space-y-4">
                             <div class="space-y-1.5">
                                 <Label for="scheduled_at" class="flex items-center gap-2">
                                     <CalendarDays class="size-4 text-muted-foreground" />
-                                    {{ isMeetingDocument ? 'Jadwal rapat' : 'Tanggal dokumen' }}
+                                    {{ isMeetingDocument ? t('meetings.create.scheduleMeeting') : t('meetings.create.scheduleDocument') }}
                                 </Label>
                                 <Input
                                     id="scheduled_at"
@@ -327,28 +330,50 @@ watch(
                             </div>
 
                             <div class="space-y-1.5">
-                                <Label for="division_id">Divisi penyelenggara</Label>
+                                <Label for="division_id">{{ t('meetings.create.division') }}</Label>
                                 <Select id="division_id" v-model="form.division_id">
-                                    <option value="">Tanpa divisi</option>
+                                    <option value="">{{ t('meetings.create.noDivision') }}</option>
                                     <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
                                         {{ division.name }}
                                     </option>
                                 </Select>
                             </div>
 
+                            <div v-if="isMeetingDocument" class="space-y-1.5">
+                                <Label for="notetaker_name" class="flex items-center gap-2">
+                                    <UserRound class="size-4 text-muted-foreground" />
+                                    {{ t('meetings.create.notetaker') }}
+                                </Label>
+                                <Input
+                                    id="notetaker_name"
+                                    v-model="form.notetaker_name"
+                                    list="notetaker-options"
+                                    :placeholder="t('meetings.create.notetakerPlaceholder')"
+                                    :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                    aria-describedby="notetaker-hint notetaker-error"
+                                />
+                                <datalist id="notetaker-options">
+                                    <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
+                                </datalist>
+                                <p id="notetaker-hint" class="text-xs text-muted-foreground">{{ t('meetings.create.notetakerHint') }}</p>
+                                <p v-if="form.errors.notetaker_name" id="notetaker-error" role="alert" class="text-xs font-medium text-destructive">
+                                    {{ form.errors.notetaker_name }}
+                                </p>
+                            </div>
+
                             <template v-if="isMeetingDocument">
                                 <div class="space-y-1.5">
                                     <Label for="location" class="flex items-center gap-2">
                                         <MapPin class="size-4 text-muted-foreground" />
-                                        Lokasi
+                                        {{ t('meetings.create.location') }}
                                     </Label>
-                                    <Input id="location" v-model="form.location" placeholder="Ruang rapat atau daring" />
+                                    <Input id="location" v-model="form.location" :placeholder="t('meetings.create.locationPlaceholder')" />
                                 </div>
 
                                 <div class="space-y-1.5">
                                     <Label for="meeting_link" class="flex items-center gap-2">
                                         <Link2 class="size-4 text-muted-foreground" />
-                                        Tautan rapat
+                                        {{ t('meetings.create.meetingLink') }}
                                     </Label>
                                     <Input
                                         id="meeting_link"
@@ -371,7 +396,7 @@ watch(
                             <div class="space-y-1.5">
                                 <Label for="confidentiality" class="flex items-center gap-2">
                                     <ShieldCheck class="size-4 text-muted-foreground" />
-                                    Kerahasiaan
+                                    {{ t('meetings.create.confidentiality') }}
                                 </Label>
                                 <Select id="confidentiality" v-model="form.confidentiality">
                                     <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
@@ -385,38 +410,47 @@ watch(
                             <div>
                                 <h2 id="participants-heading" class="flex items-center gap-2 text-sm font-semibold">
                                     <Users class="size-4 text-muted-foreground" />
-                                    Peserta
+                                    {{ t('meetings.create.participantsTitle') }}
                                 </h2>
                                 <p class="mt-1 text-xs text-muted-foreground">
                                     {{
                                         selectedDivision
-                                            ? `Anggota ${selectedDivision.name} otomatis dipilih.`
-                                            : 'Pilih divisi untuk memilih peserta secara otomatis.'
+                                            ? t('meetings.create.participantsAuto', { division: selectedDivision.name })
+                                            : t('meetings.create.participantsHint')
                                     }}
                                 </p>
                             </div>
-                            <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground"
-                                >{{ participantCount }} dipilih</span
-                            >
+                            <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{
+                                t('meetings.create.selectedCount', { n: participantCount })
+                            }}</span>
                         </div>
 
                         <div v-if="selectedParticipants.length" class="mt-4 flex items-center gap-3 rounded-md border border-border bg-muted/30 p-3">
                             <AvatarGroup :people="selectedParticipants" :max="6" />
-                            <p class="text-xs text-muted-foreground">Peserta terpilih</p>
+                            <p class="text-xs text-muted-foreground">{{ t('meetings.create.selectedLabel') }}</p>
                         </div>
 
                         <div class="mt-4 flex flex-col gap-2 sm:flex-row">
                             <div class="relative flex-1">
-                                <label for="participant-search" class="sr-only">Cari peserta</label>
+                                <label for="participant-search" class="sr-only">{{ t('meetings.create.searchParticipants') }}</label>
                                 <Search
                                     class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                                     aria-hidden="true"
                                 />
-                                <Input id="participant-search" v-model="participantQuery" placeholder="Cari nama atau email" class="pl-9" />
+                                <Input
+                                    id="participant-search"
+                                    v-model="participantQuery"
+                                    :placeholder="t('meetings.create.searchPlaceholder')"
+                                    class="pl-9"
+                                />
                             </div>
                             <div class="flex gap-2">
-                                <Button type="button" size="sm" variant="outline" class="h-10" @click="selectAllParticipants">Pilih semua</Button>
-                                <Button type="button" size="sm" variant="ghost" class="h-10" @click="clearParticipants">Kosongkan</Button>
+                                <Button type="button" size="sm" variant="outline" class="h-10" @click="selectAllParticipants">{{
+                                    t('meetings.create.selectAll')
+                                }}</Button>
+                                <Button type="button" size="sm" variant="ghost" class="h-10" @click="clearParticipants">{{
+                                    t('meetings.create.clear')
+                                }}</Button>
                             </div>
                         </div>
 
@@ -443,12 +477,15 @@ watch(
                                     {{ initials(user.name) }}
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block truncate font-medium text-foreground">{{ user.name }}</span>
+                                    <span class="flex items-center gap-1.5">
+                                        <span class="truncate font-medium text-foreground">{{ user.name }}</span>
+                                        <RoleBadge :job-title="user.job_title" :role="user.role" />
+                                    </span>
                                     <span class="block truncate text-xs text-muted-foreground">{{ user.email }}</span>
                                 </span>
                             </label>
                             <p v-if="filteredUsers.length === 0" class="px-2 py-6 text-center text-xs text-muted-foreground">
-                                {{ participantQuery ? 'Tidak ada peserta yang cocok.' : 'Belum ada pengguna pada divisi ini.' }}
+                                {{ participantQuery ? t('meetings.create.noMatch') : t('meetings.create.noUsers') }}
                             </p>
                         </div>
                         <p

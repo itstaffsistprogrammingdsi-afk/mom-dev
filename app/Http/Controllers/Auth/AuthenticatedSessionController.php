@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\MobileAppController;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -25,6 +26,7 @@ class AuthenticatedSessionController extends Controller
             'canRegister' => (bool) config('auth.registration_enabled'),
             'status' => $request->session()->get('status'),
             'googleEnabled' => filled(config('services.google.client_id')) && filled(config('services.google.client_secret')),
+            'apkDownloadUrl' => MobileAppController::downloadUrl(),
         ]);
     }
 

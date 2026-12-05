@@ -42,6 +42,26 @@ class MeetingSignatureTest extends TestCase
         ]);
     }
 
+    public function test_creator_signature_uses_the_selected_notetaker_name(): void
+    {
+        Storage::fake('local');
+
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'notetaker_name' => 'Tika',
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($creator)
+            ->post(route('meeting-signatures.store', ['meeting' => $meeting, 'role' => 'creator']), [
+                'signature' => UploadedFile::fake()->image('tanda-tangan.png'),
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('Tika', $meeting->signatures()->where('role', 'creator')->firstOrFail()->name);
+    }
+
     public function test_other_notulis_cannot_upload_creator_signature(): void
     {
         Storage::fake('local');

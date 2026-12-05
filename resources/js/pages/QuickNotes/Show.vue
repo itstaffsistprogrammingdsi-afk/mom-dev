@@ -3,6 +3,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
 import QuickNoteResponseDialog from '@/components/QuickNoteResponseDialog.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { getInitials } from '@/composables/useInitials';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -11,6 +12,9 @@ import type { BreadcrumbItem, QuickNote, QuickNoteMention, QuickNoteResponseStat
 import { Head, Link, router } from '@inertiajs/vue3';
 import { CheckCircle2, Clock3, MessageSquare, Pencil, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     note: QuickNote;
@@ -19,10 +23,10 @@ const props = defineProps<{
     currentUserId: number;
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Catatan cepat', href: '/quick-notes' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.quickNotes'), href: '/quick-notes' },
     { title: props.note.title, href: `/quick-notes/${props.note.id}` },
-];
+]);
 
 const mentions = computed(() => props.note.mentions ?? []);
 
@@ -64,6 +68,10 @@ function statusTone(status: QuickNoteResponseStatus | null): string {
     }
 }
 
+function responseTimeLabel(hours: number): string {
+    return hours < 1 ? t('quickNotes.show.hoursUnderOne') : t('quickNotes.show.hoursValue', { n: hours });
+}
+
 function deleteNote() {
     router.delete(route('quick-notes.destroy', props.note.id), {
         onSuccess: () => {
@@ -77,44 +85,44 @@ function deleteNote() {
     <Head :title="props.note.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.note.title">
                 <template #actions>
                     <Button v-if="props.can.update" variant="outline" as-child>
                         <Link :href="route('quick-notes.edit', props.note.id)">
                             <Pencil class="size-4" />
-                            Sunting
+                            {{ t('quickNotes.show.edit') }}
                         </Link>
                     </Button>
                     <Button v-if="props.can.delete" variant="ghost" class="text-destructive-strong" @click="deleteOpen = true">
                         <Trash2 class="size-4" />
-                        Hapus
+                        {{ t('quickNotes.show.delete') }}
                     </Button>
                 </template>
             </PageHeader>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-                <span>Dibuat oleh {{ props.note.creator?.name ?? 'Pengguna' }}</span>
+                <span>{{ t('quickNotes.show.createdBy', { name: props.note.creator?.name ?? t('quickNotes.mention.user') }) }}</span>
                 <span class="inline-flex items-center gap-1.5">
                     <Clock3 class="size-4" aria-hidden="true" />
                     {{ formatDateTime(props.note.created_at) }}
                 </span>
                 <span class="inline-flex items-center gap-1.5">
                     <Users class="size-4" aria-hidden="true" />
-                    {{ mentions.length }} penerima
+                    {{ t('quickNotes.show.recipients', { n: mentions.length }) }}
                 </span>
-                <span v-if="overdueCount" class="font-medium text-destructive-strong">{{ overdueCount }} lewat batas</span>
+                <span v-if="overdueCount" class="font-medium text-destructive-strong">{{ t('quickNotes.show.overdue', { n: overdueCount }) }}</span>
             </div>
 
             <div v-if="mentions.length" class="flex flex-wrap gap-1.5">
                 <QuickNoteMentionChip v-for="mention in mentions" :key="mention.id" :mention="mention" />
             </div>
 
-            <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div class="grid items-start gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_320px]">
                 <div class="min-w-0 space-y-6">
                     <section class="space-y-2">
-                        <h2 class="text-sm font-semibold text-foreground">Isi catatan</h2>
-                        <div class="meeting-editor" data-readonly="true">
+                        <h2 class="text-sm font-semibold text-foreground">{{ t('quickNotes.show.content') }}</h2>
+                        <div class="meeting-editor meeting-editor--wide" data-readonly="true">
                             <div class="ProseMirror" v-html="props.contentHtml" />
                         </div>
                     </section>
@@ -124,17 +132,17 @@ function deleteNote() {
                             <div>
                                 <h2 id="quick-note-recipients-heading" class="flex items-center gap-2 text-sm font-semibold">
                                     <MessageSquare class="size-4 text-muted-foreground" />
-                                    Penerima dan respons
+                                    {{ t('quickNotes.show.recipientsTitle') }}
                                 </h2>
-                                <p class="mt-1 text-xs text-muted-foreground">Batas respons tampil di samping setiap tag.</p>
+                                <p class="mt-1 text-xs text-muted-foreground">{{ t('quickNotes.show.recipientsHint') }}</p>
                             </div>
                             <span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                                {{ respondedCount }}/{{ mentions.length }} merespons
+                                {{ t('quickNotes.show.responded', { responded: respondedCount, total: mentions.length }) }}
                             </span>
                         </div>
 
                         <div v-if="mentions.length === 0" class="p-5 text-sm text-muted-foreground">
-                            Catatan ini belum memiliki penerima yang di-tag.
+                            {{ t('quickNotes.show.noRecipients') }}
                         </div>
 
                         <ul v-else class="divide-y divide-border">
@@ -145,10 +153,15 @@ function deleteNote() {
                                             class="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
                                             aria-hidden="true"
                                         >
-                                            {{ getInitials(mention.user?.name ?? 'Pengguna') }}
+                                            {{ getInitials(mention.user?.name ?? t('quickNotes.mention.user')) }}
                                         </span>
                                         <div class="min-w-0">
-                                            <p class="truncate text-sm font-medium">{{ mention.user?.name ?? 'Pengguna' }}</p>
+                                            <div class="flex items-center gap-1.5">
+                                                <p class="truncate text-sm font-medium">
+                                                    {{ mention.user?.name ?? t('quickNotes.mention.user') }}
+                                                </p>
+                                                <RoleBadge :job-title="mention.user?.job_title" :role="mention.user?.role" />
+                                            </div>
                                             <div class="mt-1.5">
                                                 <QuickNoteMentionChip :mention="mention" />
                                             </div>
@@ -170,29 +183,33 @@ function deleteNote() {
                                             :variant="mention.is_overdue ? 'destructive' : 'default'"
                                             @click="openResponse(mention)"
                                         >
-                                            {{ mention.responded_at ? 'Perbarui respons' : 'Beri respons' }}
+                                            {{ mention.responded_at ? t('quickNotes.show.updateResponse') : t('quickNotes.show.giveResponse') }}
                                         </Button>
                                     </div>
                                 </div>
 
                                 <div class="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                                     <p>
-                                        Batas respons:
+                                        {{ t('quickNotes.show.responseDue') }}
                                         <span :class="mention.is_overdue ? 'font-medium text-destructive-strong' : 'text-foreground'">
-                                            {{ mention.due_at ? formatDateTime(mention.due_at) : `${mention.response_hours} jam` }}
+                                            {{
+                                                mention.due_at
+                                                    ? formatDateTime(mention.due_at)
+                                                    : t('quickNotes.show.hoursValue', { n: mention.response_hours })
+                                            }}
                                         </span>
                                     </p>
                                     <p v-if="mention.responded_at">
-                                        Direspons:
+                                        {{ t('quickNotes.show.respondedAt') }}
                                         <span class="text-foreground">{{ formatDateTime(mention.responded_at) }}</span>
                                         <span v-if="mention.response_time_hours !== null">
-                                            ({{ mention.response_time_hours < 1 ? '< 1 jam' : `${mention.response_time_hours} jam` }})
+                                            ({{ responseTimeLabel(mention.response_time_hours) }})
                                         </span>
                                     </p>
                                     <p v-else>
-                                        Status:
+                                        {{ t('quickNotes.show.status') }}
                                         <span :class="mention.is_overdue ? 'font-medium text-destructive-strong' : 'text-foreground'">
-                                            {{ mention.is_overdue ? 'Lewat batas' : 'Menunggu respons' }}
+                                            {{ mention.is_overdue ? t('quickNotes.show.overdueStatus') : t('quickNotes.show.waitingStatus') }}
                                         </span>
                                     </p>
                                 </div>
@@ -207,7 +224,7 @@ function deleteNote() {
 
                 <aside class="min-w-0 space-y-4 lg:sticky lg:top-20">
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Ringkasan respons</h2>
+                        <h2 class="text-sm font-semibold">{{ t('quickNotes.show.summary') }}</h2>
                         <div class="mt-3 flex items-center gap-3">
                             <div
                                 class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
@@ -215,7 +232,7 @@ function deleteNote() {
                                 :aria-valuenow="responseProgress"
                                 aria-valuemin="0"
                                 aria-valuemax="100"
-                                aria-label="Progres respons Catatan cepat"
+                                :aria-label="t('quickNotes.show.progressAria')"
                             >
                                 <div
                                     class="h-full origin-left rounded-full bg-success transition-transform duration-popover ease-ui motion-reduce:transition-none"
@@ -226,15 +243,15 @@ function deleteNote() {
                         </div>
                         <dl class="mt-4 grid grid-cols-3 gap-2 text-center">
                             <div class="rounded-md bg-muted/40 p-2.5">
-                                <dt class="text-[11px] text-muted-foreground">Merrespons</dt>
+                                <dt class="text-[11px] text-muted-foreground">{{ t('quickNotes.show.respondedLabel') }}</dt>
                                 <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ respondedCount }}</dd>
                             </div>
                             <div class="rounded-md bg-muted/40 p-2.5">
-                                <dt class="text-[11px] text-muted-foreground">Menunggu</dt>
+                                <dt class="text-[11px] text-muted-foreground">{{ t('quickNotes.show.waitingLabel') }}</dt>
                                 <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ pendingCount }}</dd>
                             </div>
                             <div class="rounded-md bg-muted/40 p-2.5">
-                                <dt class="text-[11px] text-muted-foreground">Lewat</dt>
+                                <dt class="text-[11px] text-muted-foreground">{{ t('quickNotes.show.overdueLabel') }}</dt>
                                 <dd class="mt-0.5 text-lg font-semibold tabular-nums" :class="overdueCount ? 'text-destructive-strong' : ''">
                                     {{ overdueCount }}
                                 </dd>
@@ -243,19 +260,19 @@ function deleteNote() {
                     </section>
 
                     <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">Informasi</h2>
+                        <h2 class="text-sm font-semibold">{{ t('quickNotes.show.info') }}</h2>
                         <dl class="mt-3 space-y-2 text-sm">
                             <div>
-                                <dt class="text-xs text-muted-foreground">Dibuat</dt>
+                                <dt class="text-xs text-muted-foreground">{{ t('quickNotes.show.created') }}</dt>
                                 <dd class="mt-0.5">{{ formatDateTime(props.note.created_at) }}</dd>
                             </div>
                             <div>
-                                <dt class="text-xs text-muted-foreground">Diperbarui</dt>
+                                <dt class="text-xs text-muted-foreground">{{ t('quickNotes.show.updated') }}</dt>
                                 <dd class="mt-0.5">{{ formatDateTime(props.note.updated_at) }}</dd>
                             </div>
                             <div>
-                                <dt class="text-xs text-muted-foreground">Visibilitas</dt>
-                                <dd class="mt-0.5 text-muted-foreground">Pembuat, penerima tag, dan admin.</dd>
+                                <dt class="text-xs text-muted-foreground">{{ t('quickNotes.show.visibility') }}</dt>
+                                <dd class="mt-0.5 text-muted-foreground">{{ t('quickNotes.show.visibilityValue') }}</dd>
                             </div>
                         </dl>
                     </section>
@@ -267,9 +284,9 @@ function deleteNote() {
 
         <ConfirmDialog
             v-model:open="deleteOpen"
-            title="Hapus Catatan cepat?"
-            description="Catatan beserta data responsnya akan dihapus permanen."
-            confirm-label="Hapus catatan"
+            :title="t('quickNotes.show.deleteTitle')"
+            :description="t('quickNotes.show.deleteBody')"
+            :confirm-label="t('quickNotes.show.deleteConfirm')"
             @confirm="deleteNote"
         />
     </AppLayout>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MeetingEditor from '@/components/MeetingEditor.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -13,10 +14,11 @@ import { Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
 import { Camera, Clock3, ImagePlus, StickyNote, Trash2, Users } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Props {
     note?: QuickNote | null;
-    users: { id: number; name: string; email?: string; division_id?: number | null }[];
+    users: { id: number; name: string; email?: string; division_id?: number | null; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
     responseOptions: { value: number; label: string }[];
@@ -24,6 +26,8 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const { t } = useI18n();
 
 interface QuickNoteForm {
     title: string;
@@ -111,7 +115,7 @@ async function openCamera() {
             cameraReady.value = true;
         }
     } catch {
-        cameraError.value = 'Kamera tidak dapat diakses. Izinkan akses kamera di browser atau gunakan kamera perangkat.';
+        cameraError.value = t('quickNotes.composer.cameraError');
     }
 }
 
@@ -237,32 +241,85 @@ function submit() {
 
 <template>
     <form class="space-y-6" @submit.prevent="submit">
-        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px] min-[1800px]:items-start">
             <div class="min-w-0 space-y-6">
                 <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                     <div class="space-y-1.5">
-                        <Label for="quick-note-title">Judul</Label>
+                        <Label for="quick-note-title">{{ t('quickNotes.composer.title') }}</Label>
                         <Input
                             id="quick-note-title"
                             v-model="form.title"
                             class="h-11 text-base font-semibold"
-                            placeholder="Contoh: Ide perbaikan alur approval"
+                            :placeholder="t('quickNotes.composer.titlePlaceholder')"
                             :aria-invalid="Boolean(form.errors.title)"
                             :aria-describedby="form.errors.title ? 'quick-note-title-error' : undefined"
                         />
                         <p v-if="form.errors.title" id="quick-note-title-error" class="text-xs font-medium text-destructive" role="alert">
                             {{ form.errors.title }}
                         </p>
-                        <p class="text-xs text-muted-foreground">Kosongkan untuk mengambil judul dari isi catatan.</p>
+                        <p class="text-xs text-muted-foreground">{{ t('quickNotes.composer.titleHint') }}</p>
                     </div>
 
-                    <div class="mt-5 space-y-2">
-                        <div class="flex flex-wrap items-end justify-between gap-2">
-                            <Label>Isi catatan</Label>
-                            <p class="text-xs text-muted-foreground">
-                                Tag orang dengan <span class="font-semibold text-foreground">@nama</span>, topik dengan
-                                <span class="font-semibold text-foreground">#topik</span>.
+                    <div class="mt-5 border-t border-border/60 pt-5">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <h2 class="text-sm font-semibold">{{ t('quickNotes.composer.photos') }}</h2>
+                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.photosHint') }}</p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button type="button" variant="outline" @click="openCamera">
+                                    <Camera class="size-4" />
+                                    {{ t('quickNotes.composer.takePhoto') }}
+                                </Button>
+                                <Button type="button" variant="outline" @click="galleryInput?.click()">
+                                    <ImagePlus class="size-4" />
+                                    {{ t('quickNotes.composer.chooseImage') }}
+                                </Button>
+                            </div>
+                        </div>
+
+                        <input
+                            ref="cameraInput"
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            class="sr-only"
+                            :aria-label="t('quickNotes.composer.cameraInputAria')"
+                            @change="onPhotoSelected"
+                        />
+                        <input
+                            ref="galleryInput"
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            class="sr-only"
+                            :aria-label="t('quickNotes.composer.galleryInputAria')"
+                            @change="onPhotoSelected"
+                        />
+
+                        <div
+                            v-if="imageCount > 0"
+                            class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/25 bg-success/10 p-3"
+                        >
+                            <p class="text-xs leading-5 text-success-strong">
+                                {{ t('quickNotes.composer.photosAdded', { n: imageCount }) }}
                             </p>
+                            <Button type="button" variant="ghost" class="text-destructive-strong" @click="clearPhotos">
+                                <Trash2 class="size-4" />
+                                {{ t('quickNotes.composer.removePhotos') }}
+                            </Button>
+                        </div>
+                        <p v-else class="mt-3 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.photoHint') }}</p>
+
+                        <p v-if="form.errors.photos" class="mt-2 text-xs font-medium text-destructive" role="alert">
+                            {{ form.errors.photos }}
+                        </p>
+                    </div>
+
+                    <div class="mt-5 space-y-2 border-t border-border/60 pt-5">
+                        <div class="flex flex-wrap items-end justify-between gap-2">
+                            <Label>{{ t('quickNotes.composer.content') }}</Label>
+                            <p class="text-xs text-muted-foreground">{{ t('quickNotes.composer.contentHint') }}</p>
                         </div>
                         <MeetingEditor
                             ref="editorRef"
@@ -270,90 +327,25 @@ function submit() {
                             :users="props.users"
                             :divisions="props.divisions"
                             :topics="props.topics"
-                            placeholder="Tulis inspirasi atau temuan cepat di sini..."
+                            :placeholder="t('quickNotes.composer.contentPlaceholder')"
+                            wide
                         />
                     </div>
                 </section>
-
-                <section class="rounded-lg border border-border bg-card p-5 md:p-6">
-                    <div class="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                            <h2 class="text-sm font-semibold">Foto ide</h2>
-                            <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                                Ambil foto langsung dari kamera atau pilih gambar. Foto akan masuk ke isi catatan. Maksimal 5 MB.
-                            </p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <Button type="button" variant="outline" @click="openCamera">
-                                <Camera class="size-4" />
-                                Ambil foto
-                            </Button>
-                            <Button type="button" variant="outline" @click="galleryInput?.click()">
-                                <ImagePlus class="size-4" />
-                                Pilih gambar
-                            </Button>
-                        </div>
-                    </div>
-
-                    <input
-                        ref="cameraInput"
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        class="sr-only"
-                        aria-label="Ambil foto dengan kamera"
-                        @change="onPhotoSelected"
-                    />
-                    <input
-                        ref="galleryInput"
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        class="sr-only"
-                        aria-label="Pilih gambar dari galeri"
-                        @change="onPhotoSelected"
-                    />
-
-                    <div
-                        v-if="imageCount > 0"
-                        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-success/25 bg-success/10 p-3"
-                    >
-                        <p class="text-xs leading-5 text-success-strong">
-                            {{ imageCount }} foto sudah masuk ke isi catatan. Tambahkan keterangan atau tag di bawah foto, misalnya
-                            <span class="font-semibold">@nama yang kaya gini bagus</span>.
-                        </p>
-                        <Button type="button" variant="ghost" class="text-destructive-strong" @click="clearPhotos">
-                            <Trash2 class="size-4" />
-                            Hapus semua foto
-                        </Button>
-                    </div>
-                    <p v-else class="mt-3 text-xs leading-5 text-muted-foreground">
-                        Setelah Jepret, foto langsung masuk ke isi catatan. Kursor berada di bawah foto agar Anda bisa langsung menulis keterangan
-                        atau men-tag orang.
-                    </p>
-
-                    <p v-if="form.errors.photos" class="mt-2 text-xs font-medium text-destructive" role="alert">
-                        {{ form.errors.photos }}
-                    </p>
-                </section>
             </div>
 
-            <aside class="min-w-0 space-y-4 lg:sticky lg:top-20">
+            <aside class="min-w-0 space-y-4 min-[1800px]:sticky min-[1800px]:top-20">
                 <section class="rounded-lg border border-border bg-card p-5">
                     <h2 class="flex items-center gap-2 text-sm font-semibold">
                         <Users class="size-4 text-muted-foreground" />
-                        Penerima dan batas respons
+                        {{ t('quickNotes.composer.recipientsTitle') }}
                     </h2>
-                    <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                        Setiap orang yang di-tag punya batas respons sendiri. Nilai tampil di samping tag pada catatan.
-                    </p>
+                    <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.recipientsHint') }}</p>
 
                     <div v-if="mentionedPeople.length === 0" class="mt-4 rounded-md border border-dashed border-border bg-muted/20 p-4">
                         <StickyNote class="size-5 text-muted-foreground" aria-hidden="true" />
-                        <p class="mt-2 text-sm font-medium">Belum ada orang yang di-tag</p>
-                        <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                            Ketik @ di editor lalu pilih anggota tim. Panel ini akan menampilkan pengaturan batas respons.
-                        </p>
+                        <p class="mt-2 text-sm font-medium">{{ t('quickNotes.composer.noRecipientsTitle') }}</p>
+                        <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.noRecipientsBody') }}</p>
                     </div>
 
                     <ul v-else class="mt-4 space-y-2">
@@ -369,11 +361,18 @@ function submit() {
                                 {{ getInitials(usersById.get(person.id)?.name ?? person.label) }}
                             </span>
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-sm font-medium">{{ usersById.get(person.id)?.name ?? person.label }}</p>
-                                <p class="truncate text-xs text-muted-foreground">{{ usersById.get(person.id)?.email ?? 'Anggota tim' }}</p>
+                                <div class="flex items-center gap-1.5">
+                                    <p class="truncate text-sm font-medium">{{ usersById.get(person.id)?.name ?? person.label }}</p>
+                                    <RoleBadge :job-title="usersById.get(person.id)?.job_title" :role="usersById.get(person.id)?.role" />
+                                </div>
+                                <p class="truncate text-xs text-muted-foreground">
+                                    {{ usersById.get(person.id)?.email ?? t('quickNotes.composer.teamMember') }}
+                                </p>
                             </div>
                             <div class="w-28 shrink-0">
-                                <label :for="`response-hours-${person.id}`" class="sr-only">Batas respons {{ person.label }}</label>
+                                <label :for="`response-hours-${person.id}`" class="sr-only">
+                                    {{ t('quickNotes.composer.responseLimitAria', { name: usersById.get(person.id)?.name ?? person.label }) }}
+                                </label>
                                 <Select
                                     :id="`response-hours-${person.id}`"
                                     :model-value="responseHours[person.id] ?? 24"
@@ -382,7 +381,7 @@ function submit() {
                                     @update:model-value="setHours(person.id, $event)"
                                 >
                                     <option v-for="option in props.responseOptions" :key="option.value" :value="option.value">
-                                        {{ option.label }}
+                                        {{ t('quickNotes.composer.hours', { n: option.value }) }}
                                     </option>
                                 </Select>
                             </div>
@@ -391,25 +390,25 @@ function submit() {
 
                     <p class="mt-4 flex items-start gap-2 rounded-md bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
                         <Clock3 class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                        Batas respons mulai dihitung saat catatan disimpan. Default 24 jam.
+                        {{ t('quickNotes.composer.responseDefault') }}
                     </p>
                 </section>
 
                 <section class="rounded-lg border border-border bg-card p-5">
-                    <h2 class="text-sm font-semibold">Catatan</h2>
-                    <p class="mt-1 text-xs leading-5 text-muted-foreground">
-                        Quick Note hanya terlihat oleh Anda, orang yang di-tag, dan admin. Gunakan untuk ide cepat, bukan dokumen resmi.
-                    </p>
+                    <h2 class="text-sm font-semibold">{{ t('quickNotes.composer.noteTitle') }}</h2>
+                    <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.noteBody') }}</p>
                 </section>
             </aside>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             <Button variant="outline" as-child>
-                <Link :href="props.note ? route('quick-notes.show', props.note.id) : route('quick-notes.index')">Batal</Link>
+                <Link :href="props.note ? route('quick-notes.show', props.note.id) : route('quick-notes.index')">{{
+                    t('quickNotes.composer.cancel')
+                }}</Link>
             </Button>
             <Button type="submit" :loading="form.processing">
-                {{ isEdit ? 'Simpan perubahan' : 'Simpan Quick Note' }}
+                {{ isEdit ? t('quickNotes.composer.save') : t('quickNotes.composer.saveNew') }}
             </Button>
         </div>
 
@@ -423,10 +422,8 @@ function submit() {
         >
             <DialogContent class="sm:max-w-2xl" @close-auto-focus.prevent="focusComposer">
                 <DialogHeader>
-                    <DialogTitle>Ambil foto ide</DialogTitle>
-                    <DialogDescription
-                        >Posisikan objek di depan kamera, lalu tekan Jepret. Foto akan langsung masuk ke Quick Note ini.</DialogDescription
-                    >
+                    <DialogTitle>{{ t('quickNotes.composer.cameraTitle') }}</DialogTitle>
+                    <DialogDescription>{{ t('quickNotes.composer.cameraDescription') }}</DialogDescription>
                 </DialogHeader>
 
                 <div class="relative overflow-hidden rounded-lg border border-border bg-slate-950">
@@ -441,14 +438,14 @@ function submit() {
                 </div>
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" @click="closeCamera">Batal</Button>
+                    <Button type="button" variant="outline" @click="closeCamera">{{ t('quickNotes.composer.cancel') }}</Button>
                     <Button v-if="!cameraError" type="button" :disabled="!cameraReady" @click="capturePhoto">
                         <Camera class="size-4" />
-                        Jepret
+                        {{ t('quickNotes.composer.capture') }}
                     </Button>
                     <Button v-else type="button" variant="outline" @click="useNativeCamera">
                         <Camera class="size-4" />
-                        Gunakan kamera perangkat
+                        {{ t('quickNotes.composer.useDeviceCamera') }}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -13,8 +13,9 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { roleLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type UserRole } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, Search, Users } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { Plus, RefreshCw, Search, Users } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface AdminUser {
     id: number;
@@ -23,6 +24,8 @@ interface AdminUser {
     role: UserRole;
     job_title: string | null;
     is_active: boolean;
+    tracko_user_id: string | null;
+    tracko_linked_at: string | null;
     division_id: number | null;
     division?: Division | null;
 }
@@ -35,14 +38,17 @@ interface Paginated<T> {
     total: number;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     users: Paginated<AdminUser>;
     divisions: Division[];
     roles: { value: string; label: string }[];
     filters: { search?: string };
+    tracko: { configured: boolean; linked: number; total: number };
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Pengguna', href: '/admin/pengguna' }];
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.users.title'), href: '/admin/pengguna' }]);
 const search = ref(props.filters.search ?? '');
 
 const createForm = useForm({
@@ -66,6 +72,13 @@ function applySearch() {
     router.get(route('admin.users.index'), { search: search.value }, { preserveState: true, replace: true });
 }
 
+const syncing = ref(false);
+
+function syncTracko() {
+    syncing.value = true;
+    router.post(route('admin.users.tracko-sync'), {}, { preserveScroll: true, onFinish: () => (syncing.value = false) });
+}
+
 function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active', value: string | number | boolean) {
     router.patch(
         route('admin.users.update', user.id),
@@ -82,51 +95,78 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
 </script>
 
 <template>
-    <Head title="Pengguna" />
+    <Head :title="t('admin.users.headTitle')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page lg:p-page-lg">
-            <PageHeader title="Pengguna" description="Atur peran, divisi, dan status aktif pengguna.">
+            <PageHeader :title="t('admin.users.title')" :description="t('admin.users.description')">
                 <template #actions>
+                    <span v-if="props.tracko.configured" class="text-xs text-muted-foreground">
+                        {{ t('admin.users.trackoSummary', { linked: props.tracko.linked, total: props.tracko.total }) }}
+                    </span>
+                    <Button
+                        variant="outline"
+                        :disabled="!props.tracko.configured"
+                        :loading="syncing"
+                        :title="props.tracko.configured ? t('admin.users.trackoSyncHint') : t('admin.users.trackoNotConfigured')"
+                        @click="syncTracko"
+                    >
+                        <RefreshCw class="size-4" aria-hidden="true" />
+                        {{ t('admin.users.trackoSync') }}
+                    </Button>
                     <Button variant="outline" as-child>
-                        <Link :href="route('admin.roles.index')">Peran & Akses</Link>
+                        <Link :href="route('admin.roles.index')">{{ t('admin.users.rolesAction') }}</Link>
                     </Button>
                 </template>
             </PageHeader>
 
             <Card>
                 <CardHeader>
-                    <CardTitle>Tambah pengguna</CardTitle>
-                    <CardDescription>Buat akun baru dan tentukan peran awalnya.</CardDescription>
+                    <CardTitle>{{ t('admin.users.createTitle') }}</CardTitle>
+                    <CardDescription>{{ t('admin.users.createDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <form class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" @submit.prevent="createUser">
                         <div class="space-y-1.5">
-                            <Label for="new-user-name">Nama</Label>
-                            <Input id="new-user-name" v-model="createForm.name" required placeholder="Nama lengkap" />
+                            <Label for="new-user-name">{{ t('admin.users.name') }}</Label>
+                            <Input id="new-user-name" v-model="createForm.name" required :placeholder="t('admin.users.namePlaceholder')" />
                             <InputError :message="createForm.errors.name" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="new-user-email">Email</Label>
-                            <Input id="new-user-email" v-model="createForm.email" required type="email" placeholder="nama@perusahaan.com" />
+                            <Label for="new-user-email">{{ t('admin.users.email') }}</Label>
+                            <Input
+                                id="new-user-email"
+                                v-model="createForm.email"
+                                required
+                                type="email"
+                                :placeholder="t('admin.users.emailPlaceholder')"
+                            />
                             <InputError :message="createForm.errors.email" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="new-user-password">Kata sandi</Label>
-                            <Input id="new-user-password" v-model="createForm.password" required type="password" placeholder="Kata sandi awal" />
+                            <Label for="new-user-password">{{ t('admin.users.password') }}</Label>
+                            <Input
+                                id="new-user-password"
+                                v-model="createForm.password"
+                                required
+                                type="password"
+                                :placeholder="t('admin.users.passwordPlaceholder')"
+                            />
                             <InputError :message="createForm.errors.password" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="new-user-role">Peran</Label>
+                            <Label for="new-user-role">{{ t('admin.users.role') }}</Label>
                             <Select id="new-user-role" v-model="createForm.role">
-                                <option v-for="role in props.roles" :key="role.value" :value="role.value">{{ role.label }}</option>
+                                <option v-for="role in props.roles" :key="role.value" :value="role.value">
+                                    {{ roleLabels[role.value] ?? role.label }}
+                                </option>
                             </Select>
                             <InputError :message="createForm.errors.role" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="new-user-division">Divisi</Label>
+                            <Label for="new-user-division">{{ t('admin.users.division') }}</Label>
                             <Select id="new-user-division" v-model="createForm.division_id">
-                                <option value="">Tanpa divisi</option>
+                                <option value="">{{ t('admin.users.noDivision') }}</option>
                                 <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
                                     {{ division.name }}
                                 </option>
@@ -134,14 +174,14 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                             <InputError :message="createForm.errors.division_id" />
                         </div>
                         <div class="space-y-1.5">
-                            <Label for="new-user-job">Jabatan</Label>
-                            <Input id="new-user-job" v-model="createForm.job_title" placeholder="Jabatan" />
+                            <Label for="new-user-job">{{ t('admin.users.jobTitle') }}</Label>
+                            <Input id="new-user-job" v-model="createForm.job_title" :placeholder="t('admin.users.jobTitlePlaceholder')" />
                             <InputError :message="createForm.errors.job_title" />
                         </div>
                         <div class="flex items-end sm:col-span-2 xl:col-span-3">
                             <Button type="submit" :loading="createForm.processing">
                                 <Plus class="size-4" aria-hidden="true" />
-                                Tambah pengguna
+                                {{ t('admin.users.addUser') }}
                             </Button>
                         </div>
                     </form>
@@ -150,33 +190,34 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
 
             <form class="flex max-w-md items-end gap-2" @submit.prevent="applySearch">
                 <div class="flex-1 space-y-1.5">
-                    <Label for="user-search">Cari pengguna</Label>
+                    <Label for="user-search">{{ t('admin.users.searchLabel') }}</Label>
                     <div class="relative">
                         <Search
                             class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground"
                             aria-hidden="true"
                         />
-                        <Input id="user-search" v-model="search" placeholder="Nama atau email" class="pl-9" />
+                        <Input id="user-search" v-model="search" :placeholder="t('admin.users.searchPlaceholder')" class="pl-9" />
                     </div>
                 </div>
-                <Button type="submit">Cari</Button>
+                <Button type="submit">{{ t('admin.users.search') }}</Button>
             </form>
 
             <EmptyState
                 v-if="props.users.data.length === 0"
                 :icon="Users"
-                title="Tidak ada pengguna"
-                description="Ubah kata kunci atau tambahkan pengguna baru."
+                :title="t('admin.users.emptyTitle')"
+                :description="t('admin.users.emptyBody')"
             />
 
-            <div v-else class="min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card">
-                <table class="w-full min-w-[820px] text-sm">
+            <div v-else class="hidden min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card md:block">
+                <table class="w-full min-w-[920px] text-sm">
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
-                            <th class="p-3">Nama</th>
-                            <th class="p-3">Divisi</th>
-                            <th class="p-3">Peran</th>
-                            <th class="p-3">Status</th>
+                            <th class="p-3">{{ t('admin.users.colName') }}</th>
+                            <th class="p-3">{{ t('admin.users.colDivision') }}</th>
+                            <th class="p-3">{{ t('admin.users.colRole') }}</th>
+                            <th class="p-3">{{ t('admin.users.colStatus') }}</th>
+                            <th class="p-3">{{ t('admin.users.trackoColumn') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border/60">
@@ -184,15 +225,16 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                             <td class="p-3">
                                 <p class="font-medium">{{ user.name }}</p>
                                 <p class="text-xs text-muted-foreground">{{ user.email }}</p>
+                                <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
                             </td>
                             <td class="p-3">
                                 <Select
                                     :model-value="user.division_id ?? ''"
                                     class="h-8 text-xs"
-                                    :aria-label="`Divisi ${user.name}`"
+                                    :aria-label="t('admin.users.divisionAria', { name: user.name })"
                                     @update:model-value="updateUser(user, 'division_id', $event ? Number($event) : '')"
                                 >
-                                    <option value="">Tanpa divisi</option>
+                                    <option value="">{{ t('admin.users.noDivision') }}</option>
                                     <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
                                         {{ division.name }}
                                     </option>
@@ -202,10 +244,12 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                 <Select
                                     :model-value="user.role"
                                     class="h-8 text-xs"
-                                    :aria-label="`Peran ${user.name}`"
+                                    :aria-label="t('admin.users.roleAria', { name: user.name })"
                                     @update:model-value="updateUser(user, 'role', String($event))"
                                 >
-                                    <option v-for="(label, value) in roleLabels" :key="value" :value="value">{{ label }}</option>
+                                    <option v-for="role in props.roles" :key="role.value" :value="role.value">
+                                        {{ roleLabels[role.value] ?? role.label }}
+                                    </option>
                                 </Select>
                             </td>
                             <td class="p-3">
@@ -213,22 +257,84 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                     type="button"
                                     class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
                                     :aria-pressed="user.is_active"
-                                    :title="`Ubah status ${user.name}`"
+                                    :title="t('admin.users.changeStatus', { name: user.name })"
                                     @click="updateUser(user, 'is_active', !user.is_active)"
                                 >
                                     <Badge :variant="user.is_active ? 'success' : 'neutral'">
-                                        {{ user.is_active ? 'Aktif' : 'Nonaktif' }}
+                                        {{ user.is_active ? t('admin.users.active') : t('admin.users.inactive') }}
                                     </Badge>
                                 </button>
+                            </td>
+                            <td class="p-3">
+                                <Badge :variant="user.tracko_user_id ? 'success' : 'neutral'">
+                                    {{ user.tracko_user_id ? t('admin.users.trackoLinked') : t('admin.users.trackoUnlinked') }}
+                                </Badge>
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
 
+            <div v-if="props.users.data.length > 0" class="space-y-2 md:hidden">
+                <div v-for="user in props.users.data" :key="user.id" class="space-y-3 rounded-lg border border-border/80 bg-card p-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-medium">{{ user.name }}</p>
+                            <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+                            <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
+                        </div>
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            <button
+                                type="button"
+                                class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
+                                :aria-pressed="user.is_active"
+                                :title="t('admin.users.changeStatus', { name: user.name })"
+                                @click="updateUser(user, 'is_active', !user.is_active)"
+                            >
+                                <Badge :variant="user.is_active ? 'success' : 'neutral'">
+                                    {{ user.is_active ? t('admin.users.active') : t('admin.users.inactive') }}
+                                </Badge>
+                            </button>
+                            <Badge :variant="user.tracko_user_id ? 'success' : 'neutral'">
+                                {{ user.tracko_user_id ? t('admin.users.trackoLinked') : t('admin.users.trackoUnlinked') }}
+                            </Badge>
+                        </div>
+                    </div>
+                    <div class="grid gap-2">
+                        <div class="space-y-1">
+                            <p class="text-xs text-muted-foreground">{{ t('admin.users.division') }}</p>
+                            <Select
+                                :model-value="user.division_id ?? ''"
+                                class="h-9 text-xs"
+                                :aria-label="t('admin.users.divisionAria', { name: user.name })"
+                                @update:model-value="updateUser(user, 'division_id', $event ? Number($event) : '')"
+                            >
+                                <option value="">{{ t('admin.users.noDivision') }}</option>
+                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
+                                    {{ division.name }}
+                                </option>
+                            </Select>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-xs text-muted-foreground">{{ t('admin.users.role') }}</p>
+                            <Select
+                                :model-value="user.role"
+                                class="h-9 text-xs"
+                                :aria-label="t('admin.users.roleAria', { name: user.name })"
+                                @update:model-value="updateUser(user, 'role', String($event))"
+                            >
+                                <option v-for="role in props.roles" :key="role.value" :value="role.value">
+                                    {{ roleLabels[role.value] ?? role.label }}
+                                </option>
+                            </Select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <p class="text-sm text-muted-foreground">
-                    Menampilkan {{ props.users.from ?? 0 }}–{{ props.users.to ?? 0 }} dari {{ props.users.total }} pengguna
+                    {{ t('admin.users.showing', { from: props.users.from ?? 0, to: props.users.to ?? 0, total: props.users.total }) }}
                 </p>
                 <Pagination :links="props.users.links" />
             </div>

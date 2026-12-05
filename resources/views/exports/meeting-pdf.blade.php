@@ -101,7 +101,7 @@
     </style>
 </head>
 <body>
-    <div class="brand">Sistem Notulensi (MoM)</div>
+    <div class="brand">Sistem Notulensi (Meet-Go)</div>
     <div class="title">{{ $meeting->title }}</div>
     <div class="subtitle">
         <span class="badge badge-blue">{{ $meeting->document_type?->label() ?? 'Dokumen' }}</span>
@@ -122,7 +122,7 @@
             <td class="meta-label">Pembuat</td>
             <td class="meta-value">{{ $meeting->creator?->name ?? '-' }}</td>
             <td class="meta-label">Notulen</td>
-            <td class="meta-value">{{ $meeting->creator?->name ?? '-' }}</td>
+            <td class="meta-value">{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</td>
         </tr>
         <tr>
             <td class="meta-label">Lokasi</td>
@@ -205,7 +205,7 @@
     @endif
 
     <p class="small muted" style="margin-top: 20px;">
-        Dibuat otomatis oleh Sistem Notulensi (MoM) pada {{ now()->translatedFormat('d F Y H:i') }}.
+        Dibuat otomatis oleh Sistem Notulensi (Meet-Go) pada {{ now()->translatedFormat('d F Y H:i') }}.
     </p>
 </body>
 </html>

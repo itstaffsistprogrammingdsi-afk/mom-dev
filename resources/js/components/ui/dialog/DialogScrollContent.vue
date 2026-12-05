@@ -11,6 +11,7 @@ import {
     type DialogContentProps,
 } from 'radix-vue';
 import { computed, type HTMLAttributes } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 const props = defineProps<DialogContentProps & { class?: HTMLAttributes['class'] }>();
 const emits = defineEmits<DialogContentEmits>();
@@ -22,6 +23,8 @@ const delegatedProps = computed(() => {
 });
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits);
+
+const { t } = useI18n();
 </script>
 
 <template>
@@ -51,7 +54,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
 
                 <DialogClose class="absolute right-3 top-3 rounded-md p-1 transition-colors duration-fast hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                     <X class="h-4 w-4" />
-                    <span class="sr-only">Tutup</span>
+                    <span class="sr-only">{{ t('common.close') }}</span>
                 </DialogClose>
             </DialogContent>
         </DialogOverlay>

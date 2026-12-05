@@ -3,6 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Camera, ImagePlus, X } from 'lucide-vue-next';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = withDefaults(
     defineProps<{
@@ -10,7 +13,7 @@ const props = withDefaults(
         hint?: string;
     }>(),
     {
-        hint: 'Ambil foto langsung dari kamera atau pilih gambar. Maksimal 5 MB.',
+        hint: '',
     },
 );
 
@@ -87,7 +90,7 @@ async function openCamera() {
             cameraReady.value = true;
         }
     } catch {
-        cameraError.value = 'Kamera tidak dapat diakses. Izinkan akses kamera di browser atau gunakan kamera perangkat.';
+        cameraError.value = t('attachments.cameraError');
     }
 }
 
@@ -167,11 +170,11 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" @click="openCamera">
                 <Camera class="size-4" aria-hidden="true" />
-                Ambil foto
+                {{ t('attachments.takePhoto') }}
             </Button>
             <Button type="button" variant="outline" size="sm" @click="galleryInput?.click()">
                 <ImagePlus class="size-4" aria-hidden="true" />
-                Pilih gambar
+                {{ t('attachments.chooseImage') }}
             </Button>
         </div>
 
@@ -181,25 +184,32 @@ onBeforeUnmount(() => {
             accept="image/*"
             capture="environment"
             class="sr-only"
-            aria-label="Ambil foto dengan kamera perangkat"
+            :aria-label="t('attachments.cameraAria')"
             @change="onNativeSelected"
         />
-        <input ref="galleryInput" type="file" accept="image/*" class="sr-only" aria-label="Pilih gambar dari galeri" @change="onNativeSelected" />
+        <input
+            ref="galleryInput"
+            type="file"
+            accept="image/*"
+            class="sr-only"
+            :aria-label="t('attachments.galleryAria')"
+            @change="onNativeSelected"
+        />
 
         <div v-if="previewUrl" class="relative w-fit">
-            <img :src="previewUrl" alt="Pratinjau foto respons" class="max-h-40 rounded-md border border-border object-cover" />
+            <img :src="previewUrl" :alt="t('attachments.previewAlt')" class="max-h-40 rounded-md border border-border object-cover" />
             <Button
                 type="button"
                 size="icon"
                 variant="destructive"
                 class="absolute right-1.5 top-1.5 size-7"
-                aria-label="Hapus foto"
+                :aria-label="t('attachments.removePhoto')"
                 @click="clearPhoto"
             >
                 <X class="size-3.5" aria-hidden="true" />
             </Button>
         </div>
-        <p v-else class="text-xs leading-5 text-muted-foreground">{{ props.hint }}</p>
+        <p v-else class="text-xs leading-5 text-muted-foreground">{{ props.hint || t('attachments.hint') }}</p>
     </div>
 
     <Dialog
@@ -212,8 +222,8 @@ onBeforeUnmount(() => {
     >
         <DialogContent class="sm:max-w-2xl">
             <DialogHeader>
-                <DialogTitle>Ambil foto</DialogTitle>
-                <DialogDescription>Posisikan objek di depan kamera, lalu tekan Jepret. Foto akan dilampirkan pada respons ini.</DialogDescription>
+                <DialogTitle>{{ t('attachments.cameraTitle') }}</DialogTitle>
+                <DialogDescription>{{ t('attachments.cameraDescription') }}</DialogDescription>
             </DialogHeader>
 
             <div class="relative overflow-hidden rounded-lg border border-border bg-slate-950">
@@ -228,14 +238,14 @@ onBeforeUnmount(() => {
             </div>
 
             <DialogFooter>
-                <Button type="button" variant="outline" @click="closeCamera">Batal</Button>
+                <Button type="button" variant="outline" @click="closeCamera">{{ t('attachments.cancel') }}</Button>
                 <Button v-if="!cameraError" type="button" :disabled="!cameraReady" @click="capturePhoto">
                     <Camera class="size-4" aria-hidden="true" />
-                    Jepret
+                    {{ t('attachments.capture') }}
                 </Button>
                 <Button v-else type="button" variant="outline" @click="useNativeCamera">
                     <Camera class="size-4" aria-hidden="true" />
-                    Gunakan kamera perangkat
+                    {{ t('attachments.useDeviceCamera') }}
                 </Button>
             </DialogFooter>
         </DialogContent>

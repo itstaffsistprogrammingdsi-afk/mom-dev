@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
 use App\Models\ActionItem;
 use App\Models\Meeting;
@@ -22,6 +23,7 @@ class ActionItemFactory extends Factory
             'description' => fake()->sentence(),
             'due_date' => fake()->dateTimeBetween('-1 week', '+3 weeks'),
             'status' => fake()->randomElement(ActionItemStatus::cases()),
+            'priority' => fake()->randomElement(ActionItemPriority::cases()),
             'source' => 'manual',
         ];
     }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import HeadingSmall from '@/components/HeadingSmall.vue';
 import { Button } from '@/components/ui/button';
+import { setLocale, supportedLocales, type Locale } from '@/i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { setLocale, supportedLocales, type Locale } from '@/i18n';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
@@ -18,11 +18,15 @@ const breadcrumbItems: BreadcrumbItem[] = [
     },
 ];
 
-function changeLocale(value: Locale) {
-    setLocale(value);
+async function changeLocale(value: Locale) {
+    await setLocale(value);
 
     if (page.props.auth?.user) {
-        router.put(route('interface-preferences.update'), { locale: value }, { preserveScroll: true, preserveState: false, onSuccess: () => window.location.reload() });
+        router.put(
+            route('interface-preferences.update'),
+            { locale: value },
+            { preserveScroll: true, preserveState: false, onSuccess: () => window.location.reload() },
+        );
 
         return;
     }

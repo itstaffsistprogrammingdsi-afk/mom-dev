@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 // Components
 import HeadingSmall from '@/components/HeadingSmall.vue';
@@ -19,6 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const { t } = useI18n();
 const passwordInput = ref<HTMLInputElement | null>(null);
 
 const form = useForm({
@@ -44,28 +46,25 @@ const closeModal = () => {
 
 <template>
     <div class="space-y-6">
-        <HeadingSmall title="Hapus akun" description="Hapus akun Anda secara permanen." />
+        <HeadingSmall :title="t('settings.deleteAccount.title')" :description="t('settings.deleteAccount.description')" />
         <div class="space-y-4 rounded-lg border border-destructive/20 bg-destructive-soft p-4 text-destructive-strong">
             <div class="relative space-y-0.5">
-                <p class="font-medium">Perhatian</p>
-                <p class="text-sm">Tindakan ini tidak dapat dibatalkan. Akun yang masih memiliki notulen tidak dapat dihapus.</p>
+                <p class="font-medium">{{ t('settings.deleteAccount.warningTitle') }}</p>
+                <p class="text-sm">{{ t('settings.deleteAccount.warningBody') }}</p>
             </div>
             <Dialog>
                 <DialogTrigger as-child>
-                    <Button variant="destructive">Hapus akun</Button>
+                    <Button variant="destructive">{{ t('settings.deleteAccount.action') }}</Button>
                 </DialogTrigger>
                 <DialogContent>
                     <form class="space-y-6" @submit="deleteUser">
                         <DialogHeader class="space-y-3">
-                            <DialogTitle>Yakin ingin menghapus akun Anda?</DialogTitle>
-                            <DialogDescription>
-                                Setelah dihapus, akun tidak dapat dipulihkan. Masukkan kata sandi untuk mengonfirmasi bahwa Anda ingin menghapus akun
-                                ini secara permanen.
-                            </DialogDescription>
+                            <DialogTitle>{{ t('settings.deleteAccount.confirmTitle') }}</DialogTitle>
+                            <DialogDescription>{{ t('settings.deleteAccount.confirmBody') }}</DialogDescription>
                         </DialogHeader>
 
                         <div class="grid gap-2">
-                            <Label for="password" class="sr-only">Kata sandi</Label>
+                            <Label for="password" class="sr-only">{{ t('settings.deleteAccount.password') }}</Label>
                             <Input
                                 id="password"
                                 ref="passwordInput"
@@ -73,17 +72,17 @@ const closeModal = () => {
                                 type="password"
                                 name="password"
                                 autocomplete="current-password"
-                                placeholder="Masukkan kata sandi"
+                                :placeholder="t('settings.deleteAccount.passwordPlaceholder')"
                             />
                             <InputError :message="form.errors.password" />
                         </div>
 
                         <DialogFooter>
                             <DialogClose as-child>
-                                <Button type="button" variant="secondary" @click="closeModal">Batal</Button>
+                                <Button type="button" variant="secondary" @click="closeModal">{{ t('common.cancel') }}</Button>
                             </DialogClose>
 
-                            <Button type="submit" variant="destructive" :loading="form.processing">Hapus akun</Button>
+                            <Button type="submit" variant="destructive" :loading="form.processing">{{ t('settings.deleteAccount.action') }}</Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>

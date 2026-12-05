@@ -77,7 +77,7 @@ class GenerateMeetingSummary implements ShouldBeUnique, ShouldQueue
         ]);
 
         User::query()
-            ->where('role', 'admin')
+            ->whereIn('role', ['super_admin', 'admin'])
             ->where('is_active', true)
             ->get()
             ->each(function (User $admin) use ($message) {

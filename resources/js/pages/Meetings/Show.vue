@@ -5,8 +5,12 @@ import AvatarGroup from '@/components/AvatarGroup.vue';
 import MeetingSignaturePanel from '@/components/MeetingSignaturePanel.vue';
 import SignatureBlock from '@/components/minutes/SignatureBlock.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
+import RoleBadge from '@/components/RoleBadge.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TagChip from '@/components/TagChip.vue';
+import TrackoAssignButton from '@/components/TrackoAssignButton.vue';
+import TrackoMeetingDialog from '@/components/TrackoMeetingDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { isNativePlatform, shareDocument } from '@/mobile/native';
@@ -31,6 +36,7 @@ import {
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import {
     AlertCircle,
+    AlertTriangle,
     CalendarClock,
     Check,
     CheckCircle2,
@@ -54,6 +60,7 @@ import {
     Plus,
     Printer,
     ScanText,
+    Send,
     Share2,
     Tags,
     Trash2,
@@ -62,7 +69,7 @@ import {
     Users,
     X,
 } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Summary {
@@ -104,6 +111,7 @@ interface Attachment {
     url: string | null;
     kind: string;
     mime_type: string | null;
+    size: number | null;
 }
 
 interface Version {
@@ -141,8 +149,10 @@ const props = defineProps<{
         signCreator?: boolean;
         signApprover?: boolean;
         changeConfidentiality?: boolean;
+        lock?: boolean;
+        unlock?: boolean;
     };
-    users?: { id: number; name: string }[];
+    users?: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     adminUsers?: { id: number; name: string }[];
@@ -157,6 +167,29 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.documents'), href: '/notulen' },
     { title: props.meeting.title, href: `/notulen/${props.meeting.id}` },
 ]);
+
+type MeetingTab = 'summary' | 'content' | 'ai' | 'tasks' | 'attachments' | 'participants';
+
+const activeTab = ref<MeetingTab>('summary');
+const meetingTabs = computed(() => [
+    { key: 'summary' as const, label: t('meetings.detail.summary'), icon: Info },
+    { key: 'content' as const, label: t('meetings.detail.content'), icon: FileText },
+    { key: 'ai' as const, label: t('ai.title'), icon: ScanText },
+    { key: 'tasks' as const, label: t('meetings.detail.followUps'), icon: ListChecks },
+    { key: 'attachments' as const, label: t('meetings.detail.attachments'), icon: Paperclip },
+    { key: 'participants' as const, label: t('meetings.detail.participants'), icon: Users },
+]);
+
+function tabClass(tab: MeetingTab): string {
+    return activeTab.value === tab ? '' : 'max-xl:hidden';
+}
+
+function selectTab(tab: MeetingTab) {
+    activeTab.value = tab;
+    nextTick(() => {
+        document.getElementById('meeting-tab-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+}
 
 const aiConsent = ref(false);
 const editingTaskId = ref<number | null>(null);
@@ -210,9 +243,9 @@ function submitDecision() {
 function deleteDecision(decision: Decision) {
     askConfirm(
         {
-            title: 'Hapus keputusan?',
-            description: `"${decision.content}" akan dihapus dari dokumen ini.`,
-            label: 'Hapus keputusan',
+            title: t('meetings.show.deleteDecisionTitle'),
+            description: t('meetings.show.deleteDecisionBody'),
+            label: t('meetings.show.deleteDecisionLabel'),
             tone: 'danger',
         },
         () => router.delete(route('decisions.destroy', decision.id), { preserveScroll: true }),
@@ -233,6 +266,7 @@ const taskForm = reactive({
     division_id: '',
     due_date: '',
     response_hours: '24',
+    priority: 'medium',
     status: 'new',
 });
 
@@ -243,6 +277,7 @@ const editTaskForm = reactive({
     division_id: '',
     due_date: '',
     response_hours: '24',
+    priority: 'medium',
     status: 'new',
 });
 
@@ -265,7 +300,7 @@ const confirmState = reactive<{
     open: false,
     title: '',
     description: '',
-    label: 'Lanjutkan',
+    label: t('meetings.show.continue'),
     tone: 'default',
     kind: 'default',
     action: null,
@@ -273,6 +308,7 @@ const confirmState = reactive<{
 const finalizeApproverId = ref('');
 
 const canManage = computed(() => props.can.manage ?? props.can.update);
+const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));
 const taskUsers = computed(() => props.users ?? []);
@@ -280,25 +316,215 @@ const taskDivisions = computed(() => props.divisions ?? []);
 const finalizeApproverOptions = computed(() => (props.users ?? []).filter((candidate) => candidate.id !== user.value?.id));
 const canGenerate = computed(() => Boolean(props.can.generateAi) && props.meeting.status !== 'locked');
 
-const responseHourOptions = [
-    { value: '1', label: '1 jam' },
-    { value: '4', label: '4 jam' },
-    { value: '24', label: '24 jam' },
-    { value: '48', label: '48 jam' },
-];
+type TrackoSyncStatus = 'idle' | 'queued' | 'processing' | 'completed' | 'partial' | 'failed';
 
-const summaryStatusLabels: Record<string, string> = {
-    draft: 'Draf',
-    approved: 'Disetujui',
-    rejected: 'Ditolak',
-};
+interface TrackoStatusPayload {
+    tracko_card_id: string | null;
+    tracko_card_url: string | null;
+    tracko_board_name: string | null;
+    status: TrackoSyncStatus;
+    is_stale: boolean;
+    error: string | null;
+    attachments: { total: number; synced: number; failed: number; skipped: number; pending: number };
+    tasks: { total: number; created: number; failed: number; pending: number };
+    errors: { type: string; name: string; status: string; message: string | null }[];
+}
 
-const summaryGenerationLabels: Record<string, string> = {
-    queued: 'Menunggu',
-    processing: 'Diproses',
-    completed: 'Selesai',
-    failed: 'Gagal',
-};
+const toast = useToast();
+const trackoDialogOpen = ref(false);
+const trackoStatus = ref<TrackoSyncStatus>((props.meeting.tracko_sync_status as TrackoSyncStatus) ?? 'idle');
+const trackoStatusDetails = ref<TrackoStatusPayload | null>(null);
+let trackoPollTimer: ReturnType<typeof setInterval> | null = null;
+let trackoReloaded = false;
+
+const canPushTracko = computed(
+    () =>
+        Boolean(props.can.finalize) &&
+        props.meeting.status !== 'locked' &&
+        props.meeting.confidentiality !== 'secret' &&
+        !props.meeting.tracko_card_id,
+);
+
+const trackoHasRetryableItems = computed(() => {
+    const details = trackoStatusDetails.value;
+
+    if (!details) {
+        return true;
+    }
+
+    return details.attachments.failed > 0 || details.attachments.pending > 0 || details.tasks.failed > 0 || details.tasks.pending > 0;
+});
+
+const canRetryTracko = computed(
+    () =>
+        Boolean(props.meeting.tracko_card_id) &&
+        ['partial', 'failed'].includes(trackoStatus.value) &&
+        trackoHasRetryableItems.value &&
+        Boolean(props.can.finalize) &&
+        props.meeting.status !== 'locked',
+);
+
+const trackoProcessing = computed(() => ['queued', 'processing'].includes(trackoStatus.value));
+
+const trackoBannerVisible = computed(
+    () => Boolean(props.meeting.tracko_card_id) && ['queued', 'processing', 'partial', 'failed'].includes(trackoStatus.value),
+);
+
+const trackoStatusLabel = computed(() => {
+    if (trackoStatusDetails.value?.is_stale) {
+        return t('meetings.show.trackoStale');
+    }
+
+    const labels: Record<TrackoSyncStatus, string> = {
+        idle: t('meetings.show.trackoIdle'),
+        queued: t('meetings.show.trackoQueued'),
+        processing: t('meetings.show.trackoProcessing'),
+        completed: t('meetings.show.trackoCompleted'),
+        partial: t('meetings.show.trackoPartial'),
+        failed: t('meetings.show.trackoFailed'),
+    };
+
+    return labels[trackoStatus.value];
+});
+
+const trackoStatusDescription = computed(() => {
+    if (trackoStatusDetails.value?.is_stale) {
+        return t('meetings.show.trackoStaleBody');
+    }
+
+    const details = trackoStatusDetails.value;
+
+    if (trackoStatus.value === 'processing') {
+        if (!details) {
+            return t('meetings.show.trackoSending');
+        }
+
+        return t('meetings.show.trackoProgress', {
+            synced: details.attachments.synced,
+            attachments: details.attachments.total,
+            created: details.tasks.created,
+            tasks: details.tasks.total,
+        });
+    }
+
+    if (trackoStatus.value === 'partial') {
+        const problems = details ? details.attachments.failed + details.attachments.skipped + details.tasks.failed : 0;
+
+        return problems > 0 ? t('meetings.show.trackoPartialBody', { n: problems }) : t('meetings.show.trackoPartialBodyPlain');
+    }
+
+    if (trackoStatus.value === 'failed') {
+        return details?.error ?? t('meetings.show.trackoFailedBody');
+    }
+
+    return t('meetings.show.trackoWaiting');
+});
+
+function stopTrackoPolling() {
+    if (trackoPollTimer !== null) {
+        clearInterval(trackoPollTimer);
+        trackoPollTimer = null;
+    }
+}
+
+async function fetchTrackoStatus(reloadOnFinal = true) {
+    try {
+        const response = await fetch(route('meetings.tracko.status', props.meeting.id), {
+            headers: { Accept: 'application/json' },
+        });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const payload = (await response.json()) as { data?: TrackoStatusPayload };
+
+        if (!payload.data) {
+            return;
+        }
+
+        trackoStatusDetails.value = payload.data;
+        trackoStatus.value = payload.data.status;
+
+        if (!['queued', 'processing'].includes(payload.data.status)) {
+            stopTrackoPolling();
+
+            if (reloadOnFinal && !trackoReloaded) {
+                trackoReloaded = true;
+                router.reload();
+            }
+        }
+    } catch {
+        // Biarkan polling berikutnya mencoba lagi.
+    }
+}
+
+function startTrackoPolling() {
+    if (trackoPollTimer !== null) {
+        return;
+    }
+
+    trackoReloaded = false;
+    void fetchTrackoStatus();
+    trackoPollTimer = setInterval(() => void fetchTrackoStatus(), 3000);
+}
+
+async function retryTracko() {
+    const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+
+    try {
+        const response = await fetch(route('meetings.tracko.retry', props.meeting.id), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': token,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        const payload = (await response.json().catch(() => ({}))) as { message?: string };
+
+        if (!response.ok) {
+            toast.error(t('meetings.show.resendFailed'), payload.message ?? t('meetings.show.resendFailedBody'));
+            return;
+        }
+
+        toast.success(t('meetings.show.resendSuccess'), t('meetings.show.resendSuccessBody'));
+        trackoStatus.value = 'queued';
+        trackoStatusDetails.value = null;
+        startTrackoPolling();
+    } catch {
+        toast.error(t('meetings.show.resendFailed'), t('meetings.show.resendFailedBody'));
+    }
+}
+
+onMounted(() => {
+    if (trackoProcessing.value) {
+        startTrackoPolling();
+        return;
+    }
+
+    if (['partial', 'failed'].includes(trackoStatus.value)) {
+        void fetchTrackoStatus(false);
+    }
+});
+
+onBeforeUnmount(stopTrackoPolling);
+
+const responseHourOptions = ['1', '4', '24', '48'];
+
+const summaryStatusLabels = computed<Record<string, string>>(() => ({
+    draft: t('meetings.show.summaryDraft'),
+    approved: t('meetings.show.summaryApproved'),
+    rejected: t('meetings.show.summaryRejected'),
+}));
+
+const summaryGenerationLabels = computed<Record<string, string>>(() => ({
+    queued: t('meetings.show.genQueued'),
+    processing: t('meetings.show.genProcessing'),
+    completed: t('meetings.show.genCompleted'),
+    failed: t('meetings.show.genFailed'),
+}));
 
 const aiSummaries = ref<Summary[]>([...props.meeting.summaries]);
 const aiPollAttempts = ref(0);
@@ -319,7 +545,9 @@ const participants = computed(() =>
     props.meeting.participants.map((participant) => ({
         id: participant.id,
         userId: participant.user?.id ?? null,
-        name: participant.user?.name ?? participant.name ?? participant.email ?? 'Tanpa nama',
+        name: participant.user?.name ?? participant.name ?? participant.email ?? t('meetings.show.untitled'),
+        jobTitle: participant.user?.job_title ?? null,
+        role: participant.user?.role ?? null,
         attendance: participant.attendance,
     })),
 );
@@ -454,17 +682,12 @@ function finalize() {
 
     askConfirm(
         {
-            title: isMeeting ? 'Finalkan notulen?' : 'Finalkan dokumen?',
-            description: 'Setelah difinalkan, isi dokumen dikunci untuk perubahan. Pastikan keputusan dan Tindak lanjut sudah lengkap.',
-            label: isMeeting ? 'Finalkan notulen' : 'Finalkan dokumen',
+            title: isMeeting ? t('meetings.show.finalizeTitleMeeting') : t('meetings.show.finalizeTitleDocument'),
+            description: t('meetings.show.finalizeDescription'),
+            label: isMeeting ? t('meetings.show.finalizeLabelMeeting') : t('meetings.show.finalizeLabelDocument'),
             kind: 'finalize',
         },
-        () =>
-            router.post(
-                route('meetings.finalize', props.meeting.id),
-                { approver_id: finalizeApproverId.value || null },
-                { preserveScroll: true },
-            ),
+        () => router.post(route('meetings.finalize', props.meeting.id), { approver_id: finalizeApproverId.value || null }, { preserveScroll: true }),
     );
 }
 
@@ -478,7 +701,7 @@ function unlockMeeting() {
 
 function generateAi(tier: AiTier = 'auto') {
     if (props.meeting.confidentiality === 'secret' && !aiConsent.value) {
-        if (!window.confirm('Notulen ini rahasia. Setujui pemrosesan AI secara eksplisit?')) {
+        if (!window.confirm(t('meetings.show.aiConfirm'))) {
             return;
         }
 
@@ -496,7 +719,7 @@ function summaryToText(summary: Summary): string {
     }
 
     if (summary.content.poin?.length) {
-        lines.push('', 'Poin utama');
+        lines.push('', t('meetings.show.aiPoints'));
 
         for (const point of summary.content.poin) {
             lines.push(`- ${point}`);
@@ -504,7 +727,7 @@ function summaryToText(summary: Summary): string {
     }
 
     if (summary.content.keputusan?.length) {
-        lines.push('', 'Keputusan');
+        lines.push('', t('meetings.show.aiDecisions'));
 
         for (const decision of summary.content.keputusan) {
             lines.push(`- ${decision}`);
@@ -512,7 +735,7 @@ function summaryToText(summary: Summary): string {
     }
 
     if (summary.content.action_items?.length) {
-        lines.push('', 'Tindak lanjut');
+        lines.push('', t('meetings.show.aiActions'));
 
         for (const item of summary.content.action_items) {
             const owner = item.pic_name ?? item.division_name;
@@ -607,6 +830,7 @@ function addTask() {
                     division_id: '',
                     due_date: '',
                     response_hours: '24',
+                    priority: 'medium',
                     status: 'new',
                 });
             },
@@ -623,6 +847,7 @@ function startEditTask(task: ActionItem) {
         division_id: task.division?.id ? String(task.division.id) : '',
         due_date: task.due_date ? String(task.due_date).slice(0, 10) : '',
         response_hours: String(task.response_hours ?? 24),
+        priority: task.priority ?? 'medium',
         status: task.status,
     });
 }
@@ -643,9 +868,9 @@ function saveEditTask(task: ActionItem) {
 function deleteTask(task: ActionItem) {
     askConfirm(
         {
-            title: 'Hapus Tindak lanjut?',
-            description: `"${task.title}" akan dihapus dari dokumen ini. Tindakan ini tidak dapat dibatalkan.`,
-            label: 'Hapus Tindak lanjut',
+            title: t('meetings.show.deleteTaskTitle'),
+            description: t('meetings.show.deleteTaskBody', { title: task.title }),
+            label: t('meetings.show.deleteTaskLabel'),
             tone: 'danger',
         },
         () => router.delete(route('action-items.destroy', task.id), { preserveScroll: true }),
@@ -688,9 +913,9 @@ function uploadAttachment() {
 function deleteAttachment(attachment: Attachment) {
     askConfirm(
         {
-            title: 'Hapus lampiran?',
-            description: `"${attachment.original_name}" akan dihapus dari dokumen ini. Tindakan ini tidak dapat dibatalkan.`,
-            label: 'Hapus lampiran',
+            title: t('meetings.show.deleteAttachmentTitle'),
+            description: t('meetings.show.deleteAttachmentBody', { name: attachment.original_name }),
+            label: t('meetings.show.deleteAttachmentLabel'),
             tone: 'danger',
         },
         () => router.delete(route('attachments.destroy', attachment.id), { preserveScroll: true }),
@@ -700,9 +925,9 @@ function deleteAttachment(attachment: Attachment) {
 function restoreVersion(version: Version) {
     askConfirm(
         {
-            title: `Pulihkan versi ${version.version}?`,
-            description: 'Isi dokumen saat ini akan diganti dengan isi versi tersebut. Buat salinan bila perlu.',
-            label: 'Pulihkan versi',
+            title: t('meetings.show.restoreTitle', { n: version.version }),
+            description: t('meetings.show.restoreBody'),
+            label: t('meetings.show.restoreLabel'),
             tone: 'danger',
         },
         () => router.post(route('meetings.versions.restore', { meeting: props.meeting.id, version: version.id }), {}, { preserveScroll: true }),
@@ -714,73 +939,162 @@ function restoreVersion(version: Version) {
     <Head :title="props.meeting.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.meeting.title">
                 <template #actions>
-                    <Button v-if="props.can.share" variant="outline" @click="openShare">
-                        <Share2 class="size-4" />
-                        {{ t('meetings.detail.share') }}
-                    </Button>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button variant="outline">
-                                <Download class="size-4" />
-                                {{ t('meetings.detail.export') }}
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-52">
-                            <DropdownMenuItem as-child>
-                                <a
-                                    :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
-                                    target="_blank"
-                                    rel="noopener"
-                                    class="flex w-full items-center gap-2"
+                    <div class="flex w-full items-center gap-2 xl:hidden">
+                        <Button v-if="props.can.finalize && props.meeting.status === 'draft'" class="flex-1" @click="finalize">
+                            <CheckCircle2 class="size-4" />
+                            {{ t('meetings.detail.finalize') }}
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger as-child>
+                                <Button variant="outline" class="flex-1">
+                                    <MoreHorizontal class="size-4" />
+                                    {{ t('common.actions') }}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" class="w-56">
+                                <DropdownMenuItem v-if="canPushTracko" @click="trackoDialogOpen = true">
+                                    <Send class="size-4" />
+                                    {{ t('meetings.show.pushTracko') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem v-if="props.meeting.tracko_card_url" as-child>
+                                    <a
+                                        :href="props.meeting.tracko_card_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="flex w-full items-center gap-2"
+                                    >
+                                        <ExternalLink class="size-4" />
+                                        Di Tracko
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem v-if="props.can.share" @click="openShare">
+                                    <Share2 class="size-4" />
+                                    {{ t('meetings.detail.share') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem as-child>
+                                    <a
+                                        :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="flex w-full items-center gap-2"
+                                    >
+                                        <Printer class="size-4" />
+                                        Cetak
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem as-child>
+                                    <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
+                                        <Download class="size-4" />
+                                        PDF
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem as-child>
+                                    <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
+                                        <Download class="size-4" />
+                                        Word (.docx)
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem v-if="props.can.update" as-child>
+                                    <Link :href="route('meetings.edit', props.meeting.id)" class="flex w-full items-center gap-2">
+                                        <Pencil class="size-4" />
+                                        {{ t('meetings.detail.edit') }}
+                                    </Link>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    v-if="
+                                        (props.meeting.status === 'final' && props.can.lock) ||
+                                        (props.meeting.status === 'locked' && props.can.unlock)
+                                    "
+                                    @click="props.meeting.status === 'final' ? lockMeeting() : unlockMeeting()"
                                 >
-                                    <Printer class="size-4" />
-                                    Cetak
-                                </a>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem as-child>
-                                <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
+                                    <Lock class="size-4" />
+                                    {{ props.meeting.status === 'final' ? t('meetings.show.lock') : t('meetings.show.unlock') }}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
+
+                    <div class="hidden flex-wrap items-center justify-end gap-2 xl:flex">
+                        <Button v-if="canPushTracko" variant="outline" @click="trackoDialogOpen = true">
+                            <Send class="size-4" />
+                            {{ t('meetings.show.pushTracko') }}
+                        </Button>
+                        <Button v-if="props.meeting.tracko_card_url" as-child variant="outline">
+                            <a :href="props.meeting.tracko_card_url" target="_blank" rel="noopener noreferrer">
+                                <ExternalLink class="size-4" />
+                                {{ t('meetings.show.inTracko') }}
+                            </a>
+                        </Button>
+                        <Button v-if="props.can.share" variant="outline" @click="openShare">
+                            <Share2 class="size-4" />
+                            {{ t('meetings.detail.share') }}
+                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger as-child>
+                                <Button variant="outline">
                                     <Download class="size-4" />
-                                    PDF
-                                </a>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem as-child>
-                                <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
-                                    <Download class="size-4" />
-                                    Word (.docx)
-                                </a>
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                    <Button v-if="props.can.update" as-child variant="outline">
-                        <Link :href="route('meetings.edit', props.meeting.id)">
-                            <Pencil class="size-4" />
-                            {{ t('meetings.detail.edit') }}
-                        </Link>
-                    </Button>
-                    <Button v-if="props.can.finalize && props.meeting.status === 'draft'" @click="finalize">
-                        <CheckCircle2 class="size-4" />
-                        {{ t('meetings.detail.finalize') }}
-                    </Button>
-                    <DropdownMenu v-if="user.role === 'admin' && ['final', 'locked'].includes(props.meeting.status)">
-                        <DropdownMenuTrigger as-child>
-                            <Button variant="ghost" size="icon" aria-label="Aksi dokumen lainnya">
-                                <MoreHorizontal class="size-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-48">
-                            <DropdownMenuItem v-if="props.meeting.status === 'final'" @click="lockMeeting">
-                                <Lock class="size-4" />
-                                Kunci dokumen
-                            </DropdownMenuItem>
-                            <DropdownMenuItem v-else @click="unlockMeeting">
-                                <Unlock class="size-4" />
-                                Buka kunci
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                                    {{ t('meetings.detail.export') }}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" class="w-52">
+                                <DropdownMenuItem as-child>
+                                    <a
+                                        :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="flex w-full items-center gap-2"
+                                    >
+                                        <Printer class="size-4" />
+                                        Cetak
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem as-child>
+                                    <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
+                                        <Download class="size-4" />
+                                        PDF
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem as-child>
+                                    <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
+                                        <Download class="size-4" />
+                                        Word (.docx)
+                                    </a>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                        <Button v-if="props.can.update" as-child variant="outline">
+                            <Link :href="route('meetings.edit', props.meeting.id)">
+                                <Pencil class="size-4" />
+                                {{ t('meetings.detail.edit') }}
+                            </Link>
+                        </Button>
+                        <Button v-if="props.can.finalize && props.meeting.status === 'draft'" @click="finalize">
+                            <CheckCircle2 class="size-4" />
+                            {{ t('meetings.detail.finalize') }}
+                        </Button>
+                        <DropdownMenu
+                            v-if="(props.meeting.status === 'final' && props.can.lock) || (props.meeting.status === 'locked' && props.can.unlock)"
+                        >
+                            <DropdownMenuTrigger as-child>
+                                <Button variant="ghost" size="icon" :aria-label="t('meetings.show.moreActions')">
+                                    <MoreHorizontal class="size-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" class="w-48">
+                                <DropdownMenuItem v-if="props.meeting.status === 'final'" @click="lockMeeting">
+                                    <Lock class="size-4" />
+                                    {{ t('meetings.show.lock') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem v-else @click="unlockMeeting">
+                                    <Unlock class="size-4" />
+                                    {{ t('meetings.show.unlock') }}
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
                 </template>
             </PageHeader>
 
@@ -798,12 +1112,54 @@ function restoreVersion(version: Version) {
                     {{ meetingTypeLabels[props.meeting.meeting_type] }}
                 </span>
                 <span v-if="props.meeting.nomor_notulensi" class="text-xs text-muted-foreground">
-                    Nomor: <span class="font-medium text-foreground">{{ props.meeting.nomor_notulensi }}</span>
+                    {{ t('meetings.show.numberLabel') }}
+                    <span class="font-medium text-foreground">{{ props.meeting.nomor_notulensi }}</span>
                 </span>
                 <span v-if="props.meeting.approved_by" class="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <CheckCircle2 class="size-3.5 text-success" />
-                    Difinalkan oleh {{ props.meeting.approved_by.name }} · {{ formatDateTime(props.meeting.finalized_at) }}
+                    {{ t('meetings.show.finalizedBy', { name: props.meeting.approved_by.name, date: formatDateTime(props.meeting.finalized_at) }) }}
                 </span>
+            </div>
+
+            <div
+                v-if="trackoBannerVisible"
+                class="flex flex-col gap-3 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+                :class="
+                    trackoStatus === 'failed' || trackoStatusDetails?.is_stale
+                        ? 'border-destructive/30 bg-destructive/10'
+                        : trackoStatus === 'partial'
+                          ? 'border-warning/30 bg-warning-soft'
+                          : 'border-border bg-muted/30'
+                "
+            >
+                <div class="flex items-start gap-2">
+                    <Loader2 v-if="trackoProcessing" class="mt-0.5 size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+                    <AlertTriangle v-else class="mt-0.5 size-4 text-warning-strong" aria-hidden="true" />
+                    <div>
+                        <p class="font-medium">{{ trackoStatusLabel }}</p>
+                        <p class="text-xs text-muted-foreground">{{ trackoStatusDescription }}</p>
+                        <p v-if="trackoStatusDetails?.errors.length" class="mt-1 text-xs text-muted-foreground">
+                            {{
+                                trackoStatusDetails.errors
+                                    .map((item) => item.name)
+                                    .slice(0, 3)
+                                    .join(', ')
+                            }}
+                            <span v-if="trackoStatusDetails.errors.length > 3">{{
+                                t('meetings.show.moreItems', { n: trackoStatusDetails.errors.length - 3 })
+                            }}</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                    <Button v-if="trackoStatusDetails?.tracko_card_url" as-child variant="outline" size="sm">
+                        <a :href="trackoStatusDetails.tracko_card_url" target="_blank" rel="noopener noreferrer">
+                            <ExternalLink class="size-3.5" />
+                            {{ t('meetings.show.inTracko') }}
+                        </a>
+                    </Button>
+                    <Button v-if="canRetryTracko" variant="outline" size="sm" @click="retryTracko">{{ t('meetings.show.retry') }}</Button>
+                </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
@@ -821,17 +1177,39 @@ function restoreVersion(version: Version) {
                 </span>
                 <span class="inline-flex items-center gap-2">
                     <AvatarGroup :people="participants" :max="5" size="xs" />
-                    <span>{{ participants.length }} peserta</span>
+                    <span>{{ t('meetings.show.participantsCount', { n: participants.length }) }}</span>
                 </span>
                 <span class="inline-flex items-center gap-1.5">
                     <UserRound class="size-4" aria-hidden="true" />
-                    {{ props.meeting.document_type === 'meeting' ? 'Notulis' : 'Pembuat' }} {{ props.meeting.creator?.name ?? '-' }}
+                    {{ props.meeting.document_type === 'meeting' ? t('meetings.show.notetaker') : t('meetings.show.creator') }}
+                    {{ notetakerName }}
                 </span>
             </div>
 
-            <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div
+                id="meeting-tabs"
+                class="sticky top-14 z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 backdrop-blur-md md:top-16 xl:hidden"
+            >
+                <div class="flex flex-wrap gap-1.5 py-2" role="tablist" :aria-label="t('meetings.detail.summary')">
+                    <button
+                        v-for="tab in meetingTabs"
+                        :key="tab.key"
+                        type="button"
+                        role="tab"
+                        class="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-fast active:bg-accent"
+                        :class="activeTab === tab.key ? 'bg-primary text-primary-foreground' : 'bg-muted/70 text-muted-foreground'"
+                        :aria-selected="activeTab === tab.key"
+                        @click="selectTab(tab.key)"
+                    >
+                        <component :is="tab.icon" class="size-4" aria-hidden="true" />
+                        {{ tab.label }}
+                    </button>
+                </div>
+            </div>
+
+            <div id="meeting-tab-content" class="grid scroll-mt-28 items-start gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
                 <div class="flex min-w-0 flex-col gap-6">
-                    <section class="order-1 space-y-2 xl:order-2">
+                    <section class="order-1 space-y-2 xl:order-2" :class="tabClass('content')">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h2 class="flex items-center gap-2 text-base font-semibold">
                                 <FileText class="size-4 text-muted-foreground" />
@@ -844,20 +1222,18 @@ function restoreVersion(version: Version) {
                         </div>
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4">
                             <SignatureBlock
-                                :creator-name="props.meeting.creator?.name ?? '-'"
-                                :approver-name="props.meeting.approver?.name ?? (props.signatures.approver?.name ?? 'Pimpinan Rapat')"
+                                :creator-name="notetakerName"
+                                :approver-name="props.meeting.approver?.name ?? props.signatures.approver?.name ?? t('minutes.chair')"
                                 :creator-signature="props.signatures.creator ?? null"
                                 :approver-signature="props.signatures.approver ?? null"
                             />
                         </div>
                     </section>
 
-                    <Card v-if="props.meeting.confidentiality === 'secret' && props.can.changeConfidentiality">
+                    <Card v-if="props.meeting.confidentiality === 'secret' && props.can.changeConfidentiality" :class="tabClass('content')">
                         <CardHeader>
-                            <CardTitle class="text-base">Admin khusus dokumen</CardTitle>
-                            <p class="text-sm text-muted-foreground">
-                                Hanya admin yang dipilih di sini yang dapat membuka notulen secret ini selain peserta dan pembuat.
-                            </p>
+                            <CardTitle class="text-base">{{ t('meetings.show.documentAdminsTitle') }}</CardTitle>
+                            <p class="text-sm text-muted-foreground">{{ t('meetings.show.documentAdminsBody') }}</p>
                         </CardHeader>
                         <CardContent>
                             <form class="space-y-3" @submit.prevent="saveDocumentAdmins">
@@ -867,23 +1243,33 @@ function restoreVersion(version: Version) {
                                         :key="admin.id"
                                         class="flex items-center gap-2 rounded-md border border-border/70 px-3 py-2 text-sm"
                                     >
-                                        <input v-model="adminForm.admin_ids" type="checkbox" :value="String(admin.id)" class="size-4 rounded border-input accent-primary" />
+                                        <input
+                                            v-model="adminForm.admin_ids"
+                                            type="checkbox"
+                                            :value="String(admin.id)"
+                                            class="size-4 rounded border-input accent-primary"
+                                        />
                                         {{ admin.name }}
                                     </label>
                                 </div>
-                                <Button type="submit" size="sm" :loading="adminForm.processing">Simpan admin dokumen</Button>
+                                <Button type="submit" size="sm" :loading="adminForm.processing">{{ t('meetings.show.saveAdmins') }}</Button>
                             </form>
                         </CardContent>
                     </Card>
 
-                    <section class="order-2 overflow-hidden rounded-xl border border-ai-border/80 bg-ai-soft/60 xl:order-1" aria-labelledby="ai-summary-heading">
+                    <section
+                        class="order-2 overflow-hidden rounded-xl border border-ai-border/80 bg-ai-soft/60 xl:order-1"
+                        :class="tabClass('ai')"
+                        aria-labelledby="ai-summary-heading"
+                    >
                         <div class="flex flex-col gap-4 border-b border-ai-border/70 p-4 md:flex-row md:items-start md:justify-between md:p-5">
                             <div class="flex gap-3">
                                 <ScanText class="mt-0.5 size-4 shrink-0 text-ai" aria-hidden="true" />
                                 <div>
                                     <div class="flex flex-wrap items-center gap-2">
                                         <h2 id="ai-summary-heading" class="text-base font-semibold">{{ t('ai.title') }}</h2>
-                                        <span class="rounded-md bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/70"
+                                        <span
+                                            class="rounded-md bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/70"
                                             >{{ t('ai.draft') }}</span
                                         >
                                     </div>
@@ -895,7 +1281,7 @@ function restoreVersion(version: Version) {
                             <div class="flex shrink-0 flex-wrap items-center gap-2">
                                 <Button v-if="hasPendingAiSummary" variant="outline" size="sm" disabled>
                                     <Loader2 class="size-4 animate-spin motion-reduce:animate-none" />
-                                    Memproses
+                                    {{ t('meetings.show.processing') }}
                                 </Button>
                                 <DropdownMenu v-else-if="canGenerate">
                                     <DropdownMenuTrigger as-child>
@@ -906,12 +1292,12 @@ function restoreVersion(version: Version) {
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end" class="w-64">
                                         <DropdownMenuItem class="flex-col items-start gap-0.5" @click="generateAi('auto')">
-                                            <span class="font-medium">Auto · DeepSeek 4.1 Flash</span>
-                                            <span class="text-xs text-muted-foreground">Cepat dan hemat untuk resume harian</span>
+                                            <span class="font-medium">{{ t('meetings.show.aiAuto') }}</span>
+                                            <span class="text-xs text-muted-foreground">{{ t('meetings.show.aiAutoDesc') }}</span>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem class="flex-col items-start gap-0.5" @click="generateAi('expert')">
-                                            <span class="font-medium">Expert · GPT-6.1 Sol</span>
-                                            <span class="text-xs text-muted-foreground">Analisis lebih mendalam untuk rapat penting</span>
+                                            <span class="font-medium">{{ t('meetings.show.aiExpert') }}</span>
+                                            <span class="text-xs text-muted-foreground">{{ t('meetings.show.aiExpertDesc') }}</span>
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
@@ -927,14 +1313,14 @@ function restoreVersion(version: Version) {
                                             ? t('meetings.detail.secretOff')
                                             : canGenerate
                                               ? t('ai.emptyBody')
-                                              : 'Resume belum tersedia untuk dokumen ini.'
+                                              : t('meetings.show.aiUnavailable')
                                     }}
                                 </p>
                             </div>
 
                             <article v-for="summary in aiSummaries" :key="summary.id" class="rounded-lg bg-card p-4 ring-1 ring-border/60">
                                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                                    <span class="font-medium text-ai">Versi {{ summary.version }}</span>
+                                    <span class="font-medium text-ai">{{ t('meetings.show.aiVersion', { n: summary.version }) }}</span>
                                     <span aria-hidden="true">·</span>
                                     <span>{{ summaryStatusLabels[summary.status] ?? summary.status }}</span>
                                     <span aria-hidden="true">·</span>
@@ -946,7 +1332,7 @@ function restoreVersion(version: Version) {
                                 <div v-if="['queued', 'processing'].includes(summary.generation_status)" class="mt-3 space-y-2" aria-live="polite">
                                     <p class="flex items-center gap-2 text-xs text-muted-foreground">
                                         <Loader2 class="size-3.5 animate-spin motion-reduce:animate-none" />
-                                        Sedang membuat resume
+                                        {{ t('meetings.show.aiGenerating') }}
                                     </p>
                                     <Skeleton class="h-3 w-full" />
                                     <Skeleton class="h-3 w-5/6" />
@@ -957,13 +1343,13 @@ function restoreVersion(version: Version) {
                                     v-if="summary.generation_status === 'failed'"
                                     class="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
                                 >
-                                    Gagal membuat resume: {{ summary.error_message ?? 'Layanan AI tidak tersedia.' }}
+                                    {{ t('meetings.show.aiFailed', { error: summary.error_message ?? t('meetings.show.aiErrorFallback') }) }}
                                 </p>
 
                                 <p v-if="summary.content.ringkasan" class="mt-3 text-sm leading-7 text-foreground">{{ summary.content.ringkasan }}</p>
 
                                 <div v-if="summary.content.poin?.length" class="mt-4">
-                                    <p class="text-xs font-semibold text-foreground">Poin utama</p>
+                                    <p class="text-xs font-semibold text-foreground">{{ t('meetings.show.aiPoints') }}</p>
                                     <ul class="mt-2 space-y-1.5">
                                         <li v-for="(point, index) in summary.content.poin" :key="index" class="flex gap-2 text-sm leading-6">
                                             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-ai" aria-hidden="true"></span>
@@ -973,7 +1359,7 @@ function restoreVersion(version: Version) {
                                 </div>
 
                                 <div v-if="summary.content.keputusan?.length" class="mt-4">
-                                    <p class="text-xs font-semibold text-foreground">Keputusan</p>
+                                    <p class="text-xs font-semibold text-foreground">{{ t('meetings.show.aiDecisions') }}</p>
                                     <ul class="mt-2 space-y-1.5">
                                         <li v-for="(decision, index) in summary.content.keputusan" :key="index" class="flex gap-2 text-sm leading-6">
                                             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-ai" aria-hidden="true"></span>
@@ -983,7 +1369,7 @@ function restoreVersion(version: Version) {
                                 </div>
 
                                 <div v-if="summary.content.action_items?.length" class="mt-4">
-                                    <p class="text-xs font-semibold text-foreground">Usulan Tindak lanjut</p>
+                                    <p class="text-xs font-semibold text-foreground">{{ t('meetings.show.aiActions') }}</p>
                                     <ul class="mt-2 space-y-1.5">
                                         <li v-for="(item, index) in summary.content.action_items" :key="index" class="flex gap-2 text-sm leading-6">
                                             <span class="mt-2 size-1.5 shrink-0 rounded-full bg-ai" aria-hidden="true"></span>
@@ -993,9 +1379,11 @@ function restoreVersion(version: Version) {
                                 </div>
 
                                 <p v-if="summary.sources?.length" class="mt-4 flex flex-wrap gap-x-1 text-xs text-muted-foreground">
-                                    <span>Sumber:</span>
+                                    <span>{{ t('meetings.show.aiSources') }}</span>
                                     <template v-for="(source, index) in summary.sources" :key="source.meeting_id">
-                                        <a v-if="source.url" :href="source.url" class="font-medium text-primary underline underline-offset-2">{{ source.title }}</a>
+                                        <a v-if="source.url" :href="source.url" class="font-medium text-primary underline underline-offset-2">{{
+                                            source.title
+                                        }}</a>
                                         <span v-else>{{ source.title }}</span>
                                         <span v-if="index < summary.sources.length - 1" aria-hidden="true">,</span>
                                     </template>
@@ -1005,35 +1393,40 @@ function restoreVersion(version: Version) {
                                     v-if="summary.status === 'draft' && summary.generation_status === 'completed' && canManage"
                                     class="mt-4 flex flex-wrap gap-2"
                                 >
-                                    <Button size="sm" @click="approveSummary(summary)">Setujui</Button>
-                                    <Button size="sm" variant="outline" @click="rejectSummary(summary)">Tolak</Button>
+                                    <Button size="sm" @click="approveSummary(summary)">{{ t('meetings.show.approve') }}</Button>
+                                    <Button size="sm" variant="outline" @click="rejectSummary(summary)">{{ t('meetings.show.reject') }}</Button>
                                 </div>
 
                                 <div
-                                    v-if="summary.status === 'approved' && summary.generation_status === 'completed' && canManage && summary.content.action_items?.length"
+                                    v-if="
+                                        summary.status === 'approved' &&
+                                        summary.generation_status === 'completed' &&
+                                        canManage &&
+                                        summary.content.action_items?.length
+                                    "
                                     class="mt-4"
                                 >
-                                    <Button size="sm" variant="outline" @click="applySummaryActions(summary)">
-                                        Terapkan Tindak lanjut
-                                    </Button>
+                                    <Button size="sm" variant="outline" @click="applySummaryActions(summary)">{{
+                                        t('meetings.show.applyActions')
+                                    }}</Button>
                                 </div>
 
                                 <div v-if="summary.generation_status === 'completed' && summary.content.ringkasan" class="mt-4 flex justify-end">
                                     <Button size="sm" variant="ghost" @click="copySummary(summary)">
                                         <Check v-if="copiedSummaryId === summary.id" class="size-4" />
                                         <Copy v-else class="size-4" />
-                                        {{ copiedSummaryId === summary.id ? 'Tersalin' : 'Salin resume' }}
+                                        {{ copiedSummaryId === summary.id ? t('meetings.show.copied') : t('meetings.show.copy') }}
                                     </Button>
                                 </div>
                             </article>
                         </div>
                     </section>
 
-                    <Card class="order-3 border-border/80 shadow-none">
+                    <Card class="order-3 border-border/80 shadow-none" :class="tabClass('summary')">
                         <CardHeader class="flex-row items-start justify-between gap-3">
                             <div>
                                 <CardTitle class="text-base">{{ t('meetings.detail.decisions') }}</CardTitle>
-                                <p class="text-sm text-muted-foreground">Hasil yang disepakati dalam dokumen ini.</p>
+                                <p class="text-sm text-muted-foreground">{{ t('meetings.show.decisionsHint') }}</p>
                             </div>
                             <span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{
                                 props.meeting.decisions.length
@@ -1047,14 +1440,14 @@ function restoreVersion(version: Version) {
                             >
                                 <div class="space-y-1.5">
                                     <label for="decision-content" class="text-sm font-medium">
-                                        {{ editingDecisionId ? 'Sunting keputusan' : 'Tambah keputusan' }}
+                                        {{ editingDecisionId ? t('meetings.show.editDecision') : t('meetings.show.addDecision') }}
                                     </label>
                                     <textarea
                                         id="decision-content"
                                         v-model="decisionForm.content"
                                         rows="2"
                                         required
-                                        placeholder="Tuliskan keputusan rapat..."
+                                        :placeholder="t('meetings.show.decisionPlaceholder')"
                                         class="w-full rounded-md border border-input bg-card px-3 py-2 text-sm leading-6 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     />
                                     <p v-if="decisionForm.errors.content" class="text-xs font-medium text-destructive">
@@ -1062,25 +1455,27 @@ function restoreVersion(version: Version) {
                                     </p>
                                 </div>
                                 <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
-                                    <Select id="decision-topic" v-model="decisionForm.topic_id" aria-label="Topik keputusan">
-                                        <option value="">Tanpa topik</option>
+                                    <Select id="decision-topic" v-model="decisionForm.topic_id" :aria-label="t('meetings.show.decisionTopicAria')">
+                                        <option value="">{{ t('meetings.show.noTopic') }}</option>
                                         <option v-for="topic in props.topics ?? []" :key="topic.id" :value="String(topic.id)">
                                             #{{ topic.name }}
                                         </option>
                                     </Select>
-                                    <Input v-model="decisionForm.decided_at" type="date" aria-label="Tanggal keputusan" />
+                                    <Input v-model="decisionForm.decided_at" type="date" :aria-label="t('meetings.show.decisionDateAria')" />
                                     <div class="flex gap-2">
                                         <Button type="submit" size="sm" :loading="decisionForm.processing">
-                                            {{ editingDecisionId ? 'Simpan' : 'Tambah' }}
+                                            {{ editingDecisionId ? t('meetings.show.save') : t('meetings.show.add') }}
                                         </Button>
                                         <Button v-if="editingDecisionId" type="button" size="sm" variant="outline" @click="resetDecisionForm">
-                                            Batal
+                                            {{ t('meetings.show.cancel') }}
                                         </Button>
                                     </div>
                                 </div>
                             </form>
 
-                            <p v-if="props.meeting.decisions.length === 0" class="text-sm text-muted-foreground">Belum ada keputusan tercatat.</p>
+                            <p v-if="props.meeting.decisions.length === 0" class="text-sm text-muted-foreground">
+                                {{ t('meetings.show.noDecisions') }}
+                            </p>
                             <ol v-else class="relative space-y-4 border-l border-border pl-5">
                                 <li v-for="decision in props.meeting.decisions" :key="decision.id" class="relative">
                                     <span
@@ -1097,21 +1492,21 @@ function restoreVersion(version: Version) {
                                             size="sm"
                                             variant="ghost"
                                             class="h-7 px-2 text-xs"
-                                            :aria-label="`Sunting keputusan: ${decision.content}`"
+                                            :aria-label="t('meetings.show.editDecisionAria', { title: decision.content })"
                                             @click="editDecision(decision)"
                                         >
                                             <Pencil class="size-3.5" />
-                                            Sunting
+                                            {{ t('meetings.show.editDecision') }}
                                         </Button>
                                         <Button
                                             size="sm"
                                             variant="ghost"
                                             class="h-7 px-2 text-xs text-destructive"
-                                            :aria-label="`Hapus keputusan: ${decision.content}`"
+                                            :aria-label="t('meetings.show.deleteDecisionAria', { title: decision.content })"
                                             @click="deleteDecision(decision)"
                                         >
                                             <Trash2 class="size-3.5" />
-                                            Hapus
+                                            {{ t('meetings.show.deleteDecisionLabel') }}
                                         </Button>
                                     </div>
                                 </li>
@@ -1119,12 +1514,12 @@ function restoreVersion(version: Version) {
                         </CardContent>
                     </Card>
 
-                    <Card id="action-items" class="order-4 scroll-mt-24 border-border/80 shadow-none">
+                    <Card id="action-items" class="order-4 scroll-mt-24 border-border/80 shadow-none" :class="tabClass('tasks')">
                         <CardHeader class="gap-3">
                             <div class="flex flex-row items-start justify-between gap-3">
                                 <div>
                                     <CardTitle class="text-base">{{ t('meetings.detail.followUps') }}</CardTitle>
-                                    <p class="text-sm text-muted-foreground">PIC dan tenggat wajib sebelum finalisasi.</p>
+                                    <p class="text-sm text-muted-foreground">{{ t('meetings.show.followUpsHint') }}</p>
                                 </div>
                                 <span class="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
                                     {{ doneTaskCount }}/{{ props.meeting.action_items.length }}
@@ -1137,7 +1532,7 @@ function restoreVersion(version: Version) {
                                     :aria-valuenow="taskProgress"
                                     aria-valuemin="0"
                                     aria-valuemax="100"
-                                    aria-label="Progres Tindak lanjut"
+                                    :aria-label="t('meetings.show.followUpsProgressAria')"
                                 >
                                     <div
                                         class="h-full origin-left rounded-full bg-success transition-transform duration-popover ease-ui motion-reduce:transition-none"
@@ -1154,44 +1549,62 @@ function restoreVersion(version: Version) {
                                 @submit.prevent="addTask"
                             >
                                 <div class="xl:col-span-2">
-                                    <label for="task-title" class="sr-only">Judul tugas</label>
-                                    <Input id="task-title" v-model="taskForm.title" required placeholder="Tugas baru" />
+                                    <label for="task-title" class="sr-only">{{ t('meetings.show.taskTitle') }}</label>
+                                    <Input id="task-title" v-model="taskForm.title" required :placeholder="t('meetings.show.add')" />
                                 </div>
                                 <div class="xl:col-span-2">
-                                    <label for="task-description" class="sr-only">Deskripsi tugas</label>
-                                    <Input id="task-description" v-model="taskForm.description" placeholder="Deskripsi singkat (opsional)" />
+                                    <label for="task-description" class="sr-only">{{ t('meetings.show.taskDescription') }}</label>
+                                    <Input
+                                        id="task-description"
+                                        v-model="taskForm.description"
+                                        :placeholder="t('meetings.show.taskDescriptionPlaceholder')"
+                                    />
                                 </div>
                                 <div>
-                                    <label for="task-pic" class="sr-only">PIC</label>
+                                    <label for="task-pic" class="sr-only">{{ t('meetings.show.pic') }}</label>
                                     <Select id="task-pic" v-model="taskForm.pic_id">
-                                        <option value="">PIC</option>
-                                        <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">{{ person.name }}</option>
+                                        <option value="">{{ t('meetings.show.pic') }}</option>
+                                        <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">
+                                            {{ person.name }}{{ person.job_title ? ` · ${person.job_title}` : '' }}
+                                        </option>
                                     </Select>
                                 </div>
                                 <div>
-                                    <label for="task-division" class="sr-only">Divisi</label>
+                                    <label for="task-division" class="sr-only">{{ t('meetings.show.division') }}</label>
                                     <Select id="task-division" v-model="taskForm.division_id">
-                                        <option value="">Divisi</option>
+                                        <option value="">{{ t('meetings.show.division') }}</option>
                                         <option v-for="division in taskDivisions" :key="division.id" :value="String(division.id)">
                                             {{ division.name }}
                                         </option>
                                     </Select>
                                 </div>
                                 <div>
-                                    <label for="task-due-date" class="sr-only">Tenggat</label>
-                                    <Input id="task-due-date" v-model="taskForm.due_date" type="date" aria-label="Tenggat" />
+                                    <label for="task-priority" class="sr-only">{{ t('meetings.show.priority') }}</label>
+                                    <Select id="task-priority" v-model="taskForm.priority" :aria-label="t('meetings.show.priority')">
+                                        <option value="low">{{ t('labels.actionPriorities.low') }}</option>
+                                        <option value="medium">{{ t('labels.actionPriorities.medium') }}</option>
+                                        <option value="urgent">{{ t('labels.actionPriorities.urgent') }}</option>
+                                    </Select>
                                 </div>
                                 <div>
-                                    <label for="task-response-hours" class="sr-only">Batas respons</label>
-                                    <Select id="task-response-hours" v-model="taskForm.response_hours" aria-label="Batas respons">
-                                        <option v-for="option in responseHourOptions" :key="option.value" :value="option.value">
-                                            Batas respons {{ option.label }}
+                                    <label for="task-due-date" class="sr-only">{{ t('meetings.show.due') }}</label>
+                                    <Input id="task-due-date" v-model="taskForm.due_date" type="date" :aria-label="t('meetings.show.due')" />
+                                </div>
+                                <div>
+                                    <label for="task-response-hours" class="sr-only">{{ t('meetings.show.responseLimit') }}</label>
+                                    <Select id="task-response-hours" v-model="taskForm.response_hours" :aria-label="t('meetings.show.responseLimit')">
+                                        <option v-for="option in responseHourOptions" :key="option" :value="option">
+                                            {{
+                                                t('meetings.show.responseLimitOption', {
+                                                    value: t('quickNotes.composer.hours', { n: option }),
+                                                })
+                                            }}
                                         </option>
                                     </Select>
                                 </div>
                                 <Button type="submit">
                                     <Plus class="size-4" />
-                                    Tambah
+                                    {{ t('meetings.show.add') }}
                                 </Button>
                             </form>
 
@@ -1200,8 +1613,8 @@ function restoreVersion(version: Version) {
                                 class="rounded-lg border border-dashed border-border px-4 py-8 text-center"
                             >
                                 <ListChecks class="mx-auto size-6 text-muted-foreground" aria-hidden="true" />
-                                <p class="mt-2 text-sm font-medium">Belum ada Tindak lanjut</p>
-                                <p class="mt-1 text-xs text-muted-foreground">Tambahkan tugas, PIC, dan tenggat agar tindak lanjut tidak terlewat.</p>
+                                <p class="mt-2 text-sm font-medium">{{ t('meetings.show.noFollowUps') }}</p>
+                                <p class="mt-1 text-xs text-muted-foreground">{{ t('meetings.show.noFollowUpsBody') }}</p>
                             </div>
 
                             <div v-else class="space-y-2">
@@ -1209,69 +1622,88 @@ function restoreVersion(version: Version) {
                                     <div v-if="editingTaskId === task.id" class="space-y-3">
                                         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                                             <div class="xl:col-span-2">
-                                                <label for="edit-task-title" class="sr-only">Judul tugas</label>
+                                                <label for="edit-task-title" class="sr-only">{{ t('meetings.show.taskTitle') }}</label>
                                                 <Input id="edit-task-title" v-model="editTaskForm.title" />
                                             </div>
                                             <div>
-                                                <label for="edit-task-pic" class="sr-only">PIC</label>
+                                                <label for="edit-task-pic" class="sr-only">{{ t('meetings.show.pic') }}</label>
                                                 <Select id="edit-task-pic" v-model="editTaskForm.pic_id">
-                                                    <option value="">PIC</option>
+                                                    <option value="">{{ t('meetings.show.pic') }}</option>
                                                     <option v-for="person in taskUsers" :key="person.id" :value="String(person.id)">
-                                                        {{ person.name }}
+                                                        {{ person.name }}{{ person.job_title ? ` · ${person.job_title}` : '' }}
                                                     </option>
                                                 </Select>
                                             </div>
                                             <div>
-                                                <label for="edit-task-division" class="sr-only">Divisi</label>
+                                                <label for="edit-task-division" class="sr-only">{{ t('meetings.show.division') }}</label>
                                                 <Select id="edit-task-division" v-model="editTaskForm.division_id">
-                                                    <option value="">Divisi</option>
+                                                    <option value="">{{ t('meetings.show.division') }}</option>
                                                     <option v-for="division in taskDivisions" :key="division.id" :value="String(division.id)">
                                                         {{ division.name }}
                                                     </option>
                                                 </Select>
                                             </div>
                                             <div>
-                                                <label for="edit-task-due-date" class="sr-only">Tenggat</label>
+                                                <label for="edit-task-priority" class="sr-only">{{ t('meetings.show.priority') }}</label>
+                                                <Select
+                                                    id="edit-task-priority"
+                                                    v-model="editTaskForm.priority"
+                                                    :aria-label="t('meetings.show.priority')"
+                                                >
+                                                    <option value="low">{{ t('labels.actionPriorities.low') }}</option>
+                                                    <option value="medium">{{ t('labels.actionPriorities.medium') }}</option>
+                                                    <option value="urgent">{{ t('labels.actionPriorities.urgent') }}</option>
+                                                </Select>
+                                            </div>
+                                            <div>
+                                                <label for="edit-task-due-date" class="sr-only">{{ t('meetings.show.due') }}</label>
                                                 <Input id="edit-task-due-date" v-model="editTaskForm.due_date" type="date" />
                                             </div>
                                             <div>
-                                                <label for="edit-task-response-hours" class="sr-only">Batas respons</label>
+                                                <label for="edit-task-response-hours" class="sr-only">{{ t('meetings.show.responseLimit') }}</label>
                                                 <Select
                                                     id="edit-task-response-hours"
                                                     v-model="editTaskForm.response_hours"
-                                                    aria-label="Batas respons"
+                                                    :aria-label="t('meetings.show.responseLimit')"
                                                 >
-                                                    <option v-for="option in responseHourOptions" :key="option.value" :value="option.value">
-                                                        Batas respons {{ option.label }}
+                                                    <option v-for="option in responseHourOptions" :key="option" :value="option">
+                                                        {{
+                                                            t('meetings.show.responseLimitOption', {
+                                                                value: t('quickNotes.composer.hours', { n: option }),
+                                                            })
+                                                        }}
                                                     </option>
                                                 </Select>
                                             </div>
                                             <div>
-                                                <label for="edit-task-status" class="sr-only">Status</label>
+                                                <label for="edit-task-status" class="sr-only">{{ t('tasks.status') }}</label>
                                                 <Select id="edit-task-status" v-model="editTaskForm.status">
-                                                    <option value="new">Baru</option>
-                                                    <option value="in_progress">Berjalan</option>
-                                                    <option value="done">Selesai</option>
-                                                    <option value="cancelled">Dibatalkan</option>
+                                                    <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                                                    <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                                                    <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                                                    <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                                                 </Select>
                                             </div>
                                         </div>
                                         <div class="flex flex-wrap gap-2">
-                                            <Button size="sm" @click="saveEditTask(task)">Simpan</Button>
+                                            <Button size="sm" @click="saveEditTask(task)">{{ t('meetings.show.save') }}</Button>
                                             <Button size="sm" variant="ghost" @click="editingTaskId = null">
                                                 <X class="size-4" />
-                                                Batal
+                                                {{ t('meetings.show.cancel') }}
                                             </Button>
                                         </div>
                                     </div>
 
-                                    <div v-else class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div v-else class="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
                                         <div class="flex min-w-0 gap-3">
                                             <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                                                 <ListChecks class="size-4" aria-hidden="true" />
                                             </span>
                                             <div class="min-w-0">
-                                                <p class="text-sm font-semibold leading-6">{{ task.title }}</p>
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <p class="text-sm font-semibold leading-6">{{ task.title }}</p>
+                                                    <PriorityBadge :value="task.priority" />
+                                                </div>
                                                 <p v-if="task.description" class="mt-0.5 text-xs leading-5 text-muted-foreground">
                                                     {{ task.description }}
                                                 </p>
@@ -1282,7 +1714,10 @@ function restoreVersion(version: Version) {
                                                         >
                                                             {{ initials(task.pic?.name ?? task.pic_name ?? task.division?.name) }}
                                                         </span>
-                                                        {{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? 'Belum ada PIC' }}
+                                                        <span>{{
+                                                            task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('meetings.show.noPic')
+                                                        }}</span>
+                                                        <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
                                                     </span>
                                                     <span v-if="task.division?.name && (task.pic?.name || task.pic_name)">{{
                                                         task.division.name
@@ -1292,7 +1727,8 @@ function restoreVersion(version: Version) {
                                                         :class="task.is_overdue ? 'font-medium text-destructive' : ''"
                                                     >
                                                         <AlertCircle v-if="task.is_overdue" class="size-3.5" aria-hidden="true" />
-                                                        {{ task.is_overdue ? 'Lewat tenggat' : 'Tenggat' }} {{ formatDate(task.due_date) }}
+                                                        {{ task.is_overdue ? t('meetings.show.overdueDue') : t('meetings.show.dueLabel') }}
+                                                        {{ formatDate(task.due_date) }}
                                                     </span>
                                                     <span
                                                         class="inline-flex items-center gap-1"
@@ -1300,10 +1736,17 @@ function restoreVersion(version: Version) {
                                                     >
                                                         <Clock3 class="size-3.5" aria-hidden="true" />
                                                         <template v-if="task.response_due_at">
-                                                            {{ task.is_response_overdue ? 'Lewat batas respons' : 'Batas respons' }}
+                                                            {{
+                                                                task.is_response_overdue
+                                                                    ? t('meetings.show.responseOverdue')
+                                                                    : t('meetings.show.responseDueLabel')
+                                                            }}
                                                             {{ formatDateTime(task.response_due_at) }}
                                                         </template>
-                                                        <template v-else> Batas respons {{ task.response_hours ?? 24 }} jam </template>
+                                                        <template v-else>
+                                                            {{ t('meetings.show.responseDueLabel') }}
+                                                            {{ t('quickNotes.composer.hours', { n: task.response_hours ?? 24 }) }}
+                                                        </template>
                                                     </span>
                                                 </div>
                                             </div>
@@ -1312,20 +1755,23 @@ function restoreVersion(version: Version) {
                                         <div class="flex shrink-0 flex-wrap items-center gap-2">
                                             <Button size="sm" variant="outline" class="h-8" @click="openFeedback(task)">
                                                 <MessageSquare class="size-3.5" aria-hidden="true" />
-                                                {{ task.feedback?.length ?? 0 }} respons
+                                                {{ t('meetings.show.responses', { n: task.feedback?.length ?? 0 }) }}
                                             </Button>
+                                            <TrackoAssignButton v-if="canManage && props.meeting.confidentiality !== 'secret'" :task="task" />
                                             <template v-if="canEditTask(task)">
-                                                <label :for="`task-status-${task.id}`" class="sr-only">Status {{ task.title }}</label>
+                                                <label :for="`task-status-${task.id}`" class="sr-only"
+                                                    >{{ t('tasks.status') }} {{ task.title }}</label
+                                                >
                                                 <Select
                                                     :id="`task-status-${task.id}`"
                                                     :model-value="task.status"
                                                     class="h-8 w-32 text-xs"
                                                     @update:model-value="updateTaskStatus(task, String($event))"
                                                 >
-                                                    <option value="new">Baru</option>
-                                                    <option value="in_progress">Berjalan</option>
-                                                    <option value="done">Selesai</option>
-                                                    <option value="cancelled">Dibatalkan</option>
+                                                    <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                                                    <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                                                    <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                                                    <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                                                 </Select>
                                             </template>
                                             <StatusBadge v-else kind="action" :value="task.status" />
@@ -1335,7 +1781,7 @@ function restoreVersion(version: Version) {
                                                     size="icon"
                                                     variant="ghost"
                                                     class="size-8"
-                                                    :aria-label="`Sunting ${task.title}`"
+                                                    :aria-label="t('meetings.show.editTaskAria', { title: task.title })"
                                                     @click="startEditTask(task)"
                                                 >
                                                     <Pencil class="size-4" />
@@ -1344,7 +1790,7 @@ function restoreVersion(version: Version) {
                                                     size="icon"
                                                     variant="ghost"
                                                     class="size-8"
-                                                    :aria-label="`Hapus ${task.title}`"
+                                                    :aria-label="t('meetings.show.deleteTaskAria', { title: task.title })"
                                                     @click="deleteTask(task)"
                                                 >
                                                     <Trash2 class="size-4" />
@@ -1357,7 +1803,7 @@ function restoreVersion(version: Version) {
                         </CardContent>
                     </Card>
 
-                    <Card class="order-5 border-border/80 shadow-none">
+                    <Card class="order-5 border-border/80 shadow-none" :class="tabClass('attachments')">
                         <CardHeader>
                             <CardTitle class="text-base">{{ t('meetings.detail.attachments') }}</CardTitle>
                         </CardHeader>
@@ -1369,7 +1815,7 @@ function restoreVersion(version: Version) {
                             >
                                 <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                                     <div class="space-y-1.5">
-                                        <span class="text-sm font-medium">Berkas</span>
+                                        <span class="text-sm font-medium">{{ t('meetings.show.file') }}</span>
                                         <div
                                             class="flex min-h-10 flex-wrap items-center gap-2 rounded-md border border-dashed border-border bg-card px-3 py-1.5"
                                         >
@@ -1385,16 +1831,16 @@ function restoreVersion(version: Version) {
                                                 class="inline-flex cursor-pointer items-center gap-2 rounded-sm text-sm font-medium text-primary outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
                                             >
                                                 <Paperclip class="size-4" aria-hidden="true" />
-                                                Pilih berkas
+                                                {{ t('meetings.show.chooseFile') }}
                                             </label>
                                             <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                                                {{ attachmentForm.file?.name ?? 'Belum ada berkas dipilih' }}
+                                                {{ attachmentForm.file?.name ?? t('meetings.show.noFile') }}
                                             </span>
                                             <button
                                                 v-if="attachmentForm.file"
                                                 type="button"
                                                 class="rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                                aria-label="Batalkan berkas"
+                                                :aria-label="t('meetings.show.cancelFile')"
                                                 @click="clearAttachmentFile"
                                             >
                                                 <X class="size-3.5" />
@@ -1403,22 +1849,28 @@ function restoreVersion(version: Version) {
                                     </div>
                                     <Button type="submit">
                                         <FileUp class="size-4" />
-                                        Unggah
+                                        {{ t('meetings.show.upload') }}
                                     </Button>
                                 </div>
                                 <div class="grid gap-2 sm:grid-cols-2">
                                     <div>
-                                        <label for="attachment-url" class="sr-only">Tautan lampiran</label>
+                                        <label for="attachment-url" class="sr-only">{{ t('meetings.show.attachmentUrl') }}</label>
                                         <Input id="attachment-url" v-model="attachmentForm.url" type="url" placeholder="https://" />
                                     </div>
                                     <div>
-                                        <label for="attachment-name" class="sr-only">Nama lampiran</label>
-                                        <Input id="attachment-name" v-model="attachmentForm.name" placeholder="Nama lampiran (opsional)" />
+                                        <label for="attachment-name" class="sr-only">{{ t('meetings.show.attachmentName') }}</label>
+                                        <Input
+                                            id="attachment-name"
+                                            v-model="attachmentForm.name"
+                                            :placeholder="t('meetings.show.attachmentNamePlaceholder')"
+                                        />
                                     </div>
                                 </div>
                             </form>
 
-                            <p v-if="props.meeting.attachments.length === 0" class="text-sm text-muted-foreground">Belum ada lampiran.</p>
+                            <p v-if="props.meeting.attachments.length === 0" class="text-sm text-muted-foreground">
+                                {{ t('meetings.show.noAttachments') }}
+                            </p>
                             <div v-else class="space-y-2">
                                 <div
                                     v-for="attachment in props.meeting.attachments"
@@ -1445,7 +1897,7 @@ function restoreVersion(version: Version) {
                                             size="icon"
                                             variant="ghost"
                                             class="size-8"
-                                            :aria-label="`Hapus ${attachment.original_name}`"
+                                            :aria-label="t('meetings.show.deleteAttachmentAria', { name: attachment.original_name })"
                                             @click="deleteAttachment(attachment)"
                                         >
                                             <Trash2 class="size-4" />
@@ -1458,33 +1910,51 @@ function restoreVersion(version: Version) {
                 </div>
 
                 <aside class="min-w-0 space-y-4">
-                    <Card class="border-border/80 shadow-none">
+                    <Card class="border-border/80 shadow-none max-xl:hidden">
                         <CardHeader class="flex-row items-center justify-between space-y-0 pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <ListChecks class="size-4 text-muted-foreground" aria-hidden="true" />
                                 {{ t('meetings.detail.followUps') }}
                             </CardTitle>
-                            <a href="#action-items" class="text-xs font-medium text-primary hover:underline">Lihat semua</a>
+                            <a href="#action-items" class="text-xs font-medium text-primary hover:underline">{{ t('meetings.show.seeAll') }}</a>
                         </CardHeader>
                         <CardContent class="space-y-3">
                             <div v-if="props.meeting.action_items.length === 0" class="text-sm text-muted-foreground">
-                                Belum ada tindak lanjut.
+                                {{ t('meetings.show.noFollowUps') }}
                             </div>
                             <template v-else>
                                 <div class="flex items-center justify-between text-xs text-muted-foreground">
-                                    <span>{{ openTaskCount }} terbuka · {{ doneTaskCount }} selesai</span>
+                                    <span
+                                        >{{ t('meetings.detail.open', { n: openTaskCount }) }} ·
+                                        {{ t('meetings.detail.done', { n: doneTaskCount }) }}</span
+                                    >
                                     <span class="tabular-nums">{{ taskProgress }}%</span>
                                 </div>
-                                <div class="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" :aria-valuenow="taskProgress" aria-valuemin="0" aria-valuemax="100" aria-label="Progres tindak lanjut">
-                                    <div class="h-full origin-left rounded-full bg-primary transition-transform duration-base" :style="{ transform: `scaleX(${taskProgress / 100})` }"></div>
+                                <div
+                                    class="h-1.5 overflow-hidden rounded-full bg-muted"
+                                    role="progressbar"
+                                    :aria-valuenow="taskProgress"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    :aria-label="t('meetings.show.followUpsProgressAria')"
+                                >
+                                    <div
+                                        class="h-full origin-left rounded-full bg-primary transition-transform duration-base"
+                                        :style="{ transform: `scaleX(${taskProgress / 100})` }"
+                                    ></div>
                                 </div>
                                 <ul class="space-y-2">
                                     <li v-for="task in previewTasks" :key="task.id" class="flex items-start justify-between gap-2 text-sm">
                                         <span class="min-w-0">
                                             <span class="block truncate font-medium">{{ task.title }}</span>
-                                            <span class="block text-xs text-muted-foreground">{{ task.pic?.name ?? task.pic_name ?? 'Belum ada PIC' }}</span>
+                                            <span class="block text-xs text-muted-foreground">{{
+                                                task.pic?.name ?? task.pic_name ?? t('meetings.show.noPic')
+                                            }}</span>
                                         </span>
-                                        <span class="shrink-0 text-xs" :class="task.is_overdue ? 'font-medium text-destructive-strong' : 'text-muted-foreground'">
+                                        <span
+                                            class="shrink-0 text-xs"
+                                            :class="task.is_overdue ? 'font-medium text-destructive-strong' : 'text-muted-foreground'"
+                                        >
                                             {{ formatDate(task.due_date) }}
                                         </span>
                                     </li>
@@ -1493,7 +1963,7 @@ function restoreVersion(version: Version) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card :class="tabClass('summary')">
                         <CardHeader class="pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <Info class="size-4 text-muted-foreground" />
@@ -1506,7 +1976,11 @@ function restoreVersion(version: Version) {
                                     <CalendarClock class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <div class="min-w-0">
                                         <p class="text-xs text-muted-foreground">
-                                            {{ props.meeting.document_type === 'meeting' ? 'Jadwal rapat' : 'Tanggal dokumen' }}
+                                            {{
+                                                props.meeting.document_type === 'meeting'
+                                                    ? t('meetings.show.scheduleMeeting')
+                                                    : t('meetings.show.scheduleDocument')
+                                            }}
                                         </p>
                                         <p class="mt-0.5">{{ formatDateTime(props.meeting.scheduled_at) }}</p>
                                     </div>
@@ -1514,14 +1988,14 @@ function restoreVersion(version: Version) {
                                 <div v-if="props.meeting.location" class="flex gap-3">
                                     <MapPin class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <div class="min-w-0">
-                                        <p class="text-xs text-muted-foreground">Lokasi</p>
+                                        <p class="text-xs text-muted-foreground">{{ t('meetings.show.location') }}</p>
                                         <p class="mt-0.5">{{ props.meeting.location }}</p>
                                     </div>
                                 </div>
                                 <div v-if="props.meeting.meeting_link" class="flex gap-3">
                                     <ExternalLink class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <div class="min-w-0">
-                                        <p class="text-xs text-muted-foreground">Tautan rapat</p>
+                                        <p class="text-xs text-muted-foreground">{{ t('meetings.show.meetingLink') }}</p>
                                         <p class="mt-0.5">
                                             <a
                                                 :href="props.meeting.meeting_link"
@@ -1529,7 +2003,7 @@ function restoreVersion(version: Version) {
                                                 rel="noopener"
                                                 class="break-all text-primary underline underline-offset-2"
                                             >
-                                                Buka tautan
+                                                {{ t('meetings.show.openLink') }}
                                             </a>
                                         </p>
                                     </div>
@@ -1538,28 +2012,30 @@ function restoreVersion(version: Version) {
                                     <UserRound class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <div class="min-w-0">
                                         <p class="text-xs text-muted-foreground">
-                                            {{ props.meeting.document_type === 'meeting' ? 'Notulis' : 'Pembuat' }}
+                                            {{
+                                                props.meeting.document_type === 'meeting' ? t('meetings.show.notetaker') : t('meetings.show.creator')
+                                            }}
                                         </p>
-                                        <p class="mt-0.5">{{ props.meeting.creator?.name ?? '-' }}</p>
+                                        <p class="mt-0.5">{{ notetakerName }}</p>
                                     </div>
                                 </div>
                                 <div>
-                                    <p class="text-xs text-muted-foreground">Divisi</p>
-                                    <p class="mt-0.5">{{ props.meeting.division?.name ?? 'Tanpa divisi' }}</p>
+                                    <p class="text-xs text-muted-foreground">{{ t('meetings.show.division') }}</p>
+                                    <p class="mt-0.5">{{ props.meeting.division?.name ?? t('meetings.show.noDivision') }}</p>
                                 </div>
                                 <div v-if="props.meeting.template">
-                                    <p class="text-xs text-muted-foreground">Template</p>
+                                    <p class="text-xs text-muted-foreground">{{ t('meetings.show.template') }}</p>
                                     <p class="mt-0.5">{{ props.meeting.template.name }}</p>
                                 </div>
                                 <div>
-                                    <p class="text-xs text-muted-foreground">Kerahasiaan</p>
+                                    <p class="text-xs text-muted-foreground">{{ t('meetings.show.confidentiality') }}</p>
                                     <p class="mt-0.5">{{ confidentialityLabels[props.meeting.confidentiality] }}</p>
                                 </div>
                             </div>
                         </CardContent>
                     </Card>
 
-                    <Card v-if="props.meeting.document_type === 'meeting'">
+                    <Card v-if="props.meeting.document_type === 'meeting'" :class="tabClass('summary')">
                         <CardHeader class="pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <PenLine class="size-4 text-muted-foreground" />
@@ -1570,21 +2046,23 @@ function restoreVersion(version: Version) {
                             <MeetingSignaturePanel
                                 :meeting-id="props.meeting.id"
                                 :signatures="props.signatures"
-                                :creator-name="props.meeting.creator?.name ?? '-'"
-                                :approver-name="props.meeting.approver?.name ?? 'Pimpinan Rapat'"
+                                :creator-name="notetakerName"
+                                :approver-name="props.meeting.approver?.name ?? t('minutes.chair')"
                                 :can-sign-creator="props.can.signCreator ?? false"
                                 :can-sign-approver="props.can.signApprover ?? false"
                             />
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card :class="tabClass('participants')">
                         <CardHeader class="flex-row items-center justify-between pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <Users class="size-4 text-muted-foreground" />
                                 {{ t('meetings.detail.participants') }}
                             </CardTitle>
-                            <span class="text-xs text-muted-foreground">{{ presentCount }}/{{ participants.length }} hadir</span>
+                            <span class="text-xs text-muted-foreground">{{
+                                t('meetings.show.presentCount', { present: presentCount, total: participants.length })
+                            }}</span>
                         </CardHeader>
                         <CardContent>
                             <div v-if="participants.length" class="space-y-3">
@@ -1596,23 +2074,26 @@ function restoreVersion(version: Version) {
                                         >
                                             {{ initials(participant.name) }}
                                         </span>
-                                        <Link
-                                            v-if="participant.userId"
-                                            :href="route('people.show', participant.userId)"
-                                            class="min-w-0 flex-1 truncate hover:text-primary hover:underline"
-                                        >
-                                            {{ participant.name }}
-                                        </Link>
-                                        <span v-else class="min-w-0 flex-1 truncate">{{ participant.name }}</span>
+                                        <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                                            <Link
+                                                v-if="participant.userId"
+                                                :href="route('people.show', participant.userId)"
+                                                class="min-w-0 truncate hover:text-primary hover:underline"
+                                            >
+                                                {{ participant.name }}
+                                            </Link>
+                                            <span v-else class="min-w-0 truncate">{{ participant.name }}</span>
+                                            <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                        </div>
                                         <AttendanceBadge :value="participant.attendance" />
                                     </li>
                                 </ul>
                             </div>
-                            <p v-else class="text-sm text-muted-foreground">Belum ada peserta.</p>
+                            <p v-else class="text-sm text-muted-foreground">{{ t('meetings.show.noParticipants') }}</p>
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card :class="tabClass('summary')">
                         <CardHeader class="pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <Tags class="size-4 text-muted-foreground" />
@@ -1625,15 +2106,15 @@ function restoreVersion(version: Version) {
                                     v-for="tag in props.meeting.tags"
                                     :key="tag.id"
                                     :kind="tag.type"
-                                    :label="tag.target_name ?? 'Tanpa nama'"
+                                    :label="tag.target_name ?? t('meetings.show.untitled')"
                                     :href="tagHref(tag)"
                                 />
                             </div>
-                            <p v-else class="text-sm text-muted-foreground">Belum ada tag.</p>
+                            <p v-else class="text-sm text-muted-foreground">{{ t('meetings.show.noTags') }}</p>
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card :class="tabClass('content')">
                         <CardHeader class="pb-3">
                             <CardTitle class="flex items-center gap-2 text-sm">
                                 <History class="size-4 text-muted-foreground" />
@@ -1641,15 +2122,19 @@ function restoreVersion(version: Version) {
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <p v-if="props.meeting.versions.length === 0" class="text-sm text-muted-foreground">Belum ada snapshot versi.</p>
+                            <p v-if="props.meeting.versions.length === 0" class="text-sm text-muted-foreground">
+                                {{ t('meetings.show.noVersions') }}
+                            </p>
                             <div v-else class="space-y-3">
                                 <div v-for="version in props.meeting.versions" :key="version.id" class="flex items-start justify-between gap-3">
                                     <div class="min-w-0">
-                                        <p class="text-sm font-medium">Versi {{ version.version }}</p>
+                                        <p class="text-sm font-medium">{{ t('meetings.show.versionLabel', { n: version.version }) }}</p>
                                         <p class="truncate text-xs text-muted-foreground">{{ version.reason }}</p>
                                         <p class="mt-0.5 text-xs text-muted-foreground">{{ formatDateTime(version.created_at) }}</p>
                                     </div>
-                                    <Button v-if="canManage" size="sm" variant="outline" @click="restoreVersion(version)">Pulihkan</Button>
+                                    <Button v-if="canManage" size="sm" variant="outline" @click="restoreVersion(version)">{{
+                                        t('meetings.show.restore')
+                                    }}</Button>
                                 </div>
                             </div>
                         </CardContent>
@@ -1662,41 +2147,41 @@ function restoreVersion(version: Version) {
             <DialogContent class="sm:max-w-lg">
                 <form class="space-y-4" @submit.prevent="submitShare">
                     <DialogHeader>
-                        <DialogTitle>Bagikan dokumen</DialogTitle>
-                        <DialogDescription>Kirim tautan dan, jika dipilih, salinan PDF ke alamat email penerima.</DialogDescription>
+                        <DialogTitle>{{ t('meetings.show.shareTitle') }}</DialogTitle>
+                        <DialogDescription>{{ t('meetings.show.shareDescription') }}</DialogDescription>
                     </DialogHeader>
 
                     <div class="space-y-1.5">
-                        <label for="share-recipients" class="text-sm font-medium">Email penerima</label>
+                        <label for="share-recipients" class="text-sm font-medium">{{ t('meetings.show.recipients') }}</label>
                         <textarea
                             id="share-recipients"
                             v-model="shareForm.recipients"
                             rows="2"
                             class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            placeholder="nama@perusahaan.com, rekan@perusahaan.com"
+                            :placeholder="t('meetings.show.recipientsPlaceholder')"
                             aria-describedby="share-recipients-hint share-recipients-error"
                         />
-                        <p id="share-recipients-hint" class="text-xs text-muted-foreground">Pisahkan dengan koma. Maksimal 10 penerima.</p>
+                        <p id="share-recipients-hint" class="text-xs text-muted-foreground">{{ t('meetings.show.recipientsHint') }}</p>
                         <p v-if="shareForm.errors.recipients" id="share-recipients-error" class="text-xs font-medium text-destructive">
                             {{ shareForm.errors.recipients }}
                         </p>
                     </div>
 
                     <div class="space-y-1.5">
-                        <label for="share-message" class="text-sm font-medium">Pesan (opsional)</label>
+                        <label for="share-message" class="text-sm font-medium">{{ t('meetings.show.message') }}</label>
                         <textarea
                             id="share-message"
                             v-model="shareForm.message"
                             rows="3"
                             class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            placeholder="Tambahkan catatan untuk penerima"
+                            :placeholder="t('meetings.show.messagePlaceholder')"
                         />
                         <p v-if="shareForm.errors.message" class="text-xs font-medium text-destructive">{{ shareForm.errors.message }}</p>
                     </div>
 
                     <label class="flex items-center gap-2 text-sm">
                         <input v-model="shareForm.include_pdf" type="checkbox" class="size-4 rounded border-input accent-primary" />
-                        Lampirkan salinan PDF
+                        {{ t('meetings.show.includePdf') }}
                     </label>
 
                     <div
@@ -1704,21 +2189,24 @@ function restoreVersion(version: Version) {
                         class="space-y-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning-strong"
                     >
                         <p>
-                            Dokumen ini berlabel <strong>{{ confidentialityLabels[props.meeting.confidentiality] }}</strong
-                            >. Penerima harus user terdaftar yang memiliki akses ke dokumen ini; email eksternal akan ditolak server.
+                            {{
+                                t('meetings.show.shareConfirm', {
+                                    label: confidentialityLabels[props.meeting.confidentiality],
+                                })
+                            }}
                         </p>
                         <label class="flex items-center gap-2">
                             <input v-model="shareForm.confirm_share" type="checkbox" class="size-4 rounded border-input accent-primary" />
-                            Saya mengonfirmasi penerima berhak.
+                            {{ t('meetings.show.shareConfirmCheckbox') }}
                         </label>
                         <p v-if="shareForm.errors.confirm_share" class="font-medium">{{ shareForm.errors.confirm_share }}</p>
                     </div>
 
                     <DialogFooter>
-                        <Button type="button" variant="outline" @click="shareOpen = false">Batal</Button>
+                        <Button type="button" variant="outline" @click="shareOpen = false">{{ t('meetings.show.cancel') }}</Button>
                         <Button type="submit" :loading="shareForm.processing">
                             <Share2 class="size-4" />
-                            Kirim email
+                            {{ t('meetings.show.send') }}
                         </Button>
                     </DialogFooter>
                 </form>
@@ -1748,25 +2236,25 @@ function restoreVersion(version: Version) {
                 </DialogHeader>
 
                 <div v-if="confirmState.kind === 'finalize'" class="space-y-1.5">
-                    <label for="finalize-approver" class="text-sm font-medium">Approver (opsional)</label>
+                    <label for="finalize-approver" class="text-sm font-medium">{{ t('meetings.show.approverOptional') }}</label>
                     <Select id="finalize-approver" v-model="finalizeApproverId">
-                        <option value="">Tanpa approver</option>
+                        <option value="">{{ t('meetings.show.noApprover') }}</option>
                         <option v-for="candidate in finalizeApproverOptions" :key="candidate.id" :value="String(candidate.id)">
                             {{ candidate.name }}
                         </option>
                     </Select>
-                    <p class="text-xs text-muted-foreground">
-                        Approver harus berbeda dari user yang memfinalkan. Jika kosong, slot tanda tangan approver hanya dapat diisi admin.
-                    </p>
+                    <p class="text-xs text-muted-foreground">{{ t('meetings.show.approverHint') }}</p>
                 </div>
 
                 <DialogFooter>
-                    <Button variant="outline" @click="confirmState.open = false">Batal</Button>
+                    <Button variant="outline" @click="confirmState.open = false">{{ t('meetings.show.cancel') }}</Button>
                     <Button :variant="confirmState.tone === 'danger' ? 'destructive' : 'default'" @click="runConfirm">{{
                         confirmState.label
                     }}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
+
+        <TrackoMeetingDialog v-model:open="trackoDialogOpen" :meeting="props.meeting" />
     </AppLayout>
 </template>

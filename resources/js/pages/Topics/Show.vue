@@ -10,6 +10,8 @@ import { formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Decision, type Meeting } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
 import { CalendarDays, CheckCircle2, FileText, Hash, ScanText } from 'lucide-vue-next';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Topic {
     id: number;
@@ -26,6 +28,8 @@ interface Summary {
     approved_at: string | null;
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     topic: Topic;
     meetings: Meeting[];
@@ -33,10 +37,10 @@ const props = defineProps<{
     summaries: Summary[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Topik', href: '/topik' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('topics.show.label'), href: '/topik' },
     { title: props.topic.name, href: `/topik/${props.topic.slug}` },
-];
+]);
 </script>
 
 <template>
@@ -44,12 +48,12 @@ const breadcrumbs: BreadcrumbItem[] = [
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
-            <PageHeader :title="`#${props.topic.name}`" :description="props.topic.description ?? 'Belum ada deskripsi topik.'">
+            <PageHeader :title="`#${props.topic.name}`" :description="props.topic.description ?? t('topics.show.noDescription')">
                 <template #actions>
                     <Button variant="outline" as-child>
                         <Link :href="route('meetings.index', { topic: props.topic.id })">
                             <FileText class="size-4" />
-                            Semua dokumen
+                            {{ t('topics.show.allDocuments') }}
                         </Link>
                     </Button>
                 </template>
@@ -58,15 +62,15 @@ const breadcrumbs: BreadcrumbItem[] = [
             <div class="flex flex-wrap items-center gap-2">
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-topic-surface px-2.5 py-1 text-xs font-semibold text-topic">
                     <Hash class="size-3.5" aria-hidden="true" />
-                    Topik
+                    {{ t('topics.show.label') }}
                 </span>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
                     <FileText class="size-3.5" aria-hidden="true" />
-                    {{ props.meetings.length }} notulen
+                    {{ t('topics.show.meetingsCount', { n: props.meetings.length }) }}
                 </span>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
                     <CheckCircle2 class="size-3.5" aria-hidden="true" />
-                    {{ props.decisions.length }} keputusan
+                    {{ t('topics.show.decisionsCount', { n: props.decisions.length }) }}
                 </span>
             </div>
 
@@ -74,13 +78,13 @@ const breadcrumbs: BreadcrumbItem[] = [
                 <div class="min-w-0 space-y-6">
                     <Card>
                         <CardHeader class="pb-3">
-                            <CardTitle as="h2" class="text-base">Notulen dengan topik ini</CardTitle>
+                            <CardTitle as="h2" class="text-base">{{ t('topics.show.meetingsTitle') }}</CardTitle>
                         </CardHeader>
                         <CardContent>
                             <EmptyState
                                 v-if="props.meetings.length === 0"
-                                title="Belum ada notulen"
-                                description="Topik ini belum dipakai pada notulen yang dapat Anda akses."
+                                :title="t('topics.show.meetingsEmptyTitle')"
+                                :description="t('topics.show.meetingsEmptyBody')"
                             />
 
                             <div v-else class="space-y-2">
@@ -122,8 +126,8 @@ const breadcrumbs: BreadcrumbItem[] = [
                     <Card>
                         <CardHeader class="flex-row items-start justify-between gap-3 pb-3">
                             <div>
-                                <CardTitle as="h2" class="text-base">Keputusan</CardTitle>
-                                <p class="text-sm text-muted-foreground">Keputusan lintas notulen yang membahas topik ini.</p>
+                                <CardTitle as="h2" class="text-base">{{ t('topics.show.decisionsTitle') }}</CardTitle>
+                                <p class="text-sm text-muted-foreground">{{ t('topics.show.decisionsBody') }}</p>
                             </div>
                             <span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{
                                 props.decisions.length
@@ -132,8 +136,8 @@ const breadcrumbs: BreadcrumbItem[] = [
                         <CardContent>
                             <EmptyState
                                 v-if="props.decisions.length === 0"
-                                title="Belum ada keputusan"
-                                description="Keputusan akan muncul di sini setelah dicatat pada notulen terkait."
+                                :title="t('topics.show.decisionsEmptyTitle')"
+                                :description="t('topics.show.decisionsEmptyBody')"
                             />
 
                             <ol v-else class="relative space-y-4 border-l border-border pl-5">
@@ -166,21 +170,22 @@ const breadcrumbs: BreadcrumbItem[] = [
                             <ScanText class="mt-0.5 size-4 shrink-0 text-ai" aria-hidden="true" />
                             <div>
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <h2 id="topic-ai-heading" class="text-sm font-semibold">Resume lintas notulen</h2>
-                                    <span class="rounded-md bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/70"
-                                        >Draf AI · perlu diperiksa</span
+                                    <h2 id="topic-ai-heading" class="text-sm font-semibold">{{ t('topics.show.aiTitle') }}</h2>
+                                    <span
+                                        class="rounded-md bg-card/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-border/70"
+                                        >{{ t('topics.show.aiDraft') }}</span
                                     >
                                 </div>
-                                <p class="mt-1 text-xs leading-5 text-muted-foreground">Ringkasan dari notulen yang telah disetujui.</p>
+                                <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('topics.show.aiDescription') }}</p>
                             </div>
                         </div>
                         <div class="space-y-3 p-5">
                             <p v-if="props.summaries.length === 0" class="text-sm leading-6 text-muted-foreground">
-                                Belum ada resume lintas notulen yang disetujui.
+                                {{ t('topics.show.aiEmpty') }}
                             </p>
                             <article v-for="summary in props.summaries" :key="summary.id" class="rounded-md bg-card p-3.5 ring-1 ring-border/60">
                                 <p class="text-xs text-muted-foreground">
-                                    Versi {{ summary.version }} · disetujui {{ formatDate(summary.approved_at) }}
+                                    {{ t('topics.show.versionApproved', { n: summary.version, date: formatDate(summary.approved_at) }) }}
                                 </p>
                                 <p class="mt-1.5 text-sm leading-6">{{ summary.content.ringkasan }}</p>
                             </article>

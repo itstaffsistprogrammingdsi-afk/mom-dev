@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AiSummaryStatus;
+use App\Enums\ActionItemPriority;
 use App\Enums\Confidentiality;
 use App\Jobs\GenerateMeetingSummary;
 use App\Models\ActionItem;
@@ -253,6 +254,7 @@ class MeetingAiController extends Controller
                     'division_id' => $division?->id,
                     'due_date' => $dueDate,
                     'status' => 'new',
+                    'priority' => ActionItemPriority::Medium,
                     'source' => 'ai',
                     'ai_confirmed' => true,
                 ]);

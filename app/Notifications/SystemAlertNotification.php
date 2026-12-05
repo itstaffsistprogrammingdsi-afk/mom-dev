@@ -49,7 +49,7 @@ class SystemAlertNotification extends Notification implements ShouldQueueAfterCo
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Peringatan sistem MoM: '.$this->title)
+            ->subject('Peringatan sistem Meet-Go: '.$this->title)
             ->greeting('Halo '.$notifiable->name.',')
             ->line($this->message)
             ->action('Buka health check', url($this->url));

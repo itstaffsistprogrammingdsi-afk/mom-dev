@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { Skeleton } from '@/components/ui/skeleton';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 </script>
 
 <template>
-    <div class="rounded-lg border border-border/80 bg-card shadow-soft-sm" aria-busy="true" aria-label="Memuat editor">
+    <div class="rounded-lg border border-border/80 bg-card shadow-soft-sm" aria-busy="true" :aria-label="t('common.loadingEditor')">
         <div class="flex flex-wrap items-center gap-1 border-b border-border/70 p-2">
             <Skeleton v-for="index in 5" :key="index" class="size-8 rounded-md" />
         </div>

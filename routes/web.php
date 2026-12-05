@@ -19,15 +19,22 @@ use App\Http\Controllers\MeetingAiController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MeetingExportController;
 use App\Http\Controllers\MeetingShareController;
+use App\Http\Controllers\MeetingTrackoController;
 use App\Http\Controllers\MeetingSignatureController;
+use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\QuickNoteController;
 use App\Http\Controllers\RelatedController;
 use App\Http\Controllers\TopicController;
+use App\Http\Controllers\TrackoIntegrationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)->name('health');
+
+Route::get('unduh/apk', [MobileAppController::class, 'download'])
+    ->middleware('throttle:30,1')
+    ->name('mobile.apk');
 
 Route::get('/', function () {
     return redirect()->route(auth()->check() ? 'dashboard' : 'login');
@@ -126,6 +133,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('tugas/{actionItem}/feedback', [ActionItemController::class, 'storeFeedback'])->name('action-items.feedback.store');
     Route::get('tugas/{actionItem}/respons/{feedback}/foto', [ActionItemController::class, 'feedbackPhoto'])->name('action-items.feedback.photo');
 
+    Route::get('tracko/boards', [TrackoIntegrationController::class, 'boards'])->name('tracko.boards');
+    Route::post('tugas/{actionItem}/tracko', [TrackoIntegrationController::class, 'store'])
+        ->name('action-items.tracko.store');
+
+    Route::post('notulen/{meeting}/tracko', [MeetingTrackoController::class, 'store'])
+        ->name('meetings.tracko.store');
+    Route::get('notulen/{meeting}/tracko/status', [MeetingTrackoController::class, 'status'])
+        ->name('meetings.tracko.status');
+    Route::post('notulen/{meeting}/tracko/retry', [MeetingTrackoController::class, 'retry'])
+        ->name('meetings.tracko.retry');
+
     Route::get('notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('notifikasi/baca-semua', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::post('notifikasi/{notification}/baca', [NotificationController::class, 'markRead'])->name('notifications.read');
@@ -152,6 +170,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('pengguna', [AdminUserController::class, 'index'])->name('users.index');
         Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');
+        Route::post('pengguna/tracko-sync', [AdminUserController::class, 'syncTracko'])->name('users.tracko-sync');
         Route::patch('pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
 
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');

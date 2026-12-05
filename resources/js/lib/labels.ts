@@ -72,6 +72,18 @@ export const actionStatusLabels = translatedLabels('actionStatuses', {
     cancelled: 'Dibatalkan',
 });
 
+export const actionPriorityLabels = translatedLabels('actionPriorities', {
+    low: 'Rendah',
+    medium: 'Sedang',
+    urgent: 'Mendesak',
+});
+
+export const actionPriorityClasses: Record<string, string> = {
+    low: 'border-border bg-muted/60 text-muted-foreground',
+    medium: 'border-warning/30 bg-warning/10 text-warning-strong',
+    urgent: 'border-destructive/30 bg-destructive/10 text-destructive-strong',
+};
+
 export const actionStatusClasses: Record<string, string> = {
     new: 'bg-muted text-muted-foreground',
     in_progress: 'bg-person-surface text-person',
@@ -87,7 +99,9 @@ export const attendanceLabels = translatedLabels('attendance', {
 });
 
 export const roleLabels = translatedLabels('roles', {
+    super_admin: 'Super Admin',
     admin: 'Admin',
+    manager: 'Manajer',
     notulis: 'Notulis',
     member: 'Anggota',
     reader: 'Pembaca',
@@ -118,4 +132,3 @@ export function formatDateTime(value?: string | null): string {
         minute: '2-digit',
     }).format(new Date(value));
 }
-

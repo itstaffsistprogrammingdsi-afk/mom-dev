@@ -1,6 +1,6 @@
-# Sistem Notulensi (MoM) Terintegrasi AI
+# Meet-Go — Sistem Notulensi Terintegrasi AI
 
-Aplikasi internal untuk mencatat, merangkum, mendistribusikan, dan menindaklanjuti hasil rapat.
+Meet-Go adalah aplikasi internal untuk mencatat, merangkum, mendistribusikan, dan menindaklanjuti hasil rapat.
 
 ## Stack
 
@@ -62,15 +62,31 @@ npm run dev
 
 | Peran | Email | Password (lokal) |
 |---|---|---|
+| Super Admin | `SUPER_ADMIN_EMAIL` | `SUPER_ADMIN_PASSWORD` |
 | Admin | admin@mom.test | password |
 | Notulis | notulis@mom.test | password |
-| Kepala Divisi IT | manager@mom.test | password |
-| Keuangan | keuangan@mom.test | password |
-| SDM | hr@mom.test | password |
+| Manajer Divisi IT | manager@mom.test | password |
+| Manajer Keuangan | keuangan@mom.test | password |
+| Manajer SDM | hr@mom.test | password |
 | Staf IT | staff@mom.test | password |
 | Direksi | direksi@mom.test | password |
 
+Akun Super Admin dibuat dari `SUPER_ADMIN_NAME`, `SUPER_ADMIN_EMAIL`, dan `SUPER_ADMIN_PASSWORD`. Samakan email dan password tersebut dengan akun Super Admin Tracko agar satu akun memiliki scope yang sama di kedua sistem, termasuk saat mengirim task melalui MCP. Untuk lokal, nilai contoh ada di `.env`; untuk production gunakan password acak minimal 12 karakter.
+
 Registrasi publik aktif secara default hanya saat `APP_ENV=local`; pengguna baru otomatis mendapat peran Anggota. Untuk production, set `REGISTRATION_ENABLED=false` atau batasi ke domain/invite, lalu gunakan admin untuk mengelola akun.
+
+## Peran dan Cakupan
+
+Scope peran mengikuti hierarki Tracko:
+
+- **Super Admin** — seluruh dokumen, pengguna, divisi, dan tugas; dapat memberi tugas ke siapa pun.
+- **Admin** — seluruh dokumen operasional dan pengelolaan sistem, kecuali pengelolaan akun Super Admin.
+- **Manajer** — dokumen dan tugas pada divisi yang dikelola; dapat memberi tugas ke anggota divisinya.
+- **Notulis** — membuat, menyunting, memfinalkan, dan memberi tindak lanjut pada dokumen yang dapat diakses.
+- **Anggota** — membaca dokumen sesuai hak akses dan memperbarui tugas yang menjadi tanggung jawabnya.
+- **Pembaca** — membaca dokumen tanpa menyunting atau mengubah tugas.
+
+Manajer ditentukan dari peran **Manajer** dan `division_id`/kepala divisi pada data divisi. Dokumen bertingkat `rahasia` tetap hanya terbuka bagi pengguna yang secara eksplisit ditunjuk.
 
 ## AI
 
@@ -170,7 +186,7 @@ FTS lebih mahal karena menghitung `ts_rank` untuk seluruh hasil, tetapi tetap ja
 - Berkas terjemahan frontend: `resources/js/i18n/locales/id.json` dan `en.json`; backend: `lang/id` dan `lang/en`.
 - Tema: **Terang / Gelap / Ikuti sistem**. Preferensi disinkronkan ke kolom `appearance` pengguna dan diterapkan sebelum render untuk mencegah flash.
 - PWA: `public/manifest.webmanifest`, `public/sw.js`, `public/offline.html`, ikon di `public/icons`. Service worker hanya menyimpan aset statis dan halaman offline; HTML/API terautentikasi tidak di-cache.
-- Tombol **Pasang MoM** muncul jika browser mendukung `beforeinstallprompt`.
+- Tombol **Pasang Meet-Go** muncul jika browser mendukung `beforeinstallprompt`.
 
 ## Aplikasi Android (Capacitor)
 
@@ -219,6 +235,59 @@ php artisan mom:check-integrity --fix-participants
 
 Di production, jalankan dry-run ini **sebelum** migrasi integritas (`2026_11_26_000006` sampai `000008`). Migrasi unique peserta dan konversi `notifications.data` ke `jsonb` akan gagal bila masih ada duplikat/JSON tidak valid; perbaiki datanya lebih dulu. Pemeriksaan yang sama melaporkan duplikat resume AI (`meeting_id` + `version`) sebelum migrasi index unik `000012`. Setelah migrasi `000013`, jalankan `php artisan mom:rebuild-meeting-access` sekali untuk mengisi proyeksi akses.
 
+## Integrasi Tracko
+
+Meet-Go dapat mengirim **action item** dan **notulen** ke Tracko melalui MCP API. Integrasi bersifat satu arah: perubahan status atau tenggat di Tracko tidak kembali ke Meet-Go.
+
+### Konfigurasi
+
+Isi `.env` Meet-Go:
+
+```dotenv
+TRACKO_API_URL=https://tracko.contoh.com/api
+TRACKO_MCP_API_KEY=<credential-dari-mcp:client:create>
+TRACKO_FRONTEND_URL=https://tracko.contoh.com
+TRACKO_TIMEOUT=15
+TRACKO_UPLOAD_TIMEOUT=120
+```
+
+Buat MCP client di server Tracko:
+
+```bash
+php artisan mcp:client:create "Meet-Go Integration" \
+  --abilities=data:read,data:write \
+  --allowed-ip=<IP-server-Meet-Go>
+```
+
+Simpan credential hanya di server Meet-Go. Setelah mengubah env, jalankan `php artisan optimize:clear`.
+
+### Perilaku
+
+- Tombol **Tugaskan ke Tracko** pada action item membuat satu card.
+- Tombol **Jadikan task di Tracko** pada notulen membuat satu card berisi deskripsi notulen.
+- Action item aktif (`new`/`in_progress`) ikut dibuat sebagai checklist di card notulen.
+- Lampiran notulen dikirim sebagai **brief attachment** (file multipart atau link).
+- Notulen `secret` tidak dapat dikirim; notulen `restricted` memerlukan konfirmasi.
+- Push ganda ditolak `409`; pengiriman yang timeout memakai idempotency key agar tidak membuat card duplikat.
+
+### Batasan Tracko
+
+- Deskripsi card maksimal 50.000 karakter. Isi notulen yang lebih panjang dipotong dan diberi tautan ke Meet-Go.
+- Tracko hanya menyimpan subset format rich text (`p`, `br`, `strong`, `em`). Heading, list, dan tabel diratakan menjadi teks.
+- Brief attachment file maksimal **11 MB**; file yang lebih besar dilewati dan dilaporkan.
+- Email user Meet-Go harus sama dengan email user Tracko.
+- User Tracko memerlukan permission `card.create`/`task.create`, `checklist.create`/`task.create`, dan `brief_attachment.upload`/`task.update`, serta akses ke campaign/board tujuan.
+
+### Pemrosesan
+
+Card dibuat langsung, sedangkan checklist dan lampiran diproses oleh job `SyncMeetingToTracko` di queue `default`. Pastikan worker berjalan:
+
+```bash
+php artisan queue:work --queue=ai,notifications,default
+```
+
+Status pengiriman dapat dilihat di banner halaman notulen. Item yang gagal dapat dikirim ulang dari banner tersebut.
+
 ## Queue dan Scheduler
 
 Default `.env.example` memakai `QUEUE_CONNECTION=database`, sehingga worker wajib berjalan agar job (termasuk resume AI) diproses. Untuk produksi gunakan `database` atau Redis lalu jalankan worker:
@@ -257,18 +326,9 @@ Setiap template memiliki struktur Tiptap sendiri. Saat pengguna memilih template
 
 ## Peran dan Hak Akses
 
-Penjelasan peran dan matriks hak akses tersedia di `/admin/peran`.
+Penjelasan peran dan matriks hak akses tersedia di `/admin/peran`. Ringkasan scope ada di bagian **Peran dan Cakupan** di atas.
 
-| Peran | Ringkasan |
-|---|---|
-| Admin | Akses penuh ke dokumen, pengguna, divisi, topik, template, dan audit. |
-| Notulis | Membuat/menyunting draf, memfinalkan, mengelola action item, menjalankan AI. |
-| Anggota | Membaca sesuai akses, memperbarui status tugas sebagai PIC. |
-| Pembaca | Membaca sesuai akses tanpa menyunting. |
-
-Kepala divisi tidak memakai peran terpisah; ia memakai peran Notulis atau Anggota dan ditetapkan sebagai kepala divisi pada data divisi.
-
-Audit log mencatat login/logout, pembukaan Quick Note, perubahan divisi/topik, perubahan pengguna/template, permintaan AI, dan aksi dokumen penting.
+Peran **Manajer** ditentukan dari `role = manager` dan `division_id`/kepala divisi. Super Admin dan Admin dapat mengelola seluruh pengguna; Admin biasa tidak dapat membuat atau mengubah akun Super Admin. Audit log mencatat login/logout, pembukaan Quick Note, perubahan divisi/topik, perubahan pengguna/template, permintaan AI, dan aksi dokumen penting.
 
 Dikte suara memerlukan Chrome/Edge, izin mikrofon, dan HTTPS (atau `localhost`). Audio tidak disimpan oleh aplikasi.
 
@@ -281,7 +341,7 @@ Dikte suara memerlukan Chrome/Edge, izin mikrofon, dan HTTPS (atau `localhost`).
 
 ## Halaman Login
 
-Halaman login/register memakai view referensi dari `resources/notula-login-source` yang diadaptasi ke brand MoM. Aset visual hasil rebranding disimpan di `public/images/mom-auth-visual.webp`, dengan style terisolasi di `resources/css/auth.css`.
+Halaman login memakai layout dua panel: statement produk dan maskot di kiri, form di kanan. Di layar kecil panel visual disembunyikan dan form menjadi satu kolom penuh. Semua style terisolasi di `resources/css/auth.css`.
 
 ## Google Login (opsional)
 

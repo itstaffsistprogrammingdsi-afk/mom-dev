@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { QuickNoteMention } from '@/types';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = withDefaults(
     defineProps<{
@@ -12,24 +15,26 @@ const props = withDefaults(
     },
 );
 
-const name = computed(() => props.mention.user?.name ?? 'Pengguna');
+const name = computed(() => props.mention.user?.name ?? t('quickNotes.mention.user'));
 
 const meta = computed(() => {
     const mention = props.mention;
 
     if (mention.responded_at) {
         if (mention.response_time_hours === null) {
-            return 'sudah direspons';
+            return t('quickNotes.mention.responded');
         }
 
-        return mention.response_time_hours < 1 ? 'direspons < 1 jam' : `direspons ${mention.response_time_hours} jam`;
+        return mention.response_time_hours < 1
+            ? t('quickNotes.mention.respondedUnderHour')
+            : t('quickNotes.mention.respondedHours', { n: mention.response_time_hours });
     }
 
     if (mention.is_overdue) {
-        return `lewat ${mention.overdue_hours ?? 0} jam`;
+        return t('quickNotes.mention.overdue', { n: mention.overdue_hours ?? 0 });
     }
 
-    return `maks ${mention.response_hours} jam`;
+    return t('quickNotes.mention.maxHours', { n: mention.response_hours });
 });
 
 const tone = computed(() => {
@@ -50,6 +55,8 @@ const tone = computed(() => {
         <span class="truncate font-medium text-foreground">@{{ name }}</span>
         <span aria-hidden="true" class="text-border">·</span>
         <span class="shrink-0 tabular-nums">{{ meta }}</span>
-        <span v-if="showStatus && mention.response_status_label" class="sr-only">Status {{ mention.response_status_label }}</span>
+        <span v-if="showStatus && mention.response_status_label" class="sr-only">{{
+            t('quickNotes.mention.statusSr', { status: mention.response_status_label })
+        }}</span>
     </span>
 </template>

@@ -38,17 +38,19 @@ class MeetingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'division', 'topic', 'status', 'type', 'document_type', 'from', 'to']);
+        $filters = $request->only(['search', 'scope', 'division', 'topic', 'status', 'type', 'document_type', 'from', 'to']);
+        $scope = in_array($filters['scope'] ?? null, ['all', 'involved', 'mine'], true) ? $filters['scope'] : 'all';
+        $filters['scope'] = $scope;
 
         $search = trim((string) ($filters['search'] ?? ''));
+        $base = $this->applyMeetingScope(Meeting::query()->visibleTo($user), $scope, $user);
 
         if ($search !== '') {
-            $meetings = Meeting::query()
-                ->visibleTo($user)
-                ->filter(collect($filters)->except('search')->all())
+            $meetings = (clone $base)
+                ->filter(collect($filters)->except(['search', 'scope'])->all())
                 ->searchText($search)
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
                 ->with(['division:id,name', 'creator:id,name'])
@@ -57,11 +59,10 @@ class MeetingController extends Controller
                 ->paginate(12)
                 ->withQueryString();
         } else {
-            $meetings = Meeting::query()
-                ->visibleTo($user)
-                ->filter($filters)
+            $meetings = $base
+                ->filter(collect($filters)->except('scope')->all())
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
                 ->with(['division:id,name', 'creator:id,name'])
@@ -93,7 +94,7 @@ class MeetingController extends Controller
 
         $templates = MeetingTemplate::query()
             ->where('is_active', true)
-            ->orderBy('document_type')
+            ->orderByRaw("CASE document_type WHEN 'meeting' THEN 1 WHEN 'proposal' THEN 2 WHEN 'report' THEN 3 WHEN 'brochure' THEN 4 ELSE 5 END")
             ->orderBy('name')
             ->get()
             ->each(function (MeetingTemplate $template) use ($contentFactory) {
@@ -102,8 +103,8 @@ class MeetingController extends Controller
 
         return Inertia::render('Meetings/Create', [
             'templates' => $templates,
-            'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id']),
+            'divisions' => $this->availableDivisions($request->user()),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id', 'job_title', 'role']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'defaultContent' => $contentFactory->default(DocumentType::Meeting),
             'documentTypes' => collect(DocumentType::cases())->map(fn (DocumentType $type) => [
@@ -133,6 +134,7 @@ class MeetingController extends Controller
             'meeting_type' => ['required', Rule::enum(MeetingType::class)],
             'meeting_template_id' => ['nullable', 'exists:meeting_templates,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
+            'notetaker_name' => ['nullable', 'string', 'max:255'],
             'scheduled_at' => ['nullable', 'date'],
             'location' => ['nullable', 'string', 'max:255'],
             'meeting_link' => ['nullable', 'url', 'max:255'],
@@ -142,6 +144,8 @@ class MeetingController extends Controller
             'participant_ids.*' => ['integer', 'exists:users,id'],
             'content' => ['nullable', 'array'],
         ]);
+
+        $this->assertMeetingDivisionScope($request->user(), $validated);
 
         $template = filled($validated['meeting_template_id'] ?? null)
             ? MeetingTemplate::query()->find($validated['meeting_template_id'])
@@ -158,6 +162,10 @@ class MeetingController extends Controller
         $division = Division::query()->find($validated['division_id'] ?? null);
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
             ?: app(MeetingNumberGenerator::class)->generate($division, $validated['scheduled_at'] ?? null);
+
+        $validated['notetaker_name'] = filled($validated['notetaker_name'] ?? null)
+            ? trim($validated['notetaker_name'])
+            : $request->user()->name;
 
         $meeting = Meeting::create([
             ...collect($validated)->except(['participant_ids', 'content'])->all(),
@@ -203,12 +211,12 @@ class MeetingController extends Controller
             'approver:id,name',
             'admins:id,name',
             'template:id,name,document_type',
-            'participants.user:id,name,email',
+            'participants.user:id,name,email,job_title,role',
             'tags',
             'decisions.topic:id,name,slug',
-            'actionItems.pic:id,name',
+            'actionItems.pic:id,name,job_title,role',
             'actionItems.division:id,name',
-            'actionItems.feedback.user:id,name',
+            'actionItems.feedback.user:id,name,job_title,role',
             'summaries' => fn ($query) => $query->latest('version')->limit(5),
             'attachments',
             'versions' => fn ($query) => $query
@@ -222,11 +230,7 @@ class MeetingController extends Controller
         $meeting->makeHidden('signatures');
 
         $user = $request->user();
-        $canManage = ! $meeting->isLocked()
-            && ($user->isAdmin() || (! $meeting->isFinal() && ($meeting->created_by === $user->id || $user->canWriteMinutes())));
-        $canShare = in_array($meeting->confidentiality, [Confidentiality::Restricted, Confidentiality::Secret], true)
-            ? ($user->isAdmin() || $meeting->created_by === $user->id)
-            : ($user->isAdmin() || $meeting->created_by === $user->id || $user->canWriteMinutes());
+        $canManage = $user->can('update', $meeting);
 
         return Inertia::render('Meetings/Show', [
             'meeting' => $meeting,
@@ -234,20 +238,25 @@ class MeetingController extends Controller
             'signatures' => $signatures,
             'can' => [
                 'update' => $canManage,
-                'finalize' => ! $meeting->isLocked()
-                    && ($user->isAdmin() || $meeting->created_by === $user->id || $user->canWriteMinutes()),
+                'finalize' => $user->can('finalize', $meeting),
                 'generateAi' => $canManage
                     && ($meeting->confidentiality !== Confidentiality::Secret || config('ai.allow_secret')),
                 'manage' => $canManage,
-                'share' => $canShare,
-                'signCreator' => $user->isAdmin() || $meeting->created_by === $user->id,
-                'signApprover' => $user->isAdmin() || $meeting->approver_id === $user->id,
-                'changeConfidentiality' => $user->isAdmin() || $meeting->created_by === $user->id,
+                'share' => $user->can('share', $meeting),
+                'signCreator' => $user->can('signCreator', $meeting),
+                'signApprover' => $user->can('signApprover', $meeting),
+                'changeConfidentiality' => $user->can('changeConfidentiality', $meeting),
+                'lock' => $user->can('lock', $meeting),
+                'unlock' => $user->can('unlock', $meeting),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
+            'divisions' => $this->availableDivisions($user),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
-            'adminUsers' => User::query()->where('role', 'admin')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'adminUsers' => User::query()
+                ->whereIn('role', ['super_admin', 'admin'])
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'job_title', 'role']),
         ]);
     }
 
@@ -269,7 +278,7 @@ class MeetingController extends Controller
             'can' => [
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'collab' => $collabAvailable ? [
@@ -298,9 +307,14 @@ class MeetingController extends Controller
             'nomor_notulensi' => ['sometimes', 'nullable', 'string', 'max:255'],
             'editor_mode' => ['sometimes', Rule::in(['docs', 'sheet'])],
             'agenda' => ['nullable', 'string'],
+            'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
             'content' => ['nullable', 'array'],
         ]);
+
+        $notetakerName = array_key_exists('notetaker_name', $validated)
+            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+            : $meeting->notetaker_name;
 
         $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
 
@@ -324,6 +338,7 @@ class MeetingController extends Controller
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
+            'notetaker_name' => $notetakerName,
             'confidentiality' => $confidentiality['value'],
             'content' => $content,
             'content_text' => $parser->parse($content)['text'],
@@ -362,9 +377,14 @@ class MeetingController extends Controller
             'nomor_notulensi' => ['nullable', 'string', 'max:255'],
             'editor_mode' => ['nullable', Rule::in(['docs', 'sheet'])],
             'agenda' => ['nullable', 'string'],
+            'notetaker_name' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
             'content' => ['nullable', 'array'],
         ]);
+
+        $notetakerName = array_key_exists('notetaker_name', $validated)
+            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+            : $meeting->notetaker_name;
 
         $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
 
@@ -381,7 +401,8 @@ class MeetingController extends Controller
         }
 
         $meeting->update([
-            ...$validated,
+            ...collect($validated)->except('notetaker_name')->all(),
+            'notetaker_name' => $notetakerName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'confidentiality' => $confidentiality['value'],
@@ -548,6 +569,64 @@ class MeetingController extends Controller
         $audit->log('meeting.version_restored', $meeting, "Memulihkan versi {$version->version}", meetingId: $meeting->id);
 
         return back()->with('success', "Versi {$version->version} dipulihkan.");
+    }
+
+    private function applyMeetingScope(Builder $query, string $scope, User $user): Builder
+    {
+        return match ($scope) {
+            'mine' => $query->where('created_by', $user->id),
+            'involved' => $query
+                ->where('created_by', '!=', $user->id)
+                ->where(function (Builder $query) use ($user) {
+                    $query->where('approver_id', $user->id)
+                        ->orWhereHas('participants', fn (Builder $participant) => $participant->where('user_id', $user->id))
+                        ->orWhereHas('admins', fn (Builder $admin) => $admin->where('user_id', $user->id))
+                        ->orWhereHas('tags', fn (Builder $tag) => $tag
+                            ->where('type', 'person')
+                            ->where('target_id', $user->id))
+                        ->orWhereHas('actionItems', fn (Builder $item) => $item->where('pic_id', $user->id));
+                }),
+            default => $query,
+        };
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, Division>
+     */
+    private function availableDivisions(User $user)
+    {
+        $query = Division::query()->orderBy('name');
+
+        if ($user->isManager() && ! $user->isAdmin()) {
+            $query->whereIn('id', $user->managedDivisionIds());
+        }
+
+        return $query->get(['id', 'name']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function assertMeetingDivisionScope(User $user, array &$validated): void
+    {
+        if (! $user->isManager() || $user->isAdmin()) {
+            return;
+        }
+
+        $divisionId = $validated['division_id'] ?? null;
+        $managed = $user->managedDivisionIds();
+
+        if ($divisionId === null) {
+            $validated['division_id'] = $managed[0] ?? null;
+
+            return;
+        }
+
+        if (! $user->managesDivision((int) $divisionId)) {
+            throw ValidationException::withMessages([
+                'division_id' => 'Anda hanya dapat membuat notulen untuk divisi yang Anda kelola.',
+            ]);
+        }
     }
 
     /**

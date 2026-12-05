@@ -3,6 +3,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { router } from '@inertiajs/vue3';
 import { Bell, FileText, Hash, LayoutGrid, ListChecks, Search, Settings, StickyNote, User } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
     open: boolean;
@@ -39,29 +42,47 @@ const input = ref<HTMLInputElement>();
 const activeIndex = ref(0);
 const results = ref<SearchResults>({ meetings: [], topics: [], people: [] });
 
-const staticActions: ResultItem[] = [
-    { key: 'nav-dashboard', title: 'Dashboard', subtitle: 'Ringkasan hari ini', url: '/dashboard', icon: LayoutGrid },
-    { key: 'nav-meetings', title: 'Dokumen', subtitle: 'Semua notulen dan dokumen', url: '/notulen', icon: FileText },
-    { key: 'nav-tasks', title: 'Tindak lanjut', subtitle: 'Daftar dan papan tugas', url: '/tugas', icon: ListChecks },
-    { key: 'nav-quick-notes', title: 'Quick Note', subtitle: 'Catatan cepat', url: '/quick-notes', icon: StickyNote },
-    { key: 'nav-notifications', title: 'Notifikasi', subtitle: 'Pemberitahuan terbaru', url: '/notifikasi', icon: Bell },
-    { key: 'nav-settings', title: 'Pengaturan', subtitle: 'Profil, kata sandi, dan preferensi', url: '/settings/profile', icon: Settings },
-];
+const staticActions = computed<ResultItem[]>(() => [
+    {
+        key: 'nav-dashboard',
+        title: t('nav.dashboard'),
+        subtitle: t('palette.dashboardSubtitle'),
+        url: '/dashboard',
+        icon: LayoutGrid,
+    },
+    { key: 'nav-meetings', title: t('nav.documents'), subtitle: t('palette.documentsSubtitle'), url: '/notulen', icon: FileText },
+    { key: 'nav-tasks', title: t('nav.tasks'), subtitle: t('palette.tasksSubtitle'), url: '/tugas', icon: ListChecks },
+    { key: 'nav-quick-notes', title: t('nav.quickNotes'), subtitle: t('palette.quickNotesSubtitle'), url: '/quick-notes', icon: StickyNote },
+    { key: 'nav-notifications', title: t('nav.notifications'), subtitle: t('palette.notificationsSubtitle'), url: '/notifikasi', icon: Bell },
+    { key: 'nav-settings', title: t('nav.settings'), subtitle: t('palette.settingsSubtitle'), url: '/settings/profile', icon: Settings },
+]);
 
 const filteredActions = computed(() => {
     const term = query.value.trim().toLowerCase();
 
     if (term === '') {
-        return staticActions;
+        return staticActions.value;
     }
 
-    return staticActions.filter((item) => `${item.title} ${item.subtitle ?? ''}`.toLowerCase().includes(term));
+    return staticActions.value.filter((item) => `${item.title} ${item.subtitle ?? ''}`.toLowerCase().includes(term));
 });
 
 const flatItems = computed<ResultItem[]>(() => [
     ...filteredActions.value,
-    ...results.value.meetings.map((item) => ({ key: `meeting-${item.id}`, title: item.title, subtitle: item.subtitle, url: item.url, icon: FileText })),
-    ...results.value.topics.map((item) => ({ key: `topic-${item.id}`, title: item.title, subtitle: 'Topik', url: item.url, icon: Hash })),
+    ...results.value.meetings.map((item) => ({
+        key: `meeting-${item.id}`,
+        title: item.title,
+        subtitle: item.subtitle,
+        url: item.url,
+        icon: FileText,
+    })),
+    ...results.value.topics.map((item) => ({
+        key: `topic-${item.id}`,
+        title: item.title,
+        subtitle: t('palette.topicLabel'),
+        url: item.url,
+        icon: Hash,
+    })),
     ...results.value.people.map((item) => ({ key: `person-${item.id}`, title: item.title, subtitle: item.subtitle, url: item.url, icon: User })),
 ]);
 
@@ -69,18 +90,36 @@ const groupedItems = computed(() => {
     let index = 0;
 
     return [
-        { label: 'Navigasi', items: filteredActions.value },
+        { label: t('palette.nav'), items: filteredActions.value },
         {
-            label: 'Notulen',
-            items: results.value.meetings.map((item) => ({ key: `meeting-${item.id}`, title: item.title, subtitle: item.subtitle, url: item.url, icon: FileText })),
+            label: t('palette.minutes'),
+            items: results.value.meetings.map((item) => ({
+                key: `meeting-${item.id}`,
+                title: item.title,
+                subtitle: item.subtitle,
+                url: item.url,
+                icon: FileText,
+            })),
         },
         {
-            label: 'Topik',
-            items: results.value.topics.map((item) => ({ key: `topic-${item.id}`, title: item.title, subtitle: 'Topik', url: item.url, icon: Hash })),
+            label: t('palette.topics'),
+            items: results.value.topics.map((item) => ({
+                key: `topic-${item.id}`,
+                title: item.title,
+                subtitle: t('palette.topicLabel'),
+                url: item.url,
+                icon: Hash,
+            })),
         },
         {
-            label: 'Orang',
-            items: results.value.people.map((item) => ({ key: `person-${item.id}`, title: item.title, subtitle: item.subtitle, url: item.url, icon: User })),
+            label: t('palette.people'),
+            items: results.value.people.map((item) => ({
+                key: `person-${item.id}`,
+                title: item.title,
+                subtitle: item.subtitle,
+                url: item.url,
+                icon: User,
+            })),
         },
     ]
         .filter((group) => group.items.length > 0)
@@ -193,8 +232,8 @@ onBeforeUnmount(() => {
 <template>
     <Dialog :open="props.open" @update:open="emit('update:open', $event)">
         <DialogContent class="max-w-xl gap-0 overflow-hidden p-0">
-            <DialogTitle class="sr-only">Pencarian global</DialogTitle>
-            <DialogDescription class="sr-only">Cari notulen, topik, orang, atau navigasi aplikasi.</DialogDescription>
+            <DialogTitle class="sr-only">{{ t('palette.title') }}</DialogTitle>
+            <DialogDescription class="sr-only">{{ t('palette.description') }}</DialogDescription>
 
             <div class="flex items-center gap-3 border-b border-border px-4">
                 <Search class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -207,21 +246,25 @@ onBeforeUnmount(() => {
                     aria-controls="global-search-results"
                     aria-autocomplete="list"
                     :aria-activedescendant="flatItems[activeIndex] ? `global-search-item-${activeIndex}` : undefined"
-                    placeholder="Cari notulen, topik, orang..."
+                    :placeholder="t('palette.placeholder')"
                     class="h-12 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                     @keydown="onInputKeydown"
                 />
-                <kbd class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">Esc</kbd>
+                <kbd class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline"
+                    >Esc</kbd
+                >
             </div>
 
             <div id="global-search-results" role="listbox" class="max-h-[min(60dvh,28rem)] overflow-y-auto p-2">
-                <p v-if="loading" class="px-3 py-6 text-center text-sm text-muted-foreground" aria-live="polite">Mencari…</p>
+                <p v-if="loading" class="px-3 py-6 text-center text-sm text-muted-foreground" aria-live="polite">
+                    {{ t('palette.searching') }}
+                </p>
                 <p
                     v-else-if="query.trim().length >= 2 && flatItems.length === 0"
                     class="px-3 py-6 text-center text-sm text-muted-foreground"
                     aria-live="polite"
                 >
-                    Tidak ada hasil untuk “{{ query.trim() }}”.
+                    {{ t('palette.noResults', { query: query.trim() }) }}
                 </p>
 
                 <section v-for="group in groupedItems" :key="group.label" class="pb-2">
@@ -248,9 +291,9 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
-                <span><kbd class="font-mono">↑↓</kbd> navigasi</span>
-                <span><kbd class="font-mono">Enter</kbd> buka</span>
-                <span><kbd class="font-mono">Ctrl K</kbd> buka/tutup</span>
+                <span><kbd class="font-mono">↑↓</kbd> {{ t('palette.navigate') }}</span>
+                <span><kbd class="font-mono">Enter</kbd> {{ t('palette.open') }}</span>
+                <span><kbd class="font-mono">Ctrl K</kbd> {{ t('palette.openClose') }}</span>
             </div>
         </DialogContent>
     </Dialog>

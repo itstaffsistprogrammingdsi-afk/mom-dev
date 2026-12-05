@@ -2,9 +2,12 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { computed, type HTMLAttributes } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 type Person = { id: number | string; name: string; avatar?: string | null };
 type AvatarSize = 'xs' | 'sm' | 'md';
+
+const { t } = useI18n();
 
 const props = withDefaults(
     defineProps<{
@@ -47,7 +50,7 @@ function initials(name: string): string {
         v-if="people.length"
         role="group"
         :class="cn('flex items-center -space-x-2', props.class)"
-        :aria-label="`Peserta: ${people.map((person) => person.name).join(', ')}`"
+        :aria-label="t('avatars.groupAria', { names: people.map((person) => person.name).join(', ') })"
     >
         <Avatar v-for="person in visiblePeople" :key="person.id" :size="size" class="ring-2 ring-card" :title="person.name">
             <AvatarImage v-if="person.avatar" :src="person.avatar" :alt="person.name" />
@@ -61,7 +64,7 @@ function initials(name: string): string {
                     'relative inline-flex shrink-0 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground ring-2 ring-card',
                 )
             "
-            :title="`${extraCount} peserta lainnya`"
+            :title="t('avatars.more', { n: extraCount })"
         >
             +{{ extraCount }}
         </span>

@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import type { MeetingSignature } from '@/types';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const { t, locale } = useI18n();
+
+const dateLocale = computed(() => (locale.value === 'id' ? 'id-ID' : 'en-US'));
 
 withDefaults(
     defineProps<{
@@ -20,46 +26,44 @@ withDefaults(
         <tbody>
             <tr>
                 <th class="w-1/2 border border-border bg-muted p-2 text-left font-semibold">
-                    Dibuat Oleh:
-                    <span class="block text-[10px] font-normal italic text-muted-foreground">(wajib diisi tanda tangan notulis)</span>
+                    {{ t('minutes.createdBy') }}
+                    <span class="block text-[10px] font-normal italic text-muted-foreground">{{ t('minutes.createdHint') }}</span>
                 </th>
                 <th class="w-1/2 border border-border bg-muted p-2 text-left font-semibold">
-                    Disetujui Oleh:
-                    <span class="block text-[10px] font-normal italic text-muted-foreground">
-                        (tanda tangan pimpinan sudah mengetahui &amp; approval)
-                    </span>
+                    {{ t('minutes.approvedBy') }}
+                    <span class="block text-[10px] font-normal italic text-muted-foreground">{{ t('minutes.approvedHint') }}</span>
                 </th>
             </tr>
             <tr>
                 <td class="border border-border p-2 align-top">
-                    <div class="flex h-12 items-end">
+                    <div class="flex h-20 items-end">
                         <img
                             v-if="creatorSignature"
                             :src="creatorSignature.url"
-                            :alt="`Tanda tangan ${creatorSignature.name ?? creatorName}`"
-                            class="max-h-12 w-auto object-contain"
+                            :alt="`${t('minutes.createdBy')} ${creatorSignature.name ?? creatorName}`"
+                            class="max-h-20 w-auto max-w-[320px] rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ creatorSignature?.name ?? creatorName }}</p>
-                    <p class="text-xs text-muted-foreground">Notulis</p>
+                    <p class="text-xs text-muted-foreground">{{ t('minutes.notetaker') }}</p>
                     <p v-if="creatorSignature?.signed_at" class="text-[10px] text-muted-foreground">
-                        Ditandatangani {{ new Date(creatorSignature.signed_at).toLocaleDateString('id-ID') }}
+                        {{ t('minutes.signedAt', { date: new Date(creatorSignature.signed_at).toLocaleDateString(dateLocale) }) }}
                     </p>
-                    <p v-else class="text-[10px] italic text-muted-foreground">(wajib diisi nama penyusun notulen)</p>
+                    <p v-else class="text-[10px] italic text-muted-foreground">{{ t('minutes.creatorNameHint') }}</p>
                 </td>
                 <td class="border border-border p-2 align-top">
-                    <div class="flex h-12 items-end">
+                    <div class="flex h-20 items-end">
                         <img
                             v-if="approverSignature"
                             :src="approverSignature.url"
-                            :alt="`Tanda tangan ${approverSignature.name ?? approverName}`"
-                            class="max-h-12 w-auto object-contain"
+                            :alt="`${t('minutes.approvedBy')} ${approverSignature.name ?? approverName}`"
+                            class="max-h-20 w-auto max-w-[320px] rounded border border-border bg-white object-contain p-1"
                         />
                     </div>
                     <p class="font-semibold">{{ approverSignature?.name ?? approverName }}</p>
-                    <p class="text-xs text-muted-foreground">Pimpinan Rapat</p>
+                    <p class="text-xs text-muted-foreground">{{ t('minutes.chair') }}</p>
                     <p v-if="approverSignature?.signed_at" class="text-[10px] text-muted-foreground">
-                        Ditandatangani {{ new Date(approverSignature.signed_at).toLocaleDateString('id-ID') }}
+                        {{ t('minutes.signedAt', { date: new Date(approverSignature.signed_at).toLocaleDateString(dateLocale) }) }}
                     </p>
                 </td>
             </tr>

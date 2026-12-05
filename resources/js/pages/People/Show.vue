@@ -7,6 +7,8 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDate, meetingTypeLabels } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Meeting } from '@/types';
 import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 interface Person {
     id: number;
@@ -17,16 +19,18 @@ interface Person {
     headed_divisions?: { id: number; name: string }[];
 }
 
+const { t } = useI18n();
+
 const props = defineProps<{
     person: Person;
     meetings: Meeting[];
     tasks: ActionItem[];
 }>();
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
+    { title: t('nav.dashboard'), href: '/dashboard' },
     { title: props.person.name, href: `/orang/${props.person.id}` },
-];
+]);
 </script>
 
 <template>
@@ -42,9 +46,11 @@ const breadcrumbs: BreadcrumbItem[] = [
 
             <div class="grid gap-4 lg:grid-cols-2">
                 <Card>
-                    <CardHeader><CardTitle class="text-base">Notulen terkait</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('people.meetingsTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent class="space-y-2">
-                        <EmptyState v-if="props.meetings.length === 0" title="Belum ada notulen" />
+                        <EmptyState v-if="props.meetings.length === 0" :title="t('people.meetingsEmpty')" />
                         <Link
                             v-for="meeting in props.meetings"
                             :key="meeting.id"
@@ -63,9 +69,11 @@ const breadcrumbs: BreadcrumbItem[] = [
                 </Card>
 
                 <Card>
-                    <CardHeader><CardTitle class="text-base">Action item sebagai PIC</CardTitle></CardHeader>
+                    <CardHeader
+                        ><CardTitle class="text-base">{{ t('people.tasksTitle') }}</CardTitle></CardHeader
+                    >
                     <CardContent class="space-y-2">
-                        <EmptyState v-if="props.tasks.length === 0" title="Tidak ada tindak lanjut" />
+                        <EmptyState v-if="props.tasks.length === 0" :title="t('people.tasksEmpty')" />
                         <Link
                             v-for="task in props.tasks"
                             :key="task.id"

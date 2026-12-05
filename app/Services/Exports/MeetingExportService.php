@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Models\Meeting;
 use App\Models\MeetingSignature;
 use App\Services\MeetingNumberGenerator;
+use App\Services\SignatureImageService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mpdf\Mpdf;
@@ -20,10 +21,12 @@ class MeetingExportService
     public function __construct(
         private readonly TiptapHtmlRenderer $renderer,
         private readonly MeetingNumberGenerator $numbers,
+        private readonly SignatureImageService $signatureImages,
     ) {}
 
     public function pdf(Meeting $meeting): string
     {
+        $this->prepareRuntime();
         $meeting = $this->prepare($meeting);
         $contentHtml = $this->renderer->render($meeting->content);
         $isMeetingMinutes = $meeting->document_type === DocumentType::Meeting;
@@ -48,13 +51,14 @@ class MeetingExportService
 
         $mpdf = new Mpdf([
             'mode' => 'utf-8',
-            'format' => 'A4',
+            'format' => $this->hasWideTable($meeting->content) ? 'A4-L' : 'A4',
             'margin_left' => 16,
             'margin_right' => 16,
             'margin_top' => 18,
             'margin_bottom' => 18,
             'default_font' => 'dejavusans',
             'default_font_size' => 10,
+            'packTableData' => true,
             'tempDir' => $tempDir,
             'autoScriptToLang' => true,
             'autoLangToFont' => true,
@@ -67,10 +71,10 @@ class MeetingExportService
         }
 
         $mpdf->SetTitle($meeting->title);
-        $mpdf->SetAuthor($meeting->creator?->name ?? 'Sistem Notulensi');
+        $mpdf->SetAuthor($this->notetakerName($meeting));
         $mpdf->SetHTMLFooter(
             '<div style="border-top:1px solid #e2e7f0;padding-top:4px;font-size:8pt;color:#536079;">'
-            .'Sistem Notulensi (MoM) · Halaman {PAGENO} dari {nbpg}'
+            .'Sistem Notulensi (Meet-Go) · Halaman {PAGENO} dari {nbpg}'
             .'</div>'
         );
         $mpdf->WriteHTML($html);
@@ -80,6 +84,7 @@ class MeetingExportService
 
     public function docx(Meeting $meeting): string
     {
+        $this->prepareRuntime();
         $meeting = $this->prepare($meeting);
         $contentHtml = $this->renderer->render($meeting->content);
 
@@ -92,7 +97,7 @@ class MeetingExportService
         $word->setDefaultFontSize(10);
         $word->getDocInfo()
             ->setTitle($meeting->title)
-            ->setCreator($meeting->creator?->name ?? 'Sistem Notulensi')
+            ->setCreator($this->notetakerName($meeting))
             ->setDescription('Dokumen '.($meeting->document_type?->label() ?? 'Notulen'));
 
         $section = $word->addSection([
@@ -103,7 +108,7 @@ class MeetingExportService
         ]);
 
         $header = $section->addHeader();
-        $header->addText('Sistem Notulensi (MoM)', ['size' => 8, 'color' => '536079']);
+        $header->addText('Sistem Notulensi (Meet-Go)', ['size' => 8, 'color' => '536079']);
 
         $footer = $section->addFooter();
         $footer->addPreserveText('Halaman {PAGE} dari {NUMPAGES}', ['size' => 8, 'color' => '536079'], ['alignment' => Jc::END]);
@@ -209,7 +214,7 @@ class MeetingExportService
         $word->setDefaultFontSize(9);
         $word->getDocInfo()
             ->setTitle($meeting->title)
-            ->setCreator($meeting->creator?->name ?? 'Sistem Notulensi')
+            ->setCreator($this->notetakerName($meeting))
             ->setDescription('Notulensi Rapat');
 
         $section = $word->addSection([
@@ -221,7 +226,7 @@ class MeetingExportService
 
         $footer = $section->addFooter();
         $footer->addPreserveText(
-            'Sistem Notulensi (MoM) · Halaman {PAGE} dari {NUMPAGES}',
+            'Sistem Notulensi (Meet-Go) · Halaman {PAGE} dari {NUMPAGES}',
             ['size' => 8, 'color' => '536079'],
             ['alignment' => Jc::END]
         );
@@ -350,7 +355,7 @@ class MeetingExportService
                     $item->title,
                     $item->description ?? '-',
                     $item->title,
-                    '-',
+                    $item->priority?->label() ?? '-',
                     $item->division?->name ?? '-',
                     $item->pic?->name ?? $item->pic_name ?? '-',
                     $item->due_date?->format('d M Y') ?? '-',
@@ -384,13 +389,13 @@ class MeetingExportService
         $creatorSignaturePath = $this->signaturePath($meeting, MeetingSignature::ROLE_CREATOR);
 
         if ($creatorSignaturePath) {
-            $creatorCell->addImage($creatorSignaturePath, ['width' => 150, 'height' => 55, 'alignment' => Jc::CENTER]);
+            $creatorCell->addImage($creatorSignaturePath, ['width' => 200, 'alignment' => Jc::CENTER]);
         } else {
             $creatorCell->addText(' ');
             $creatorCell->addText(' ');
         }
 
-        $creatorCell->addText($this->esc($meeting->creator?->name ?? '-'), ['size' => 8.5, 'bold' => true]);
+        $creatorCell->addText($this->esc($this->notetakerName($meeting)), ['size' => 8.5, 'bold' => true]);
         $creatorCell->addText('Notulis', ['size' => 8, 'color' => '4B5563']);
         $creatorCell->addText('(wajib diisi nama penyusun notulen)', ['size' => 7, 'italic' => true, 'color' => '4B5563']);
 
@@ -398,7 +403,7 @@ class MeetingExportService
         $approverSignaturePath = $this->signaturePath($meeting, MeetingSignature::ROLE_APPROVER);
 
         if ($approverSignaturePath) {
-            $approverCell->addImage($approverSignaturePath, ['width' => 150, 'height' => 55, 'alignment' => Jc::CENTER]);
+            $approverCell->addImage($approverSignaturePath, ['width' => 200, 'alignment' => Jc::CENTER]);
         } else {
             $approverCell->addText(' ');
             $approverCell->addText(' ');
@@ -421,6 +426,48 @@ class MeetingExportService
         @unlink($temp);
 
         return $content;
+    }
+
+    private function prepareRuntime(): void
+    {
+        if ((int) ini_get('max_execution_time') !== 0) {
+            @set_time_limit(600);
+        }
+
+        if (ini_get('memory_limit') !== '-1') {
+            @ini_set('memory_limit', '2048M');
+        }
+
+        @ini_set('pcre.backtrack_limit', '50000000');
+        @ini_set('pcre.recursion_limit', '1000000');
+    }
+
+    private function hasWideTable(?array $content, int $columns = 7): bool
+    {
+        if (! is_array($content)) {
+            return false;
+        }
+
+        if (($content['type'] ?? null) === 'table') {
+            $firstRow = $content['content'][0] ?? null;
+
+            if (is_array($firstRow) && count($firstRow['content'] ?? []) >= $columns) {
+                return true;
+            }
+        }
+
+        foreach ($content['content'] ?? [] as $child) {
+            if (is_array($child) && $this->hasWideTable($child, $columns)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function notetakerName(Meeting $meeting): string
+    {
+        return $meeting->notetaker_name ?: ($meeting->creator?->name ?? 'Notulis');
     }
 
     public function filename(Meeting $meeting, string $extension): string
@@ -456,22 +503,22 @@ class MeetingExportService
             return null;
         }
 
-        $path = Storage::disk('local')->path($signature->signature_path);
+        $path = $this->signatureImages->croppedPath($signature);
 
-        return is_file($path) ? $path : null;
+        if ($path === null) {
+            return null;
+        }
+
+        $absolutePath = Storage::disk('local')->path($path);
+
+        return is_file($absolutePath) ? $absolutePath : null;
     }
 
     private function signatureDataUri(Meeting $meeting, string $role): ?string
     {
-        $path = $this->signaturePath($meeting, $role);
+        $signature = $meeting->signatures->firstWhere('role', $role);
 
-        if (! $path) {
-            return null;
-        }
-
-        $mime = mime_content_type($path) ?: 'image/png';
-
-        return 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($path));
+        return $signature ? $this->signatureImages->dataUri($signature) : null;
     }
 
     private function esc(string $value): string

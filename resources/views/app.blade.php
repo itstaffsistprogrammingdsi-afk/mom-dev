@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description" content="MoM adalah sistem notulensi terintegrasi AI untuk mencatat, mendistribusikan, dan menindaklanjuti hasil rapat.">
+        <meta name="description" content="Meet-Go adalah sistem notulensi terintegrasi AI untuk mencatat, mendistribusikan, dan menindaklanjuti hasil rapat.">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="color-scheme" content="light dark">
         <meta name="theme-color" content="#f7f2ea">
@@ -12,7 +12,7 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
-        <title inertia>{{ config('app.name', 'Laravel') }}</title>
+        <title inertia>{{ config('app.name', 'Meet-Go') }}</title>
 
         <script>
             (function () {

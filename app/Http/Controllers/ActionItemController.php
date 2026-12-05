@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActionItemFeedbackStatus;
+use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
+use App\Enums\Confidentiality;
 use App\Models\ActionItem;
 use App\Models\ActionItemFeedback;
 use App\Models\Division;
@@ -27,34 +29,17 @@ class ActionItemController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'status', 'pic', 'division', 'overdue', 'owner']);
+        $filters = $request->only(['search', 'status', 'priority', 'pic', 'division', 'overdue', 'owner']);
 
         $query = ActionItem::query()
             ->visibleTo($user)
             ->filter($filters)
-            ->with(['meeting:id,title,scheduled_at', 'pic:id,name', 'division:id,name', 'feedback.user:id,name'])
+            ->with(['meeting:id,title,scheduled_at,confidentiality', 'pic:id,name,job_title,role', 'division:id,name', 'feedback.user:id,name', 'statusChangedBy:id,name'])
+            ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END")
             ->orderByRaw('due_date IS NULL')
             ->orderBy('due_date');
 
         $items = $query->paginate(20)->withQueryString();
-
-        $view = $request->string('view')->toString() === 'board' ? 'board' : 'list';
-
-        $board = null;
-
-        if ($view === 'board') {
-            $board = ActionItem::query()
-                ->visibleTo($user)
-                ->filter($filters)
-                ->with(['meeting:id,title,scheduled_at', 'pic:id,name', 'division:id,name', 'feedback.user:id,name'])
-                ->orderByRaw('due_date IS NULL')
-                ->orderBy('due_date')
-                ->limit(200)
-                ->get()
-                ->groupBy(fn (ActionItem $item) => $item->status->value)
-                ->map(fn ($group) => $group->values())
-                ->all();
-        }
 
         $done = ActionItemStatus::Done->value;
         $cancelled = ActionItemStatus::Cancelled->value;
@@ -68,8 +53,6 @@ class ActionItemController extends Controller
 
         return Inertia::render('ActionItems/Index', [
             'items' => $items,
-            'board' => $board,
-            'view' => $view,
             'filters' => $filters,
             'stats' => [
                 'total' => (int) ($stats?->total ?? 0),
@@ -77,7 +60,7 @@ class ActionItemController extends Controller
                 'overdue' => (int) ($stats?->overdue ?? 0),
                 'done' => (int) ($stats?->done ?? 0),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'canUpdate' => $user->canWriteMinutes(),
         ]);
@@ -88,12 +71,14 @@ class ActionItemController extends Controller
         $this->authorize('update', $meeting);
 
         $validated = $this->validatePayload($request);
-        $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $meeting);
+        $this->assertDivisionScope($request->user(), $validated, $meeting);
+        $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $meeting, $request->user());
         $status = ActionItemStatus::from($validated['status'] ?? ActionItemStatus::New->value);
         $responseHours = (int) ($validated['response_hours'] ?? 24);
         $item = $meeting->actionItems()->create([
             ...$validated,
             'status' => $status,
+            'priority' => ActionItemPriority::from($validated['priority'] ?? ActionItemPriority::Medium->value),
             'response_hours' => $responseHours,
             'response_due_at' => $status === ActionItemStatus::InProgress ? now()->addHours($responseHours) : null,
             'completed_at' => $status === ActionItemStatus::Done ? now() : null,
@@ -113,7 +98,8 @@ class ActionItemController extends Controller
 
         $previousPic = $actionItem->pic_id;
         $validated = $this->validatePayload($request);
-        $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $actionItem->meeting);
+        $this->assertDivisionScope($request->user(), $validated, $actionItem->meeting);
+        $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $actionItem->meeting, $request->user());
         $status = isset($validated['status'])
             ? ActionItemStatus::from($validated['status'])
             : $actionItem->status;
@@ -175,11 +161,12 @@ class ActionItemController extends Controller
             'due_date' => ['nullable', 'date'],
             'response_hours' => ['nullable', 'integer', 'in:1,4,24,48'],
             'status' => ['nullable', Rule::enum(ActionItemStatus::class)],
+            'priority' => ['sometimes', Rule::enum(ActionItemPriority::class)],
             'notes' => ['nullable', 'string'],
         ]);
     }
 
-    private function assertPicCanViewMeeting(?int $picId, Meeting $meeting): void
+    private function assertPicCanViewMeeting(?int $picId, Meeting $meeting, User $actor): void
     {
         if (! $picId) {
             return;
@@ -187,11 +174,64 @@ class ActionItemController extends Controller
 
         $pic = User::query()->find($picId);
 
-        if (! $pic || ! Meeting::query()->visibleTo($pic)->whereKey($meeting->id)->exists()) {
+        if (! $pic || ! $actor->canAssignTaskTo($pic)) {
+            throw ValidationException::withMessages([
+                'pic_id' => 'PIC yang dipilih berada di luar cakupan penugasan Anda.',
+            ]);
+        }
+
+        if ($actor->isSuperAdmin() && $meeting->confidentiality !== Confidentiality::Secret) {
+            return;
+        }
+
+        if (! Meeting::query()->visibleTo($pic)->whereKey($meeting->id)->exists()) {
             throw ValidationException::withMessages([
                 'pic_id' => 'PIC yang dipilih tidak memiliki akses ke notulen ini.',
             ]);
         }
+    }
+
+    /**
+     * Manajer hanya boleh menautkan tugas ke divisi yang ia kelola.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function assertDivisionScope(User $actor, array &$validated, Meeting $meeting): void
+    {
+        if (! $actor->isManager()) {
+            return;
+        }
+
+        $divisionId = $validated['division_id'] ?? null;
+
+        if ($divisionId === null) {
+            if ($meeting->division_id !== null && $actor->managesDivision($meeting->division_id)) {
+                $validated['division_id'] = $meeting->division_id;
+            }
+
+            return;
+        }
+
+        if (! $actor->managesDivision((int) $divisionId)) {
+            throw ValidationException::withMessages([
+                'division_id' => 'Divisi tugas berada di luar cakupan divisi yang Anda kelola.',
+            ]);
+        }
+    }
+
+    private function canManageActionItem(User $user, ActionItem $actionItem): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($user->isManager()) {
+            $divisionId = $actionItem->division_id ?? $actionItem->meeting?->division_id;
+
+            return $divisionId !== null && $user->managesDivision($divisionId);
+        }
+
+        return $user->canWriteMinutes();
     }
 
     private function notifyAssignee(ActionItem $actionItem): void
@@ -219,8 +259,9 @@ class ActionItemController extends Controller
 
         $status = ActionItemStatus::from($validated['status']);
         $isMine = $actionItem->pic_id === $request->user()->id;
+        $actionItem->loadMissing('meeting');
 
-        abort_unless($request->user()->canWriteMinutes() || $isMine, 403);
+        abort_unless($this->canManageActionItem($request->user(), $actionItem) || $isMine, 403);
 
         $responseHours = (int) ($validated['response_hours'] ?? $actionItem->response_hours ?? 24);
 
@@ -260,8 +301,9 @@ class ActionItemController extends Controller
         $this->authorize('view', $actionItem->meeting);
 
         $isMine = $actionItem->pic_id === $request->user()->id;
+        $actionItem->loadMissing('meeting');
 
-        abort_unless($request->user()->canWriteMinutes() || $isMine, 403);
+        abort_unless($this->canManageActionItem($request->user(), $actionItem) || $isMine, 403);
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:2000'],

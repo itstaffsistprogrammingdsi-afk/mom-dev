@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { TransitionRoot } from '@headlessui/vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import DeleteUser from '@/components/DeleteUser.vue';
 import HeadingSmall from '@/components/HeadingSmall.vue';
@@ -20,12 +22,14 @@ interface Props {
 
 defineProps<Props>();
 
-const breadcrumbs: BreadcrumbItem[] = [
+const { t } = useI18n();
+
+const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     {
-        title: 'Pengaturan Profil',
+        title: t('settings.profile.breadcrumb'),
         href: '/settings/profile',
     },
-];
+]);
 
 const page = usePage<SharedData>();
 const user = page.props.auth.user as User;
@@ -42,21 +46,28 @@ const submit = () => {
 
 <template>
     <AppLayout :breadcrumbs="breadcrumbs">
-        <Head title="Pengaturan Profil" />
+        <Head :title="t('settings.profile.breadcrumb')" />
 
         <SettingsLayout>
             <div class="flex flex-col space-y-6">
-                <HeadingSmall title="Informasi profil" description="Perbarui nama dan alamat email Anda." />
+                <HeadingSmall :title="t('settings.profile.title')" :description="t('settings.profile.description')" />
 
                 <form @submit.prevent="submit" class="space-y-6">
                     <div class="grid gap-2">
-                        <Label for="name">Nama</Label>
-                        <Input id="name" class="mt-1 block w-full" v-model="form.name" required autocomplete="name" placeholder="Nama lengkap" />
+                        <Label for="name">{{ t('settings.profile.name') }}</Label>
+                        <Input
+                            id="name"
+                            v-model="form.name"
+                            class="mt-1 block w-full"
+                            required
+                            autocomplete="name"
+                            :placeholder="t('settings.profile.namePlaceholder')"
+                        />
                         <InputError class="mt-2" :message="form.errors.name" />
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="email">Alamat email</Label>
+                        <Label for="email">{{ t('settings.profile.email') }}</Label>
                         <Input
                             id="email"
                             type="email"
@@ -64,31 +75,31 @@ const submit = () => {
                             v-model="form.email"
                             required
                             autocomplete="username"
-                            placeholder="nama@perusahaan.com"
+                            :placeholder="t('settings.profile.emailPlaceholder')"
                         />
                         <InputError class="mt-2" :message="form.errors.email" />
                     </div>
 
                     <div v-if="mustVerifyEmail && !user.email_verified_at">
                         <p class="mt-2 text-sm text-muted-foreground">
-                            Alamat email Anda belum diverifikasi.
+                            {{ t('settings.profile.unverified') }}
                             <Link
                                 :href="route('verification.send')"
                                 method="post"
                                 as="button"
                                 class="rounded-md text-sm text-primary underline underline-offset-2 hover:text-primary/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
                             >
-                                Klik di sini untuk mengirim ulang email verifikasi.
+                                {{ t('settings.profile.resend') }}
                             </Link>
                         </p>
 
                         <div v-if="status === 'verification-link-sent'" class="mt-2 text-sm font-medium text-success-strong">
-                            Tautan verifikasi baru telah dikirim ke alamat email Anda.
+                            {{ t('settings.profile.verificationSent') }}
                         </div>
                     </div>
 
                     <div class="flex items-center gap-4">
-                        <Button :loading="form.processing">Simpan</Button>
+                        <Button :loading="form.processing">{{ t('settings.save') }}</Button>
 
                         <TransitionRoot
                             :show="form.recentlySuccessful"
@@ -97,7 +108,7 @@ const submit = () => {
                             leave="transition ease-in-out"
                             leave-to="opacity-0"
                         >
-                            <p class="text-sm text-muted-foreground">Tersimpan.</p>
+                            <p class="text-sm text-muted-foreground">{{ t('settings.saved') }}</p>
                         </TransitionRoot>
                     </div>
                 </form>

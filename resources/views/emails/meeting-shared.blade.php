@@ -24,7 +24,7 @@
     <div class="wrap">
         <div class="card">
             <div class="head">
-                <div class="brand">Sistem Notulensi (MoM)</div>
+                <div class="brand">Sistem Notulensi (Meet-Go)</div>
                 <div class="title">{{ $meeting->title }}</div>
             </div>
             <div class="body">
@@ -68,7 +68,7 @@
             </div>
         </div>
         <div class="footer">
-            Email ini dikirim otomatis oleh Sistem Notulensi (MoM).
+            Email ini dikirim otomatis oleh Sistem Notulensi (Meet-Go).
         </div>
     </div>
 </body>

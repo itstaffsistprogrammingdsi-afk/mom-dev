@@ -46,4 +46,22 @@ return [
         ],
     ],
 
+    /*
+     * Akun Super Admin dibuat oleh SuperAdminSeeder. Samakan nilai-nilai ini
+     * dengan akun Super Admin Tracko agar akses lintas sistem konsisten.
+     */
+    'super_admin' => [
+        'name' => env('SUPER_ADMIN_NAME'),
+        'email' => env('SUPER_ADMIN_EMAIL'),
+        'password' => env('SUPER_ADMIN_PASSWORD'),
+    ],
+
+    'tracko' => [
+        'base_url' => env('TRACKO_API_URL'),
+        'mcp_key' => env('TRACKO_MCP_API_KEY'),
+        'frontend_url' => env('TRACKO_FRONTEND_URL'),
+        'timeout' => (int) env('TRACKO_TIMEOUT', 15),
+        'upload_timeout' => (int) env('TRACKO_UPLOAD_TIMEOUT', 120),
+    ],
+
 ];

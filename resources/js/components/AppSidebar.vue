@@ -49,7 +49,7 @@ const adminNavItems = computed<NavItem[]>(() => [
     { title: t('nav.audit'), url: '/admin/audit', icon: ScrollText },
 ]);
 
-const isAdmin = computed(() => page.props.auth.user?.role === 'admin');
+const isAdmin = computed(() => page.props.auth.user?.is_admin === true);
 </script>
 
 <template>

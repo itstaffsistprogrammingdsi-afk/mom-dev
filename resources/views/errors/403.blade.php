@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="id">
+@php($en = app()->getLocale() === 'en')
+<html lang="{{ app()->getLocale() }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Akses ditolak - {{ config('app.name', 'MoM') }}</title>
+        <title>{{ $en ? 'Access denied' : 'Akses ditolak' }} - {{ config('app.name', 'Meet-Go') }}</title>
         <style>
             :root {
                 color-scheme: light dark;
@@ -119,13 +120,13 @@
     </head>
     <body>
         <main class="card">
-            <span class="mark" aria-hidden="true">MoM</span>
+            <span class="mark" aria-hidden="true">Meet-Go</span>
             <div class="code">403</div>
-            <h1>Akses ditolak</h1>
-            <p>Anda tidak memiliki akses ke dokumen ini. Jika Anda merasa berhak, hubungi pembuat dokumen atau administrator untuk meminta akses.</p>
+            <h1>{{ $en ? 'Access denied' : 'Akses ditolak' }}</h1>
+            <p>{{ $en ? 'You do not have access to this document. If you believe you should, contact the document creator or an administrator to request access.' : 'Anda tidak memiliki akses ke dokumen ini. Jika Anda merasa berhak, hubungi pembuat dokumen atau administrator untuk meminta akses.' }}</p>
             <div class="actions">
-                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">Kembali ke dashboard</a>
-                <a class="secondary" href="{{ url()->previous() }}">Halaman sebelumnya</a>
+                <a class="primary" href="{{ auth()->check() ? route('dashboard') : route('login') }}">{{ $en ? 'Back to dashboard' : 'Kembali ke dashboard' }}</a>
+                <a class="secondary" href="{{ url()->previous() }}">{{ $en ? 'Previous page' : 'Halaman sebelumnya' }}</a>
             </div>
         </main>
     </body>
