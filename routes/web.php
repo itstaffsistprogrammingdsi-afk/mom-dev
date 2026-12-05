@@ -17,6 +17,7 @@ use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\MeetingAdminController;
 use App\Http\Controllers\MeetingAiController;
+use App\Http\Controllers\MeetingAttendanceController;
 use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MeetingExportController;
 use App\Http\Controllers\MeetingShareController;
@@ -69,6 +70,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::patch('notulen/{meeting}/admin-dokumen', [MeetingAdminController::class, 'update'])
         ->name('meeting-admins.update');
+    Route::patch('notulen/{meeting}/peserta/{participant}/kehadiran', [MeetingAttendanceController::class, 'update'])
+        ->name('meeting-participants.attendance');
     Route::get('tanda-tangan/{signature}', [MeetingSignatureController::class, 'show'])->name('meeting-signatures.show');
 
     Route::post('notulen/{meeting}/lampiran', [AttachmentController::class, 'store'])

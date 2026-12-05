@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import AvatarGroup from '@/components/AvatarGroup.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
@@ -8,11 +7,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { confidentialityLabels, documentTypeClasses, documentTypeLabels, meetingTypeLabels } from '@/lib/labels';
+import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, meetingTypeLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type User } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, UserRound, Users } from 'lucide-vue-next';
+import { CalendarDays, FileText, Link2, MapPin, Search, ShieldCheck, UserRound, Users, X } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -62,7 +61,9 @@ interface CreateForm {
     meeting_link: string;
     agenda: string;
     confidentiality: string;
+    priority: string;
     participant_ids: number[];
+    participant_attendance: Record<string, string>;
     content: JSONContent;
 }
 
@@ -79,7 +80,9 @@ const form = useForm<CreateForm>({
     meeting_link: '',
     agenda: '',
     confidentiality: 'division',
+    priority: 'medium',
     participant_ids: [],
+    participant_attendance: {},
     content: props.defaultContent as JSONContent,
 });
 
@@ -124,7 +127,16 @@ const filteredUsers = computed(() => {
 });
 
 const selectedParticipants = computed(() =>
-    props.users.filter((user) => form.participant_ids.includes(user.id)).map((user) => ({ id: user.id, name: user.name })),
+    props.users
+        .filter((user) => form.participant_ids.includes(user.id))
+        .map((user) => ({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            job_title: user.job_title ?? null,
+            role: user.role ?? null,
+            attendance: form.participant_attendance[user.id] ?? 'invited',
+        })),
 );
 
 function initials(name: string): string {
@@ -136,12 +148,49 @@ function initials(name: string): string {
         .join('');
 }
 
+function attendanceFor(id: number): string {
+    return form.participant_attendance[id] ?? 'invited';
+}
+
+function setAttendance(id: number, value: string) {
+    form.participant_attendance = { ...form.participant_attendance, [id]: value };
+}
+
+function toggleParticipant(id: number, checked: boolean) {
+    if (checked) {
+        if (!form.participant_ids.includes(id)) {
+            form.participant_ids = [...form.participant_ids, id];
+        }
+
+        form.participant_attendance = { ...form.participant_attendance, [id]: attendanceFor(id) };
+
+        return;
+    }
+
+    removeParticipant(id);
+}
+
+function removeParticipant(id: number) {
+    form.participant_ids = form.participant_ids.filter((participantId) => participantId !== id);
+    const { [id]: _removed, ...rest } = form.participant_attendance;
+    form.participant_attendance = rest;
+}
+
 function selectAllParticipants() {
     form.participant_ids = divisionUsers.value.map((user) => user.id);
+
+    const attendance = { ...form.participant_attendance };
+
+    for (const id of form.participant_ids) {
+        attendance[id] ??= 'invited';
+    }
+
+    form.participant_attendance = attendance;
 }
 
 function clearParticipants() {
     form.participant_ids = [];
+    form.participant_attendance = {};
 }
 
 function submit() {
@@ -171,6 +220,7 @@ watch(
     () => form.division_id,
     () => {
         form.participant_ids = form.division_id ? divisionUsers.value.map((user) => user.id) : [];
+        form.participant_attendance = Object.fromEntries(form.participant_ids.map((id) => [id, 'invited']));
         participantQuery.value = '';
     },
 );
@@ -192,7 +242,7 @@ watch(
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_360px]">
+            <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
@@ -306,13 +356,13 @@ watch(
                     </section>
                 </div>
 
-                <aside class="min-w-0 space-y-6">
+                <aside class="min-w-0 space-y-6 xl:sticky xl:top-20 xl:self-start">
                     <section class="rounded-lg border border-border bg-card p-5">
                         <h2 class="text-sm font-semibold">{{ t('meetings.create.detailsTitle') }}</h2>
                         <p class="mt-1 text-xs text-muted-foreground">{{ t('meetings.create.detailsHint') }}</p>
 
-                        <div class="mt-4 space-y-4">
-                            <div class="space-y-1.5">
+                        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                            <div class="space-y-1.5 sm:col-span-2">
                                 <Label for="scheduled_at" class="flex items-center gap-2">
                                     <CalendarDays class="size-4 text-muted-foreground" />
                                     {{ isMeetingDocument ? t('meetings.create.scheduleMeeting') : t('meetings.create.scheduleDocument') }}
@@ -329,7 +379,7 @@ watch(
                                 </p>
                             </div>
 
-                            <div class="space-y-1.5">
+                            <div class="space-y-1.5 sm:col-span-2">
                                 <Label for="division_id">{{ t('meetings.create.division') }}</Label>
                                 <Select id="division_id" v-model="form.division_id">
                                     <option value="">{{ t('meetings.create.noDivision') }}</option>
@@ -339,7 +389,7 @@ watch(
                                 </Select>
                             </div>
 
-                            <div v-if="isMeetingDocument" class="space-y-1.5">
+                            <div v-if="isMeetingDocument" class="space-y-1.5 sm:col-span-2">
                                 <Label for="notetaker_name" class="flex items-center gap-2">
                                     <UserRound class="size-4 text-muted-foreground" />
                                     {{ t('meetings.create.notetaker') }}
@@ -370,7 +420,7 @@ watch(
                                     <Input id="location" v-model="form.location" :placeholder="t('meetings.create.locationPlaceholder')" />
                                 </div>
 
-                                <div class="space-y-1.5">
+                                <div class="space-y-1.5 sm:col-span-2">
                                     <Label for="meeting_link" class="flex items-center gap-2">
                                         <Link2 class="size-4 text-muted-foreground" />
                                         {{ t('meetings.create.meetingLink') }}
@@ -402,6 +452,14 @@ watch(
                                     <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
                                 </Select>
                             </div>
+
+                            <div class="space-y-1.5">
+                                <Label for="priority">{{ t('meetings.create.priority') }}</Label>
+                                <Select id="priority" v-model="form.priority">
+                                    <option v-for="(label, value) in actionPriorityLabels" :key="value" :value="value">{{ label }}</option>
+                                </Select>
+                                <p class="text-xs text-muted-foreground">{{ t('meetings.create.priorityHint') }}</p>
+                            </div>
                         </div>
                     </section>
 
@@ -425,9 +483,41 @@ watch(
                             }}</span>
                         </div>
 
-                        <div v-if="selectedParticipants.length" class="mt-4 flex items-center gap-3 rounded-md border border-border bg-muted/30 p-3">
-                            <AvatarGroup :people="selectedParticipants" :max="6" />
-                            <p class="text-xs text-muted-foreground">{{ t('meetings.create.selectedLabel') }}</p>
+                        <div v-if="selectedParticipants.length" class="mt-4 space-y-2">
+                            <p class="text-xs font-medium text-muted-foreground">{{ t('meetings.create.selectedLabel') }}</p>
+                            <div class="max-h-64 space-y-1 overflow-y-auto rounded-md border border-border bg-muted/20 p-2">
+                                <div
+                                    v-for="participant in selectedParticipants"
+                                    :key="participant.id"
+                                    class="flex items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-card"
+                                >
+                                    <span
+                                        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
+                                    >
+                                        {{ initials(participant.name) }}
+                                    </span>
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm font-medium">{{ participant.name }}</p>
+                                        <RoleBadge :job-title="participant.job_title" :role="participant.role" />
+                                    </div>
+                                    <Select
+                                        :model-value="attendanceFor(participant.id)"
+                                        class="h-8 w-28 shrink-0 text-xs"
+                                        :aria-label="t('meetings.create.attendanceAria', { name: participant.name })"
+                                        @update:model-value="setAttendance(participant.id, String($event))"
+                                    >
+                                        <option v-for="(label, value) in attendanceLabels" :key="value" :value="value">{{ label }}</option>
+                                    </Select>
+                                    <button
+                                        type="button"
+                                        class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                        :aria-label="t('meetings.create.removeParticipant', { name: participant.name })"
+                                        @click="removeParticipant(participant.id)"
+                                    >
+                                        <X class="size-4" aria-hidden="true" />
+                                    </button>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -466,10 +556,11 @@ watch(
                                 class="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors duration-fast hover:bg-muted/60"
                             >
                                 <input
-                                    v-model="form.participant_ids"
+                                    :checked="form.participant_ids.includes(user.id)"
                                     type="checkbox"
                                     :value="user.id"
                                     class="size-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                    @change="toggleParticipant(user.id, ($event.target as HTMLInputElement).checked)"
                                 />
                                 <span
                                     class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"

@@ -74,6 +74,7 @@ export interface Meeting {
     meeting_type: string;
     status: 'draft' | 'final' | 'locked';
     confidentiality: 'open' | 'division' | 'restricted' | 'secret';
+    priority: 'low' | 'medium' | 'urgent';
     scheduled_at: string | null;
     location: string | null;
     meeting_link: string | null;
