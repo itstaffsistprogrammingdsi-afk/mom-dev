@@ -32,6 +32,8 @@ interface Paginated<T> {
 
 const props = defineProps<{
     items: Paginated<ActionItem>;
+    board?: Record<string, ActionItem[]> | null;
+    view?: 'list' | 'board';
     filters: Record<string, string | null>;
     stats: { total: number; open: number; overdue: number; done: number };
     users: { id: number; name: string; job_title?: string | null; role?: string }[];
@@ -60,7 +62,14 @@ const activeFilterCount = computed(
     () => ['status', 'priority', 'pic', 'division', 'overdue', 'owner'].filter((key) => filters[key as keyof typeof filters]).length,
 );
 const feedbackPendingStatus = ref<string | null>(null);
-const selectedFeedbackTask = computed(() => props.items.data.find((task) => task.id === feedbackTaskId.value) ?? null);
+const selectedFeedbackTask = computed(
+    () =>
+        props.items.data.find((task) => task.id === feedbackTaskId.value) ??
+        Object.values(props.board ?? {})
+            .flat()
+            .find((task) => task.id === feedbackTaskId.value) ??
+        null,
+);
 
 function openFeedback(task: ActionItem) {
     feedbackPendingStatus.value = null;
@@ -125,10 +134,10 @@ function applyFilters() {
     showFilters.value = false;
     selectedIds.value = [];
     isLoading.value = true;
-    router.get(route('action-items.index'), filters, {
+    router.get(route('action-items.index'), { ...filters, view: props.view ?? 'list' }, {
         preserveState: true,
         replace: true,
-        only: ['items', 'filters', 'stats'],
+        only: ['items', 'board', 'view', 'filters', 'stats'],
         onFinish: () => (isLoading.value = false),
     });
 }
@@ -138,6 +147,22 @@ function resetFilters() {
     Object.assign(filters, { search: '', status: '', priority: '', pic: '', division: '', overdue: '', owner: '' });
     applyFilters();
 }
+
+function switchView(view: 'list' | 'board') {
+    selectedIds.value = [];
+    router.get(route('action-items.index'), { ...filters, view }, {
+        preserveState: true,
+        replace: true,
+        only: ['items', 'board', 'view', 'filters', 'stats'],
+    });
+}
+
+const boardColumns = computed(() => [
+    { key: 'new', label: t('labels.actionStatuses.new') },
+    { key: 'in_progress', label: t('labels.actionStatuses.in_progress') },
+    { key: 'done', label: t('labels.actionStatuses.done') },
+    { key: 'cancelled', label: t('labels.actionStatuses.cancelled') },
+]);
 
 function updateStatus(task: ActionItem, status: string | number) {
     if (task.status === 'new' && String(status) === 'in_progress') {
@@ -173,7 +198,28 @@ function overdueText(hours?: number | null): string {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page pb-24 lg:p-page-lg">
-            <PageHeader :title="t('tasks.title')" :description="t('tasks.description')" />
+            <PageHeader :title="t('tasks.title')" :description="t('tasks.description')">
+                <template #actions>
+                    <div class="inline-flex rounded-lg border border-border bg-surface p-1">
+                        <Button
+                            :variant="(props.view ?? 'list') === 'list' ? 'secondary' : 'ghost'"
+                            size="sm"
+                            :aria-pressed="(props.view ?? 'list') === 'list'"
+                            @click="switchView('list')"
+                        >
+                            {{ t('tasks.list') }}
+                        </Button>
+                        <Button
+                            :variant="props.view === 'board' ? 'secondary' : 'ghost'"
+                            size="sm"
+                            :aria-pressed="props.view === 'board'"
+                            @click="switchView('board')"
+                        >
+                            {{ t('tasks.board') }}
+                        </Button>
+                    </div>
+                </template>
+            </PageHeader>
 
             <StatStrip
                 :items="[
@@ -307,7 +353,12 @@ function overdueText(hours?: number | null): string {
                 </div>
             </form>
 
-            <EmptyState v-if="props.items.data.length === 0" :icon="ListChecks" :title="t('tasks.emptyTitle')" :description="t('tasks.emptyBody')">
+            <EmptyState
+                v-if="(props.view ?? 'list') !== 'board' && props.items.data.length === 0"
+                :icon="ListChecks"
+                :title="t('tasks.emptyTitle')"
+                :description="t('tasks.emptyBody')"
+            >
                 <div class="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" @click="resetFilters">{{ t('tasks.emptyReset') }}</Button>
                     <Button as-child>
@@ -316,7 +367,7 @@ function overdueText(hours?: number | null): string {
                 </div>
             </EmptyState>
 
-            <template v-else>
+            <template v-else-if="(props.view ?? 'list') !== 'board'">
                 <div v-if="selectedIds.length > 0" class="flex flex-wrap items-center gap-2 rounded-md border border-border/80 bg-surface p-3">
                     <p class="mr-auto text-sm font-medium">{{ t('tasks.bulkSelected', { n: selectedIds.length }) }}</p>
                     <Select v-model="bulkStatus" class="h-9 w-40 text-xs" :aria-label="t('tasks.bulkStatus')">
@@ -565,6 +616,81 @@ function overdueText(hours?: number | null): string {
                     <Pagination :links="props.items.links" />
                 </div>
             </template>
+
+            <div v-if="props.view === 'board'" class="grid gap-3 lg:grid-cols-4">
+                <div v-for="column in boardColumns" :key="column.key" class="space-y-2">
+                    <div class="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm font-medium">
+                        <span>{{ column.label }}</span>
+                        <span class="text-xs tabular-nums text-muted-foreground">{{ props.board?.[column.key]?.length ?? 0 }}</span>
+                    </div>
+                    <div class="space-y-2">
+                        <div
+                            v-for="task in props.board?.[column.key] ?? []"
+                            :key="task.id"
+                            class="rounded-md border border-border/80 bg-card p-3 text-sm"
+                        >
+                            <div class="flex items-start justify-between gap-2">
+                                <p class="font-medium leading-snug">{{ task.title }}</p>
+                                <Badge v-if="task.is_overdue" variant="danger" class="gap-1" :aria-label="t('tasks.stats.overdue')">
+                                    <AlertTriangle class="size-3" aria-hidden="true" />
+                                </Badge>
+                            </div>
+                            <p class="mt-1 truncate text-xs text-muted-foreground">{{ task.meeting?.title }}</p>
+                            <div class="mt-2 flex items-center justify-between gap-2 text-xs">
+                                <span class="truncate">{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</span>
+                                <span :class="task.is_overdue ? 'font-medium text-destructive-strong' : ''">{{ formatDate(task.due_date) }}</span>
+                            </div>
+                            <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <span>
+                                    {{ t('tasks.card.responseTime') }}:
+                                    {{
+                                        task.response_time_hours !== null && task.response_time_hours !== undefined
+                                            ? t('quickNotes.composer.hours', { n: task.response_time_hours })
+                                            : t('tasks.table.noResponse')
+                                    }}
+                                </span>
+                                <span :class="task.is_response_overdue ? 'font-medium text-destructive-strong' : ''">
+                                    {{ t('tasks.card.responseDue') }}:
+                                    {{
+                                        task.response_due_at
+                                            ? formatDateTime(task.response_due_at)
+                                            : t('quickNotes.composer.hours', { n: task.response_hours ?? 24 })
+                                    }}
+                                </span>
+                                <span v-if="task.is_overdue" class="font-medium text-destructive-strong">
+                                    {{ t('tasks.overdueBadge', { value: overdueText(task.overdue_hours) }) }}
+                                </span>
+                            </div>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                <Button size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="openFeedback(task)">
+                                    <MessageSquare class="size-3.5" aria-hidden="true" />
+                                    {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
+                                </Button>
+                                <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret'" :task="task" compact />
+                            </div>
+                            <Select
+                                v-if="canEdit(task)"
+                                :model-value="task.status"
+                                class="mt-2 h-8 text-xs"
+                                :aria-label="t('tasks.table.statusAria')"
+                                @update:model-value="updateStatus(task, $event)"
+                            >
+                                <option value="new">{{ t('labels.actionStatuses.new') }}</option>
+                                <option value="in_progress">{{ t('labels.actionStatuses.in_progress') }}</option>
+                                <option value="done">{{ t('labels.actionStatuses.done') }}</option>
+                                <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
+                            </Select>
+                            <StatusBadge v-else kind="action" :value="task.status" class="mt-2" />
+                        </div>
+                        <p
+                            v-if="(props.board?.[column.key]?.length ?? 0) === 0"
+                            class="rounded-md border border-dashed border-border p-3 text-center text-xs text-muted-foreground"
+                        >
+                            {{ t('tasks.boardEmpty') }}
+                        </p>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <ActionItemFeedbackDialog

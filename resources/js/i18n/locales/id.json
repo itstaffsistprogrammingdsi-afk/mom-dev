@@ -479,6 +479,7 @@
         "description": "Pantau tugas dari seluruh dokumen yang dapat Anda akses.",
         "list": "Daftar",
         "board": "Papan",
+        "boardEmpty": "Tidak ada tugas di kolom ini.",
         "stats": {
             "total": "Total tugas",
             "open": "Terbuka",

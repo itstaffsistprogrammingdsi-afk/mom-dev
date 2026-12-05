@@ -479,6 +479,7 @@
         "description": "Track tasks from every document you can access.",
         "list": "List",
         "board": "Board",
+        "boardEmpty": "No tasks in this column.",
         "stats": {
             "total": "Total tasks",
             "open": "Open",
