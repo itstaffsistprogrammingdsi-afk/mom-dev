@@ -316,22 +316,24 @@ watch(
             <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            class="flex-1 sm:flex-none"
-                            :aria-pressed="panelOpen"
-                            :title="panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel')"
-                            @click="togglePanel"
-                        >
-                            <PanelRightClose v-if="panelOpen" class="size-4" aria-hidden="true" />
-                            <PanelRightOpen v-else class="size-4" aria-hidden="true" />
-                            <span class="hidden sm:inline">{{ panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel') }}</span>
-                        </Button>
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
                         </Button>
                         <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">{{ t('meetings.create.saveDraft') }}</Button>
+                        <span class="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            class="shrink-0"
+                            :aria-pressed="panelOpen"
+                            :title="panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel')"
+                            :aria-label="panelOpen ? t('meetings.create.hidePanel') : t('meetings.create.showPanel')"
+                            @click="togglePanel"
+                        >
+                            <PanelRightClose v-if="panelOpen" class="size-4" aria-hidden="true" />
+                            <PanelRightOpen v-else class="size-4" aria-hidden="true" />
+                        </Button>
                     </div>
                 </template>
             </PageHeader>
