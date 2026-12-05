@@ -139,6 +139,16 @@ function togglePanel() {
     panelOpen.value = !panelOpen.value;
 }
 
+function openPanelSection(section: 'details' | 'attendance') {
+    panelOpen.value = true;
+
+    if (section === 'details') {
+        detailsOpen.value = true;
+    } else {
+        attendanceOpen.value = true;
+    }
+}
+
 const groupedTemplates = computed(() => {
     const groups: Record<string, Template[]> = {};
 
@@ -299,7 +309,10 @@ watch(
     <Head :title="t('meetings.create.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
+        <form
+            :class="['mx-auto flex w-full flex-col gap-6 px-4 py-6 md:px-8 md:py-8', panelOpen ? 'max-w-[1800px]' : 'max-w-none']"
+            @submit.prevent="submit"
+        >
             <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
@@ -323,7 +336,7 @@ watch(
                 </template>
             </PageHeader>
 
-            <div :class="['grid gap-6', panelOpen ? 'xl:grid-cols-[minmax(0,1fr)_400px]' : 'grid-cols-1']">
+            <div :class="['grid gap-6', panelOpen ? 'xl:grid-cols-[minmax(0,1fr)_400px]' : 'xl:grid-cols-[minmax(0,1fr)_56px]']">
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
@@ -432,6 +445,7 @@ watch(
                             :users="props.users"
                             :divisions="props.divisions"
                             :topics="props.topics"
+                            :wide="!panelOpen"
                         />
                         <MeetingEditor v-else v-model="form.content" :users="props.users" :divisions="props.divisions" :topics="props.topics" />
                     </section>
@@ -695,6 +709,43 @@ watch(
                         </CollapsibleContent>
                     </Collapsible>
                 </aside>
+
+                    <aside
+                        v-if="!panelOpen"
+                        class="hidden xl:sticky xl:top-20 xl:flex xl:h-fit xl:flex-col xl:items-center xl:gap-1 xl:rounded-lg xl:border xl:border-border xl:bg-card xl:p-2"
+                    >
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            :title="t('meetings.create.showPanel')"
+                            :aria-label="t('meetings.create.showPanel')"
+                            @click="panelOpen = true"
+                        >
+                            <PanelRightOpen class="size-4" aria-hidden="true" />
+                        </Button>
+                        <div class="my-1 h-px w-6 bg-border" aria-hidden="true" />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            :title="t('meetings.create.detailsTitle')"
+                            :aria-label="t('meetings.create.detailsTitle')"
+                            @click="openPanelSection('details')"
+                        >
+                            <FileText class="size-4" aria-hidden="true" />
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            :title="t('meetings.create.participantsTitle')"
+                            :aria-label="t('meetings.create.participantsTitle')"
+                            @click="openPanelSection('attendance')"
+                        >
+                            <Users class="size-4" aria-hidden="true" />
+                        </Button>
+                    </aside>
             </div>
         </form>
     </AppLayout>
