@@ -61,7 +61,6 @@ withDefaults(
                         />
                     </div>
                     <p class="font-semibold">{{ approverSignature?.name ?? approverName }}</p>
-                    <p class="text-xs text-muted-foreground">{{ t('minutes.chair') }}</p>
                     <p v-if="approverSignature?.signed_at" class="text-[10px] text-muted-foreground">
                         {{ t('minutes.signedAt', { date: new Date(approverSignature.signed_at).toLocaleDateString(dateLocale) }) }}
                     </p>

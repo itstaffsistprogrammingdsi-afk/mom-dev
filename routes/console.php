@@ -14,11 +14,6 @@ Schedule::command('mom:remind-action-items')
     ->onOneServer()
     ->withoutOverlapping();
 
-Schedule::command('mom:check-failed-jobs')
-    ->everyFifteenMinutes()
-    ->onOneServer()
-    ->withoutOverlapping();
-
 Schedule::command('mom:prune-data --force')
     ->dailyAt('03:00')
     ->timezone('Asia/Jakarta')

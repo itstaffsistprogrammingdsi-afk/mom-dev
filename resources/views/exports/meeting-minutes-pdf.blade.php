@@ -434,7 +434,6 @@
                     </tr>
                 </table>
                 <strong>{{ $meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
-                <div class="muted">Pimpinan Rapat</div>
             </td>
         </tr>
     </table>

@@ -410,7 +410,6 @@ class MeetingExportService
         }
 
         $approverCell->addText($this->esc($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')), ['size' => 8.5, 'bold' => true]);
-        $approverCell->addText('Pimpinan Rapat', ['size' => 8, 'color' => '4B5563']);
 
         $section->addText(
             'Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.',
