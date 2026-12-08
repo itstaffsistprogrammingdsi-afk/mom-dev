@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { createEncryption, encryptContent, isCryptoAvailable } from '@/lib/e2e';
-import { setDek } from '@/lib/e2e-key-store';
+import { clearPendingDek, setDek, setPendingDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import { type BreadcrumbItem, type Division, type E2eDraft, type SharedData, type User } from '@/types';
@@ -319,17 +319,24 @@ async function submit() {
         const { dek, material } = await createEncryption(e2e.value.password);
         const wrapper = await encryptContent(dek, sanitizeE2eContent(form.content));
 
+        setPendingDek(page.props.auth.user.id, wrapper.ciphertext, dek);
+
         form.transform((data) => ({ ...data, content: wrapper, e2e: material }) as Record<string, unknown>);
 
         form.post(route('meetings.store'), {
             onSuccess: (responsePage) => {
                 const meetingId = Number((responsePage.props as { meeting?: { id?: number } }).meeting?.id);
 
+                clearPendingDek(page.props.auth.user.id, wrapper.ciphertext);
+
                 if (meetingId) {
                     setDek(page.props.auth.user.id, meetingId, dek);
                 }
             },
-            onError: () => form.transform((data) => data),
+            onError: () => {
+                clearPendingDek(page.props.auth.user.id, wrapper.ciphertext);
+                form.transform((data) => data);
+            },
             onFinish: () => {
                 encrypting.value = false;
             },

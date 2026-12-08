@@ -54,6 +54,7 @@ Notulen `secret` **tidak diproses AI** secara default (`AI_ALLOW_SECRET=false`).
 - Akses: proyeksi `meeting_access`, rebuild via `mom:rebuild-meeting-access`.
 - Reminder H-3/H-1/overdue dengan catch-up.
 - Audit login/logout, Quick Note, divisi, topik, pengguna, template.
+- Enkripsi E2E dokumen: create/unlock, ganti password, share link-only; AI, ekspor, kolaborasi, Tracko, dan pencarian isi dimatikan.
 
 ## Migrasi baru (26 November 2026)
 
@@ -65,6 +66,7 @@ Notulen `secret` **tidak diproses AI** secara default (`AI_ALLOW_SECRET=false`).
 | `000011` | Tabel `meeting_admins` |
 | `000012` | Unique resume AI + indeks kuota |
 | `000013` | Tabel `meeting_access` |
+| `2026_12_08_000002` | Kolom E2E `is_e2e_encrypted`, wrapped key, salt, iterasi, versi pada `meetings` |
 
 ## Selisih dokumen yang masih perlu diperbarui
 

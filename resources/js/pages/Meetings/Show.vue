@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
-import { clearDek, getDek } from '@/lib/e2e-key-store';
+import { clearDek, getDek, setDek, takePendingDek } from '@/lib/e2e-key-store';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
     attendanceLabels,
@@ -263,7 +263,15 @@ async function hydrateEncryptedContent() {
         return;
     }
 
-    const dek = getDek(user.value.id, props.meeting.id);
+    let dek = getDek(user.value.id, props.meeting.id);
+
+    if (!dek) {
+        dek = takePendingDek(user.value.id, wrapper.value.ciphertext);
+
+        if (dek) {
+            setDek(user.value.id, props.meeting.id, dek);
+        }
+    }
 
     if (!dek) {
         return;
@@ -1191,7 +1199,7 @@ function restoreVersion(version: Version) {
                                 {{ t('meetings.show.inTracko') }}
                             </a>
                         </Button>
-                        <Button v-if="props.can.share" variant="outline" @click="openShare">
+                        <Button v-if="props.can.share" data-testid="meeting-share" variant="outline" @click="openShare">
                             <Share2 class="size-4" />
                             {{ t('meetings.detail.share') }}
                         </Button>
@@ -1418,7 +1426,7 @@ function restoreVersion(version: Version) {
                             <p class="mt-3 text-sm font-semibold">{{ t('encryption.lockedTitle') }}</p>
                             <p class="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">{{ t('encryption.lockedBody') }}</p>
                             <p v-if="unlockError" role="alert" class="mt-2 text-xs font-medium text-destructive">{{ unlockError }}</p>
-                            <Button type="button" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
+                            <Button type="button" data-testid="e2e-unlock-open" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
                         </div>
 
                         <div
@@ -2409,7 +2417,8 @@ function restoreVersion(version: Version) {
                 <form class="space-y-4" @submit.prevent="submitShare">
                     <DialogHeader>
                         <DialogTitle>{{ t('meetings.show.shareTitle') }}</DialogTitle>
-                        <DialogDescription>{{ t('meetings.show.shareDescription') }}</DialogDescription>
+                        <DialogDescription v-if="isEncrypted">{{ t('encryption.shareHint') }}</DialogDescription>
+                        <DialogDescription v-else>{{ t('meetings.show.shareDescription') }}</DialogDescription>
                     </DialogHeader>
 
                     <div class="space-y-1.5">

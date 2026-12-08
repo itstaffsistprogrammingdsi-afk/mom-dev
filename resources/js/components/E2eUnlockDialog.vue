@@ -98,12 +98,14 @@ async function submit() {
                         aria-describedby="e2e-unlock-error"
                     />
                     <p class="text-xs leading-5 text-muted-foreground">{{ t('encryption.noRecovery') }}</p>
-                    <p v-if="error" id="e2e-unlock-error" role="alert" class="text-xs font-medium text-destructive">{{ error }}</p>
+                    <p v-if="error" id="e2e-unlock-error" data-testid="e2e-unlock-error" role="alert" class="text-xs font-medium text-destructive">
+                        {{ error }}
+                    </p>
                 </div>
 
                 <DialogFooter>
                     <Button type="button" variant="outline" @click="emit('update:open', false)">{{ t('meetings.show.cancel') }}</Button>
-                    <Button type="submit" :disabled="submitting">
+                    <Button type="submit" data-testid="e2e-unlock-submit" :disabled="submitting">
                         <Loader2 v-if="submitting" class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         {{ submitting ? t('encryption.unlocking') : t('encryption.unlock') }}
                     </Button>

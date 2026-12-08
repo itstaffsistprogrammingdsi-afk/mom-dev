@@ -1,7 +1,12 @@
 const keys = new Map<string, CryptoKey>();
+const pending = new Map<string, CryptoKey>();
 
 function cacheKey(userId: number, meetingId: number): string {
     return `${userId}:${meetingId}`;
+}
+
+function pendingKey(userId: number, ciphertext: string): string {
+    return `${userId}:${ciphertext}`;
 }
 
 export function setDek(userId: number, meetingId: number, key: CryptoKey): void {
@@ -18,4 +23,23 @@ export function clearDek(userId: number, meetingId: number): void {
 
 export function clearAllDeks(): void {
     keys.clear();
+    pending.clear();
+}
+
+export function setPendingDek(userId: number, ciphertext: string, key: CryptoKey): void {
+    pending.set(pendingKey(userId, ciphertext), key);
+}
+
+export function takePendingDek(userId: number, ciphertext: string): CryptoKey | null {
+    const key = pending.get(pendingKey(userId, ciphertext)) ?? null;
+
+    if (key) {
+        pending.delete(pendingKey(userId, ciphertext));
+    }
+
+    return key;
+}
+
+export function clearPendingDek(userId: number, ciphertext: string): void {
+    pending.delete(pendingKey(userId, ciphertext));
 }

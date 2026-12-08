@@ -556,7 +556,7 @@ async function submit() {
                             <p class="mt-3 text-sm font-semibold">{{ t('encryption.lockedTitle') }}</p>
                             <p class="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">{{ t('encryption.lockedBody') }}</p>
                             <p v-if="unlockError" role="alert" class="mt-2 text-xs font-medium text-destructive">{{ unlockError }}</p>
-                            <Button type="button" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
+                            <Button type="button" data-testid="e2e-unlock-open" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
                         </div>
                     </section>
                 </div>
@@ -608,7 +608,14 @@ async function submit() {
                             {{ t('encryption.changeTitle') }}
                         </h2>
                         <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('encryption.noRecovery') }}</p>
-                        <Button type="button" variant="outline" size="sm" class="mt-3" @click="passwordChangeOpen = true">
+                        <Button
+                            type="button"
+                            data-testid="e2e-change-password"
+                            variant="outline"
+                            size="sm"
+                            class="mt-3"
+                            @click="passwordChangeOpen = true"
+                        >
                             {{ t('encryption.change') }}
                         </Button>
                     </section>

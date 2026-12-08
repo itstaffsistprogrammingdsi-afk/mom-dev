@@ -172,7 +172,7 @@ async function submit() {
 
                 <DialogFooter>
                     <Button type="button" variant="outline" @click="emit('update:open', false)">{{ t('meetings.show.cancel') }}</Button>
-                    <Button type="submit" :disabled="submitting || form.processing">
+                    <Button type="submit" data-testid="e2e-change-password-submit" :disabled="submitting || form.processing">
                         <Loader2 v-if="submitting || form.processing" class="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         {{ t('encryption.change') }}
                     </Button>
