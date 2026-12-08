@@ -19,6 +19,7 @@ use App\Http\Controllers\MeetingAdminController;
 use App\Http\Controllers\MeetingAiController;
 use App\Http\Controllers\MeetingAttendanceController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\MeetingEncryptionController;
 use App\Http\Controllers\MeetingExportController;
 use App\Http\Controllers\MeetingShareController;
 use App\Http\Controllers\MeetingSignatureController;
@@ -91,6 +92,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notulen/{meeting}/bagikan', [MeetingShareController::class, 'send'])
         ->middleware('throttle:20,1')
         ->name('meetings.share');
+
+    Route::patch('notulen/{meeting}/password-dokumen', [MeetingEncryptionController::class, 'updatePassword'])
+        ->name('meetings.encryption.password');
+    Route::post('notulen/{meeting}/enkripsi-dibuka', [MeetingEncryptionController::class, 'unlocked'])
+        ->middleware('throttle:30,1')
+        ->name('meetings.encryption.unlock');
 
     Route::post('notulen/{meeting}/ai/resume', [MeetingAiController::class, 'generate'])
         ->middleware('throttle:10,1')

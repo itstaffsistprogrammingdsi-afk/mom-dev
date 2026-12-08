@@ -242,6 +242,67 @@ class MeetingEncryptionTest extends TestCase
         $this->assertNull($version->content_text);
     }
 
+    public function test_creator_can_change_encryption_password(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $newMaterial = $this->material();
+
+        $this->actingAs($creator)
+            ->patch(route('meetings.encryption.password', $meeting), $newMaterial)
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $fresh = $meeting->fresh();
+
+        $this->assertSame($newMaterial['wrapped_key'], $fresh->getRawOriginal('e2e_wrapped_key'));
+        $this->assertSame($newMaterial['kdf_salt'], $fresh->getRawOriginal('e2e_kdf_salt'));
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'meeting.encryption_password_changed',
+            'meeting_id' => $meeting->id,
+        ]);
+    }
+
+    public function test_password_change_is_rejected_for_plaintext_document(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'confidentiality' => 'open',
+            'status' => MeetingStatus::Draft->value,
+        ]);
+
+        $this->actingAs($creator)
+            ->patch(route('meetings.encryption.password', $meeting), $this->material())
+            ->assertStatus(422);
+    }
+
+    public function test_unrelated_user_cannot_change_encryption_password(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $outsider = User::factory()->create(['role' => 'member']);
+        $meeting = $this->encryptedMeeting($creator);
+
+        $this->actingAs($outsider)
+            ->patch(route('meetings.encryption.password', $meeting), $this->material())
+            ->assertForbidden();
+    }
+
+    public function test_unlock_is_recorded_in_audit(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+
+        $this->actingAs($creator)
+            ->postJson(route('meetings.encryption.unlock', $meeting))
+            ->assertOk();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'meeting.encryption_unlocked',
+            'meeting_id' => $meeting->id,
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */
