@@ -486,6 +486,33 @@
             "priority": "Prioritas"
         }
     },
+    "encryption": {
+        "badge": "Terenkripsi",
+        "lockedTitle": "Dokumen terenkripsi",
+        "lockedBody": "Masukkan password dokumen untuk membuka isi. Server tidak pernah menerima password atau isi plaintext.",
+        "unlock": "Buka dokumen",
+        "unlocking": "Membuka...",
+        "wrongPassword": "Password salah atau data dokumen rusak.",
+        "invalidData": "Data enkripsi dokumen tidak lengkap atau rusak.",
+        "noRecovery": "Password tidak dapat dipulihkan. Jika lupa, isi dokumen tidak bisa dibuka.",
+        "createTitle": "Enkripsi dokumen",
+        "createHint": "Isi dokumen dienkripsi di browser. Server hanya menyimpan ciphertext.",
+        "enable": "Aktifkan enkripsi dengan password",
+        "password": "Password dokumen",
+        "confirmPassword": "Konfirmasi password",
+        "passwordMin": "Password minimal 12 karakter.",
+        "passwordMismatch": "Konfirmasi password tidak sama.",
+        "warning": "Password tidak dapat dipulihkan. Dokumen tidak bisa diekspor, diringkas AI, atau dikolaborasikan.",
+        "changeTitle": "Ganti password dokumen",
+        "currentPassword": "Password saat ini",
+        "newPassword": "Password baru",
+        "confirmNewPassword": "Konfirmasi password baru",
+        "change": "Ganti password",
+        "changed": "Password dokumen diganti.",
+        "pdfUnavailable": "Dokumen terenkripsi tidak dapat dilampirkan sebagai PDF.",
+        "shareHint": "Penerima harus login dan memasukkan password dokumen.",
+        "browserUnsupported": "Browser ini tidak mendukung Web Crypto. Gunakan browser modern melalui HTTPS atau localhost."
+    },
     "tasks": {
         "title": "Tindak lanjut",
         "description": "Pantau tugas dari seluruh dokumen yang dapat Anda akses.",

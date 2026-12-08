@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import E2eCreateFields from '@/components/E2eCreateFields.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
@@ -8,9 +9,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { createEncryption, encryptContent, isCryptoAvailable } from '@/lib/e2e';
+import { setDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
-import { type BreadcrumbItem, type Division, type User } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { sanitizeE2eContent } from '@/lib/tiptap';
+import { type BreadcrumbItem, type Division, type E2eDraft, type SharedData, type User } from '@/types';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
 import { CalendarDays, ChevronDown, FileText, Link2, MapPin, PanelRightClose, PanelRightOpen, Search, ShieldCheck, UserRound, Users, X } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
@@ -19,6 +23,7 @@ import { useI18n } from 'vue-i18n';
 const MeetingEditor = defineAsyncComponent(() => import('@/components/MeetingEditor.vue'));
 
 const { t } = useI18n();
+const page = usePage<SharedData>();
 
 interface Template {
     id: number;
@@ -86,6 +91,11 @@ const form = useForm<CreateForm>({
     participant_attendance: {},
     content: props.defaultContent as JSONContent,
 });
+
+const e2e = ref<E2eDraft>({ enabled: false, password: '', confirm: '' });
+const e2eError = ref('');
+const encrypting = ref(false);
+const cryptoAvailable = isCryptoAvailable();
 
 const selectedTemplate = computed(() => props.templates.find((template) => String(template.id) === String(form.meeting_template_id)));
 const participantCount = computed(() => form.participant_ids.length);
@@ -272,8 +282,62 @@ function clearParticipants() {
     form.participant_attendance = {};
 }
 
-function submit() {
-    form.post(route('meetings.store'));
+async function submit() {
+    e2eError.value = '';
+
+    if (form.processing || encrypting.value) {
+        return;
+    }
+
+    if (!e2e.value.enabled) {
+        form.post(route('meetings.store'));
+
+        return;
+    }
+
+    if (!cryptoAvailable) {
+        e2eError.value = t('encryption.browserUnsupported');
+
+        return;
+    }
+
+    if (e2e.value.password.length < 12) {
+        e2eError.value = t('encryption.passwordMin');
+
+        return;
+    }
+
+    if (e2e.value.password !== e2e.value.confirm) {
+        e2eError.value = t('encryption.passwordMismatch');
+
+        return;
+    }
+
+    encrypting.value = true;
+
+    try {
+        const { dek, material } = await createEncryption(e2e.value.password);
+        const wrapper = await encryptContent(dek, sanitizeE2eContent(form.content));
+
+        form.transform((data) => ({ ...data, content: wrapper, e2e: material }) as Record<string, unknown>);
+
+        form.post(route('meetings.store'), {
+            onSuccess: (responsePage) => {
+                const meetingId = Number((responsePage.props as { meeting?: { id?: number } }).meeting?.id);
+
+                if (meetingId) {
+                    setDek(page.props.auth.user.id, meetingId, dek);
+                }
+            },
+            onError: () => form.transform((data) => data),
+            onFinish: () => {
+                encrypting.value = false;
+            },
+        });
+    } catch {
+        encrypting.value = false;
+        e2eError.value = t('encryption.browserUnsupported');
+    }
 }
 
 watch(
@@ -319,7 +383,7 @@ watch(
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
                         </Button>
-                        <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">{{ t('meetings.create.saveDraft') }}</Button>
+                        <Button type="submit" :loading="form.processing || encrypting" class="flex-1 sm:flex-none">{{ t('meetings.create.saveDraft') }}</Button>
                         <span class="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
                         <Button
                             type="button"
@@ -451,6 +515,8 @@ watch(
                         />
                         <MeetingEditor v-else v-model="form.content" :users="props.users" :divisions="props.divisions" :topics="props.topics" />
                     </section>
+
+                    <E2eCreateFields v-model="e2e" :error="e2eError" />
                 </div>
 
                 <aside v-show="panelOpen" class="min-w-0 space-y-6 xl:sticky xl:top-20 xl:self-start">

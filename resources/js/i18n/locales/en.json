@@ -486,6 +486,33 @@
             "priority": "Priority"
         }
     },
+    "encryption": {
+        "badge": "Encrypted",
+        "lockedTitle": "Encrypted document",
+        "lockedBody": "Enter the document password to open the content. The server never receives the password or plaintext.",
+        "unlock": "Open document",
+        "unlocking": "Opening...",
+        "wrongPassword": "Wrong password or the document data is damaged.",
+        "invalidData": "The document encryption data is incomplete or damaged.",
+        "noRecovery": "The password cannot be recovered. If you forget it, the content cannot be opened.",
+        "createTitle": "Encrypt document",
+        "createHint": "The document content is encrypted in the browser. The server only stores ciphertext.",
+        "enable": "Enable password encryption",
+        "password": "Document password",
+        "confirmPassword": "Confirm password",
+        "passwordMin": "Password must be at least 12 characters.",
+        "passwordMismatch": "Password confirmation does not match.",
+        "warning": "The password cannot be recovered. The document cannot be exported, AI-summarized, or collaborated on.",
+        "changeTitle": "Change document password",
+        "currentPassword": "Current password",
+        "newPassword": "New password",
+        "confirmNewPassword": "Confirm new password",
+        "change": "Change password",
+        "changed": "Document password changed.",
+        "pdfUnavailable": "Encrypted documents cannot be attached as PDF.",
+        "shareHint": "Recipients must sign in and enter the document password.",
+        "browserUnsupported": "This browser does not support Web Crypto. Use a modern browser over HTTPS or localhost."
+    },
     "tasks": {
         "title": "Follow-ups",
         "description": "Track tasks from every document you can access.",
