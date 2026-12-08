@@ -65,11 +65,32 @@ export interface User {
     updated_at: string;
 }
 
+export interface E2eWrapper {
+    __mom_e2e: 1;
+    v: 1;
+    nonce: string;
+    ciphertext: string;
+}
+
+export interface E2eKeyMaterial {
+    wrapped_key: string;
+    kdf_salt: string;
+    kdf_iterations: number;
+    version: number;
+}
+
+export interface E2eDraft {
+    enabled: boolean;
+    password: string;
+    confirm: string;
+}
+
 export interface Meeting {
     id: number;
     title: string;
     nomor_notulensi: string | null;
     editor_mode: 'docs' | 'sheet';
+    is_e2e_encrypted?: boolean;
     document_type: string;
     meeting_type: string;
     status: 'draft' | 'final' | 'locked';

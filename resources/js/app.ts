@@ -2,14 +2,23 @@ import '@fontsource-variable/plus-jakarta-sans';
 import '../css/app.css';
 import '../css/auth.css';
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 import { initializeTheme } from './composables/useAppearance';
 import { i18n, i18nReady } from './i18n';
+import { clearAllDeks } from './lib/e2e-key-store';
 import { initializeNativeShell } from './mobile/native';
+
+router.on('navigate', (event) => {
+    const path = new URL(event.detail.page.url, window.location.origin).pathname;
+
+    if (path === '/login' || path === '/') {
+        clearAllDeks();
+    }
+});
 
 const appName = import.meta.env.VITE_APP_NAME || 'Meet-Go';
 

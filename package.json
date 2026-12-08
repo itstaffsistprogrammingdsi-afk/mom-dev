@@ -9,6 +9,7 @@
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
         "typecheck": "vue-tsc --noEmit",
+        "test:e2e-crypto": "node --test scripts/test-e2e-crypto.mjs",
         "collab": "npm --prefix collab start",
         "mobile:sync": "npm run build && cap sync android",
         "mobile:debug": "npm run mobile:sync && cd android && gradlew.bat assembleDebug"
