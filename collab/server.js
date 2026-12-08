@@ -95,8 +95,12 @@ const server = Server.configure({
         return document;
     },
     async onStoreDocument({ documentName, document }) {
-        await mkdir(storageDir, { recursive: true });
-        await writeFile(documentPath(documentName), Buffer.from(Y.encodeStateAsUpdate(document)));
+        try {
+            await mkdir(storageDir, { recursive: true });
+            await writeFile(documentPath(documentName), Buffer.from(Y.encodeStateAsUpdate(document)));
+        } catch (error) {
+            console.error(`[onStoreDocument] ${documentName}: ${error?.message ?? error}`);
+        }
     },
 });
 
