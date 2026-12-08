@@ -33,7 +33,7 @@ class DivisionController extends Controller
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'name', 'branch_id']),
-            'canManage' => $request->user()->isSuperAdmin(),
+            'canManage' => $request->user()->isAdmin(),
             'filters' => $request->only('branch'),
         ]);
     }

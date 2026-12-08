@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Division;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class AdminBranchTest extends TestCase
@@ -92,13 +93,18 @@ class AdminBranchTest extends TestCase
         $this->assertDatabaseHas('divisions', ['id' => $division->id]);
     }
 
-    public function test_admin_can_view_branch_and_division_pages(): void
+    public function test_admin_can_view_branch_and_manage_divisions(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         Branch::factory()->create();
 
-        $this->actingAs($admin)->get(route('admin.branches.index'))->assertOk();
-        $this->actingAs($admin)->get(route('admin.divisions.index'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.branches.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('canManage', false));
+
+        $this->actingAs($admin)->get(route('admin.divisions.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('canManage', true));
     }
 
     public function test_user_branch_is_derived_from_division(): void
