@@ -477,13 +477,27 @@
             "moreItems": "+{n} lainnya",
             "retry": "Coba lagi",
             "participantsCount": "{n} peserta",
-            "documentAdminsTitle": "Admin khusus dokumen",
-            "documentAdminsBody": "Hanya admin yang dipilih di sini yang dapat membuka notulen secret ini selain peserta dan pembuat.",
-            "saveAdmins": "Simpan admin dokumen",
+            "sharePassword": "Password berbagi",
+            "sharePasswordPlaceholder": "Minimal 8 karakter",
+            "sharePasswordHint": "Penerima harus login lalu memasukkan password berbagi ini. Kirim password melalui kanal terpisah, jangan di email yang sama.",
+            "sharePasswordConfirmation": "Ulangi password berbagi",
+            "sharePdfDisabled": "Salinan PDF tidak dilampirkan untuk dokumen rahasia karena akan melewati perlindungan password.",
+            "shareConfirmSecret": "Dokumen ini berlabel {label}. Penerima harus punya akun aktif dan akan diminta password berbagi saat membuka dokumen.",
+            "recipientsHintSecret": "Pisahkan dengan koma. Maksimal 10 penerima. Penerima harus punya akun aktif.",
             "continue": "Lanjutkan",
             "moreActions": "Aksi dokumen lainnya",
             "trackoProgress": "Lampiran {synced}/{attachments} · Checklist {created}/{tasks}",
             "priority": "Prioritas"
+        },
+        "unlock": {
+            "title": "Dokumen terkunci",
+            "description": "Dokumen ini dilindungi password berbagi. Masukkan password yang dikirim oleh pengirim untuk membukanya.",
+            "password": "Password berbagi",
+            "hint": "Password berbagi dikirim melalui kanal terpisah, bukan melalui email tautan ini.",
+            "submit": "Buka dokumen",
+            "showPassword": "Tampilkan password",
+            "hidePassword": "Sembunyikan password",
+            "contactHint": "Hubungi pengirim jika password tidak diterima atau tidak cocok."
         }
     },
     "encryption": {

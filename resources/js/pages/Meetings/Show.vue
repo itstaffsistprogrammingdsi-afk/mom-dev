@@ -175,7 +175,6 @@ const props = defineProps<{
     users?: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
-    adminUsers?: { id: number; name: string }[];
     approverName?: string;
 }>();
 
@@ -326,14 +325,6 @@ watch(documentWide, (open) => {
     document.body.classList.toggle('overflow-hidden', open);
 });
 
-const adminForm = useForm({
-    admin_ids: (props.meeting.admins ?? []).map((admin) => String(admin.id)),
-});
-
-function saveDocumentAdmins() {
-    adminForm.patch(route('meeting-admins.update', props.meeting.id), { preserveScroll: true });
-}
-
 const decisionForm = useForm({
     content: '',
     topic_id: '',
@@ -384,6 +375,8 @@ const shareForm = useForm({
     message: '',
     include_pdf: true,
     confirm_share: false,
+    password: '',
+    password_confirmation: '',
 });
 
 const taskForm = reactive({
@@ -443,6 +436,13 @@ const approverDisplayName = computed(
 );
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));
+const isSecretDocument = computed(() => props.meeting.confidentiality === 'secret');
+const requiresSharePassword = computed(() => isSecretDocument.value && !isEncrypted.value);
+const shareConfirmText = computed(() =>
+    requiresSharePassword.value
+        ? t('meetings.show.shareConfirmSecret', { label: confidentialityLabels[props.meeting.confidentiality] })
+        : t('meetings.show.shareConfirm', { label: confidentialityLabels[props.meeting.confidentiality] }),
+);
 const taskUsers = computed(() => props.users ?? []);
 const taskDivisions = computed(() => props.divisions ?? []);
 const finalizeApproverOptions = computed(() => (props.users ?? []).filter((candidate) => candidate.id !== user.value?.id));
@@ -932,7 +932,7 @@ async function copySummary(summary: Summary) {
 }
 
 function openShare() {
-    if (isNativePlatform()) {
+    if (isNativePlatform() && !requiresSharePassword.value) {
         void shareDocument(props.meeting.title, route('meetings.show', props.meeting.id));
 
         return;
@@ -1472,33 +1472,6 @@ function restoreVersion(version: Version) {
                             />
                         </div>
                     </section>
-
-                    <Card v-if="props.meeting.confidentiality === 'secret' && props.can.changeConfidentiality" :class="tabClass('content')">
-                        <CardHeader>
-                            <CardTitle class="text-base">{{ t('meetings.show.documentAdminsTitle') }}</CardTitle>
-                            <p class="text-sm text-muted-foreground">{{ t('meetings.show.documentAdminsBody') }}</p>
-                        </CardHeader>
-                        <CardContent>
-                            <form class="space-y-3" @submit.prevent="saveDocumentAdmins">
-                                <div class="grid gap-2 sm:grid-cols-2">
-                                    <label
-                                        v-for="admin in props.adminUsers ?? []"
-                                        :key="admin.id"
-                                        class="flex items-center gap-2 rounded-md border border-border/70 px-3 py-2 text-sm"
-                                    >
-                                        <input
-                                            v-model="adminForm.admin_ids"
-                                            type="checkbox"
-                                            :value="String(admin.id)"
-                                            class="size-4 rounded border-input accent-primary"
-                                        />
-                                        {{ admin.name }}
-                                    </label>
-                                </div>
-                                <Button type="submit" size="sm" :loading="adminForm.processing">{{ t('meetings.show.saveAdmins') }}</Button>
-                            </form>
-                        </CardContent>
-                    </Card>
 
                     <section
                         v-if="!isEncrypted"
@@ -2456,7 +2429,13 @@ function restoreVersion(version: Version) {
                             :placeholder="t('meetings.show.recipientsPlaceholder')"
                             aria-describedby="share-recipients-hint share-recipients-error"
                         />
-                        <p id="share-recipients-hint" class="text-xs text-muted-foreground">{{ t('meetings.show.recipientsHint') }}</p>
+                        <p id="share-recipients-hint" class="text-xs text-muted-foreground">
+                            {{
+                                requiresSharePassword
+                                    ? t('meetings.show.recipientsHintSecret')
+                                    : t('meetings.show.recipientsHint')
+                            }}
+                        </p>
                         <p v-if="shareForm.errors.recipients" id="share-recipients-error" class="text-xs font-medium text-destructive">
                             {{ shareForm.errors.recipients }}
                         </p>
@@ -2474,24 +2453,53 @@ function restoreVersion(version: Version) {
                         <p v-if="shareForm.errors.message" class="text-xs font-medium text-destructive">{{ shareForm.errors.message }}</p>
                     </div>
 
-                    <label v-if="!isEncrypted" class="flex items-center gap-2 text-sm">
+                    <div v-if="requiresSharePassword" class="space-y-3 rounded-md border border-border/70 p-3">
+                        <div class="space-y-1.5">
+                            <label for="share-password" class="text-sm font-medium">{{ t('meetings.show.sharePassword') }}</label>
+                            <Input
+                                id="share-password"
+                                v-model="shareForm.password"
+                                type="password"
+                                autocomplete="new-password"
+                                :placeholder="t('meetings.show.sharePasswordPlaceholder')"
+                                :aria-invalid="!!shareForm.errors.password"
+                                aria-describedby="share-password-hint share-password-error"
+                            />
+                            <p id="share-password-hint" class="text-xs text-muted-foreground">{{ t('meetings.show.sharePasswordHint') }}</p>
+                            <p v-if="shareForm.errors.password" id="share-password-error" class="text-xs font-medium text-destructive">
+                                {{ shareForm.errors.password }}
+                            </p>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label for="share-password-confirmation" class="text-sm font-medium">{{
+                                t('meetings.show.sharePasswordConfirmation')
+                            }}</label>
+                            <Input
+                                id="share-password-confirmation"
+                                v-model="shareForm.password_confirmation"
+                                type="password"
+                                autocomplete="new-password"
+                                :aria-invalid="!!shareForm.errors.password_confirmation"
+                            />
+                            <p v-if="shareForm.errors.password_confirmation" class="text-xs font-medium text-destructive">
+                                {{ shareForm.errors.password_confirmation }}
+                            </p>
+                        </div>
+                    </div>
+
+                    <label v-if="!isEncrypted && !requiresSharePassword" class="flex items-center gap-2 text-sm">
                         <input v-model="shareForm.include_pdf" type="checkbox" class="size-4 rounded border-input accent-primary" />
                         {{ t('meetings.show.includePdf') }}
                     </label>
-                    <p v-else class="text-xs leading-5 text-muted-foreground">{{ t('encryption.shareHint') }}</p>
+                    <p v-else-if="isEncrypted" class="text-xs leading-5 text-muted-foreground">{{ t('encryption.shareHint') }}</p>
+                    <p v-else class="text-xs text-muted-foreground">{{ t('meetings.show.sharePdfDisabled') }}</p>
                     <p v-if="shareForm.errors.include_pdf" class="text-xs font-medium text-destructive">{{ shareForm.errors.include_pdf }}</p>
 
                     <div
                         v-if="requiresShareConfirmation"
                         class="space-y-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-warning-strong"
                     >
-                        <p>
-                            {{
-                                t('meetings.show.shareConfirm', {
-                                    label: confidentialityLabels[props.meeting.confidentiality],
-                                })
-                            }}
-                        </p>
+                        <p>{{ shareConfirmText }}</p>
                         <label class="flex items-center gap-2">
                             <input v-model="shareForm.confirm_share" type="checkbox" class="size-4 rounded border-input accent-primary" />
                             {{ t('meetings.show.shareConfirmCheckbox') }}

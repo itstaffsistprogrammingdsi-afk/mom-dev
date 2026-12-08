@@ -15,7 +15,7 @@ class RebuildMeetingAccess extends Command
 
     public function handle(MeetingAccessProjector $projector): int
     {
-        DB::table('meeting_access')->delete();
+        DB::table('meeting_access')->where('source', '!=', 'share')->delete();
 
         if (DB::getDriverName() === 'pgsql') {
             DB::statement(<<<'SQL'

@@ -477,13 +477,27 @@
             "moreItems": "+{n} more",
             "retry": "Try again",
             "participantsCount": "{n} attendees",
-            "documentAdminsTitle": "Document admins",
-            "documentAdminsBody": "Only the admins selected here can open this secret minutes document besides participants and the creator.",
-            "saveAdmins": "Save document admins",
+            "sharePassword": "Share password",
+            "sharePasswordPlaceholder": "At least 8 characters",
+            "sharePasswordHint": "Recipients must sign in and enter this share password. Send the password through a separate channel, not in the same email.",
+            "sharePasswordConfirmation": "Repeat share password",
+            "sharePdfDisabled": "A PDF copy is not attached for secret documents because it would bypass password protection.",
+            "shareConfirmSecret": "This document is labeled {label}. Recipients must have an active account and will be asked for the share password when opening it.",
+            "recipientsHintSecret": "Separate with commas. Maximum 10 recipients. Recipients must have an active account.",
             "continue": "Continue",
             "moreActions": "More document actions",
             "trackoProgress": "Attachments {synced}/{attachments} · Checklist {created}/{tasks}",
             "priority": "Priority"
+        },
+        "unlock": {
+            "title": "Document locked",
+            "description": "This document is protected by a share password. Enter the password sent by the sender to open it.",
+            "password": "Share password",
+            "hint": "The share password is sent through a separate channel, not through this link's email.",
+            "submit": "Open document",
+            "showPassword": "Show password",
+            "hidePassword": "Hide password",
+            "contactHint": "Contact the sender if the password was not received or does not match."
         }
     },
     "encryption": {

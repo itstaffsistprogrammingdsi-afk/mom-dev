@@ -119,6 +119,29 @@ class MeetingEncryptionGuardsTest extends TestCase
         Mail::assertSent(MeetingSharedMail::class, 1);
     }
 
+    public function test_secret_encrypted_share_does_not_require_share_password(): void
+    {
+        Mail::fake();
+
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $recipient = User::factory()->create(['role' => 'member']);
+        $meeting = $this->encryptedMeeting($creator, ['confidentiality' => 'secret']);
+        $meeting->participants()->create([
+            'user_id' => $recipient->id,
+            'name' => $recipient->name,
+            'email' => $recipient->email,
+        ]);
+
+        $this->actingAs($creator)->post(route('meetings.share', $meeting), [
+            'recipients' => $recipient->email,
+            'include_pdf' => false,
+            'confirm_share' => true,
+        ])->assertRedirect()->assertSessionHas('success');
+
+        Mail::assertSent(MeetingSharedMail::class, 1);
+        $this->assertNull($meeting->fresh()->share_password_hash);
+    }
+
     public function test_global_search_excludes_encrypted_documents(): void
     {
         $creator = User::factory()->create(['role' => 'notulis']);

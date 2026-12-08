@@ -53,11 +53,17 @@
                 </p>
 
                 <p class="note">
-                    Tautan di atas memerlukan akun dan hak akses ke dokumen.
                     @if ($isEncrypted)
                         Dokumen ini terenkripsi. Setelah login, masukkan password dokumen untuk membuka isinya. Isi tidak dapat dikirim sebagai lampiran PDF.
-                    @elseif ($includePdf)
+                    @elseif ($meeting->share_password_hash)
+                        Tautan di atas memerlukan akun. Setelah login, masukkan password berbagi yang dikirim pengirim melalui kanal terpisah.
+                    @else
+                        Tautan di atas memerlukan akun dan hak akses ke dokumen.
+                    @endif
+                    @if ($includePdf)
                         Salinan PDF dokumen dilampirkan pada email ini.
+                    @elseif ($isEncrypted || $meeting->share_password_hash)
+                        Salinan PDF tidak dilampirkan karena dokumen ini dilindungi password.
                     @else
                         Jika Anda tidak memiliki akses, minta pengirim mengirimkan salinan PDF.
                     @endif

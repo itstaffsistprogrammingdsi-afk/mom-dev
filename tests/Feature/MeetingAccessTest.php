@@ -10,6 +10,7 @@ use App\Models\Division;
 use App\Models\Meeting;
 use App\Models\Topic;
 use App\Models\User;
+use App\Services\MeetingAccessProjector;
 use App\Services\MeetingTagSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -230,6 +231,34 @@ class MeetingAccessTest extends TestCase
             'meeting_id' => $meeting->id,
             'user_id' => $user->id,
             'source' => 'division',
+        ]);
+    }
+
+    public function test_share_access_survives_projection_rebuild(): void
+    {
+        $user = $this->userWithRole('member');
+        $meeting = $this->meeting(['confidentiality' => Confidentiality::Secret->value]);
+
+        DB::table('meeting_access')->insert([
+            'meeting_id' => $meeting->id,
+            'user_id' => $user->id,
+            'source' => 'share',
+        ]);
+
+        app(MeetingAccessProjector::class)->sync($meeting);
+
+        $this->assertDatabaseHas('meeting_access', [
+            'meeting_id' => $meeting->id,
+            'user_id' => $user->id,
+            'source' => 'share',
+        ]);
+
+        $this->artisan('mom:rebuild-meeting-access')->assertSuccessful();
+
+        $this->assertDatabaseHas('meeting_access', [
+            'meeting_id' => $meeting->id,
+            'user_id' => $user->id,
+            'source' => 'share',
         ]);
     }
 

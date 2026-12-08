@@ -29,6 +29,7 @@ class Meeting extends Model
         'e2e_kdf_salt',
         'e2e_kdf_iterations',
         'e2e_version',
+        'share_password_hash',
     ];
 
     protected $fillable = [
@@ -59,6 +60,9 @@ class Meeting extends Model
         'version',
         'confidentiality',
         'priority',
+        'share_password_hash',
+        'share_password_set_at',
+        'share_password_set_by',
         'finalized_at',
         'approved_by',
         'approver_id',
@@ -96,6 +100,7 @@ class Meeting extends Model
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
             'content_updated_at' => 'datetime',
+            'share_password_set_at' => 'datetime',
             'finalized_at' => 'datetime',
             'tracko_card_payload' => 'array',
             'tracko_pushed_at' => 'datetime',
@@ -141,6 +146,11 @@ class Meeting extends Model
     public function admins(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'meeting_admins')->withTimestamps();
+    }
+
+    public function shareInvites(): HasMany
+    {
+        return $this->hasMany(MeetingShareInvite::class);
     }
 
     public function tags(): HasMany

@@ -12,7 +12,10 @@ class MeetingAccessProjector
 {
     public function sync(Meeting $meeting): void
     {
-        DB::table('meeting_access')->where('meeting_id', $meeting->id)->delete();
+        DB::table('meeting_access')
+            ->where('meeting_id', $meeting->id)
+            ->where('source', '!=', 'share')
+            ->delete();
 
         if (! in_array($meeting->confidentiality, [Confidentiality::Division, Confidentiality::Restricted], true)) {
             return;
@@ -53,7 +56,10 @@ class MeetingAccessProjector
 
     public function rebuildForUser(User $user): void
     {
-        DB::table('meeting_access')->where('user_id', $user->id)->delete();
+        DB::table('meeting_access')
+            ->where('user_id', $user->id)
+            ->where('source', '!=', 'share')
+            ->delete();
 
         if (! $user->is_active) {
             return;

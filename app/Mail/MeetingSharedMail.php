@@ -22,6 +22,7 @@ class MeetingSharedMail extends Mailable
         public ?string $pdfContent,
         public ?string $pdfFilename,
         public User $sender,
+        public string $accessUrl,
     ) {}
 
     public function envelope(): Envelope
@@ -41,7 +42,7 @@ class MeetingSharedMail extends Mailable
                 'includePdf' => $this->includePdf,
                 'isEncrypted' => $this->meeting->isE2eEncrypted(),
                 'senderName' => $this->sender->name,
-                'meetingUrl' => route('meetings.show', $this->meeting),
+                'meetingUrl' => $this->accessUrl,
             ],
         );
     }

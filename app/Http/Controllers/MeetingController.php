@@ -235,8 +235,14 @@ class MeetingController extends Controller
             ->with('success', 'Notulen berhasil dibuat.');
     }
 
-    public function show(Request $request, Meeting $meeting, AuditLogger $audit, TiptapHtmlRenderer $renderer): Response
+    public function show(Request $request, Meeting $meeting, AuditLogger $audit, TiptapHtmlRenderer $renderer): Response|RedirectResponse
     {
+        $user = $request->user();
+
+        if (! $user->can('view', $meeting) && $meeting->shareInvites()->where('user_id', $user->id)->exists()) {
+            return redirect()->route('meetings.share-unlock', $meeting);
+        }
+
         $this->authorize('view', $meeting);
 
         if ($meeting->confidentiality === Confidentiality::Secret) {
@@ -248,7 +254,6 @@ class MeetingController extends Controller
             'creator:id,name',
             'approvedBy:id,name',
             'approver:id,name',
-            'admins:id,name',
             'template:id,name,document_type',
             'participants.user:id,name,email,job_title,role',
             'tags',
@@ -267,8 +272,6 @@ class MeetingController extends Controller
 
         $signatures = $this->signaturePayload($meeting);
         $meeting->makeHidden('signatures');
-
-        $user = $request->user();
 
         $meeting->actionItems->each(function (ActionItem $item) use ($user) {
             if (! $item->isContentVisibleTo($user)) {
@@ -303,11 +306,6 @@ class MeetingController extends Controller
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => $this->availableDivisions($user),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
-            'adminUsers' => User::query()
-                ->whereIn('role', ['super_admin', 'admin'])
-                ->where('is_active', true)
-                ->orderBy('name')
-                ->get(['id', 'name', 'job_title', 'role']),
         ]);
     }
 

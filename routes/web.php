@@ -22,6 +22,7 @@ use App\Http\Controllers\MeetingController;
 use App\Http\Controllers\MeetingEncryptionController;
 use App\Http\Controllers\MeetingExportController;
 use App\Http\Controllers\MeetingShareController;
+use App\Http\Controllers\MeetingShareUnlockController;
 use App\Http\Controllers\MeetingSignatureController;
 use App\Http\Controllers\MeetingTrackoController;
 use App\Http\Controllers\MobileAppController;
@@ -92,6 +93,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notulen/{meeting}/bagikan', [MeetingShareController::class, 'send'])
         ->middleware('throttle:20,1')
         ->name('meetings.share');
+    Route::get('notulen/{meeting}/buka', [MeetingShareUnlockController::class, 'show'])
+        ->name('meetings.share-unlock');
+    Route::post('notulen/{meeting}/buka', [MeetingShareUnlockController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('meetings.share-unlock.store');
 
     Route::patch('notulen/{meeting}/password-dokumen', [MeetingEncryptionController::class, 'updatePassword'])
         ->middleware('throttle:10,1')
