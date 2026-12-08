@@ -14,6 +14,8 @@ class MeetingExportController extends Controller
     {
         $this->authorize('view', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Dokumen terenkripsi tidak dapat diekspor.');
+
         $audit->log('meeting.exported', $meeting, 'Mengekspor dokumen ke PDF', ['format' => 'pdf'], $meeting->id);
 
         $disposition = $request->boolean('inline') ? 'inline' : 'attachment';
@@ -27,6 +29,8 @@ class MeetingExportController extends Controller
     public function docx(Meeting $meeting, MeetingExportService $exporter, AuditLogger $audit): Response
     {
         $this->authorize('view', $meeting);
+
+        abort_if($meeting->isE2eEncrypted(), 403, 'Dokumen terenkripsi tidak dapat diekspor.');
 
         $audit->log('meeting.exported', $meeting, 'Mengekspor dokumen ke Word', ['format' => 'docx'], $meeting->id);
 

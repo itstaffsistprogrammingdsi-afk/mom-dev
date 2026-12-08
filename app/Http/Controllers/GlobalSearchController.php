@@ -21,6 +21,7 @@ class GlobalSearchController extends Controller
 
         $meetings = Meeting::query()
             ->visibleTo($user)
+            ->where('is_e2e_encrypted', false)
             ->searchText($query)
             ->select(['id', 'title', 'scheduled_at', 'status', 'confidentiality'])
             ->orderByRaw("ts_rank(search_vector, websearch_to_tsquery('simple', ?)) DESC", [$query])

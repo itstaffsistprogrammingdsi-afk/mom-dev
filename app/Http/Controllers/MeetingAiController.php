@@ -22,6 +22,8 @@ class MeetingAiController extends Controller
     {
         $this->authorize('update', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
         $validated = $request->validate([
             'model_tier' => ['nullable', Rule::in(['auto', 'expert'])],
         ]);
@@ -111,6 +113,8 @@ class MeetingAiController extends Controller
     {
         $this->authorize('view', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
         $this->failStaleSummaries($meeting);
 
         $summaries = $meeting->summaries()
@@ -138,6 +142,8 @@ class MeetingAiController extends Controller
     {
         $this->authorize('update', $aiSummary->meeting);
 
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
         $aiSummary->update([
             'status' => AiSummaryStatus::Approved,
             'approved_by' => $request->user()->id,
@@ -153,6 +159,8 @@ class MeetingAiController extends Controller
     {
         $this->authorize('update', $aiSummary->meeting);
 
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
         $aiSummary->update([
             'status' => AiSummaryStatus::Rejected,
             'approved_by' => $request->user()->id,
@@ -167,6 +175,8 @@ class MeetingAiController extends Controller
     public function update(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $aiSummary->meeting);
+
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
         $validated = $request->validate([
             'content.ringkasan' => ['nullable', 'string'],
@@ -200,6 +210,8 @@ class MeetingAiController extends Controller
         AiSummaryApplier $applier,
     ): RedirectResponse {
         $this->authorize('update', $aiSummary->meeting);
+
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
         if ($aiSummary->status !== AiSummaryStatus::Approved) {
             return back()->with('error', 'Setujui resume AI terlebih dahulu sebelum menerapkan hasilnya.');

@@ -56,6 +56,15 @@ class SyncMeetingToTracko implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($meeting->isE2eEncrypted()) {
+            $meeting->update([
+                'tracko_sync_status' => TrackoSyncStatus::Failed,
+                'tracko_sync_error' => 'Dokumen terenkripsi tidak dapat dikirim ke Tracko.',
+            ]);
+
+            return;
+        }
+
         $actor = $meeting->trackoPushedBy ?? $meeting->creator;
 
         if (! $actor instanceof User || blank($actor->email)) {

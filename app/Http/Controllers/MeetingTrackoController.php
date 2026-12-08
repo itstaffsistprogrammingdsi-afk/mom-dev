@@ -38,6 +38,8 @@ class MeetingTrackoController extends Controller
     ): JsonResponse {
         $this->authorize('pushToTracko', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Dokumen terenkripsi tidak dapat dikirim ke Tracko.');
+
         $validated = $request->validate([
             'board_id' => ['required', 'uuid'],
             'acknowledge_confidentiality' => ['sometimes', 'boolean'],
@@ -159,6 +161,8 @@ class MeetingTrackoController extends Controller
     {
         $this->authorize('view', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Dokumen terenkripsi tidak dapat dikirim ke Tracko.');
+
         $meeting->loadMissing([
             'trackoAttachments:id,meeting_id,attachment_id,status,error,tracko_brief_attachment_id,synced_at',
             'trackoAttachments.attachment:id,original_name',
@@ -220,6 +224,8 @@ class MeetingTrackoController extends Controller
     public function retry(Request $request, Meeting $meeting, AuditLogger $audit): JsonResponse
     {
         $this->authorize('pushToTracko', $meeting);
+
+        abort_if($meeting->isE2eEncrypted(), 403, 'Dokumen terenkripsi tidak dapat dikirim ke Tracko.');
 
         abort_if($meeting->tracko_card_id === null, 422, 'Card Tracko belum dibuat.');
 

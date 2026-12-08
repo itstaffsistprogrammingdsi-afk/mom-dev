@@ -26,6 +26,10 @@ class AiSummaryService
             throw new AiException('Pengguna tidak berhak memproses notulen ini.');
         }
 
+        if ($meeting->isE2eEncrypted()) {
+            throw new AiException('AI tidak tersedia untuk dokumen terenkripsi.');
+        }
+
         if ($meeting->confidentiality === Confidentiality::Secret && ! config('ai.allow_secret')) {
             throw new AiException('AI dinonaktifkan untuk notulen rahasia.');
         }

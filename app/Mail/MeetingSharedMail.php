@@ -39,6 +39,7 @@ class MeetingSharedMail extends Mailable
                 'meeting' => $this->meeting,
                 'messageText' => $this->messageText,
                 'includePdf' => $this->includePdf,
+                'isEncrypted' => $this->meeting->isE2eEncrypted(),
                 'senderName' => $this->sender->name,
                 'meetingUrl' => route('meetings.show', $this->meeting),
             ],

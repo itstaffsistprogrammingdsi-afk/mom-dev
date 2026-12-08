@@ -54,7 +54,9 @@
 
                 <p class="note">
                     Tautan di atas memerlukan akun dan hak akses ke dokumen.
-                    @if ($includePdf)
+                    @if ($isEncrypted)
+                        Dokumen ini terenkripsi. Setelah login, masukkan password dokumen untuk membuka isinya. Isi tidak dapat dikirim sebagai lampiran PDF.
+                    @elseif ($includePdf)
                         Salinan PDF dokumen dilampirkan pada email ini.
                     @else
                         Jika Anda tidak memiliki akses, minta pengirim mengirimkan salinan PDF.

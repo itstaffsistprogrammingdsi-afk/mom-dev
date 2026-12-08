@@ -80,6 +80,14 @@ class MeetingShareController extends Controller
         }
 
         $includePdf = $request->boolean('include_pdf');
+
+        if ($meeting->isE2eEncrypted() && $includePdf) {
+            throw ValidationException::withMessages([
+                'include_pdf' => 'Dokumen terenkripsi tidak dapat dilampirkan sebagai PDF.',
+            ]);
+        }
+
+        $includePdf = $includePdf && ! $meeting->isE2eEncrypted();
         $pdfFilename = $includePdf ? $exporter->filename($meeting, 'pdf') : null;
 
         try {

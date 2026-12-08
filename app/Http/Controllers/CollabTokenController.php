@@ -13,6 +13,8 @@ class CollabTokenController extends Controller
     {
         $this->authorize('view', $meeting);
 
+        abort_if($meeting->isE2eEncrypted(), 403, 'Kolaborasi tidak tersedia untuk dokumen terenkripsi.');
+
         $canEdit = $request->user()->can('update', $meeting);
 
         return response()->json([

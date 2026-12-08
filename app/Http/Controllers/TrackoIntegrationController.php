@@ -35,6 +35,12 @@ class TrackoIntegrationController extends Controller
         $this->authorize('update', $actionItem->meeting);
 
         abort_if(
+            $actionItem->meeting->isE2eEncrypted(),
+            403,
+            'Action item dari dokumen terenkripsi tidak dapat dikirim ke Tracko.'
+        );
+
+        abort_if(
             $actionItem->meeting->confidentiality === Confidentiality::Secret,
             403,
             'Action item dari notulen rahasia tidak dapat dikirim ke Tracko.'

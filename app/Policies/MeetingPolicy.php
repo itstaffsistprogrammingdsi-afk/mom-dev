@@ -74,6 +74,10 @@ class MeetingPolicy
 
     public function pushToTracko(User $user, Meeting $meeting): bool
     {
+        if ($meeting->isE2eEncrypted()) {
+            return false;
+        }
+
         if ($meeting->confidentiality === Confidentiality::Secret || $meeting->isLocked() || ! $this->view($user, $meeting)) {
             return false;
         }
