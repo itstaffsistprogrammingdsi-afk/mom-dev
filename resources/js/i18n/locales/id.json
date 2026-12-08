@@ -936,6 +936,7 @@
         "chair": "Pimpinan Rapat",
         "creatorNameHint": "(wajib diisi nama penyusun notulen)",
         "sheetHint": "Tab untuk pindah kolom, Enter untuk pindah baris.",
+        "sheetPicHint": "Ketik {'@'} di kolom PIC untuk memilih orang.",
         "rows": "{n} baris",
         "addRow": "Baris",
         "removeRow": "Baris",

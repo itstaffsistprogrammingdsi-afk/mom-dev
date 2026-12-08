@@ -382,6 +382,7 @@ function submit() {
                             :collab-document="props.collab?.document ?? `meeting-${props.meeting.id}`"
                             :collab-token="props.collab?.token ?? null"
                             :collab-user="props.collab?.user ?? user.name"
+                            :wide="form.editor_mode === 'sheet'"
                         />
                         <MeetingEditor
                             v-else

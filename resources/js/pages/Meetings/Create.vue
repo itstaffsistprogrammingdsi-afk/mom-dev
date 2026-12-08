@@ -447,7 +447,7 @@ watch(
                             :users="props.users"
                             :divisions="props.divisions"
                             :topics="props.topics"
-                            :wide="!panelOpen"
+                            :wide="form.editor_mode === 'sheet' || !panelOpen"
                         />
                         <MeetingEditor v-else v-model="form.content" :users="props.users" :divisions="props.divisions" :topics="props.topics" />
                     </section>

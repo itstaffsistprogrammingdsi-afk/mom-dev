@@ -6,8 +6,12 @@ use App\Enums\AiSummaryStatus;
 use App\Enums\Confidentiality;
 use App\Enums\MeetingStatus;
 use App\Models\AiSummary;
+use App\Models\Division;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\Ai\AiSummaryApplier;
+use App\Services\Ai\AiSummaryService;
+use App\Services\Ai\OpenAiCompatibleClient;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -209,6 +213,165 @@ class AiSummaryTest extends TestCase
         ]);
     }
 
+    public function test_generated_summary_auto_fills_decisions_and_action_items_when_empty(): void
+    {
+        config(['ai.driver' => 'mock', 'ai.auto_apply' => true]);
+
+        $user = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $user->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'status' => MeetingStatus::Draft->value,
+            'content_text' => 'Rapat menyepakati efisiensi anggaran. Tim akan menyusun laporan mingguan.',
+        ]);
+
+        $service = app(AiSummaryService::class);
+        $summary = $meeting->summaries()->create([
+            'scope' => 'meeting',
+            'content' => [],
+            'version' => 1,
+            'status' => AiSummaryStatus::Draft,
+            'generation_status' => 'queued',
+            'language' => 'id',
+            'generated_by' => $user->id,
+        ]);
+
+        $service->generate($summary);
+
+        $this->assertDatabaseHas('decisions', [
+            'meeting_id' => $meeting->id,
+            'content' => 'Rapat menyepakati efisiensi anggaran.',
+        ]);
+
+        $this->assertDatabaseHas('action_items', [
+            'meeting_id' => $meeting->id,
+            'source' => 'ai',
+        ]);
+
+        $this->assertSame(1, $summary->fresh()->usage['auto_applied']['decisions']);
+        $this->assertGreaterThanOrEqual(1, $summary->fresh()->usage['auto_applied']['action_items']);
+    }
+
+    public function test_apply_endpoint_also_creates_decisions_from_approved_summary(): void
+    {
+        $user = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $user->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'status' => MeetingStatus::Draft->value,
+        ]);
+
+        $summary = $meeting->summaries()->create([
+            'scope' => 'meeting',
+            'content' => [
+                'ringkasan' => 'Ringkasan uji.',
+                'keputusan' => ['Anggaran disetujui.'],
+                'action_items' => [],
+            ],
+            'version' => 1,
+            'status' => AiSummaryStatus::Approved,
+            'generation_status' => 'completed',
+            'language' => 'id',
+            'generated_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('ai-summaries.apply', $summary))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('decisions', [
+            'meeting_id' => $meeting->id,
+            'content' => 'Anggaran disetujui.',
+        ]);
+    }
+
+    public function test_ai_summary_applier_resolves_mention_pic_division_deadline_and_priority(): void
+    {
+        $division = Division::factory()->create(['name' => 'IT']);
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $pic = User::factory()->create([
+            'name' => 'Budi Manajer',
+            'role' => 'member',
+            'division_id' => $division->id,
+            'is_active' => true,
+        ]);
+
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'division_id' => $division->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'status' => MeetingStatus::Draft->value,
+        ]);
+        $meeting->participants()->create(['user_id' => $pic->id, 'name' => $pic->name]);
+
+        $summary = $meeting->summaries()->create([
+            'scope' => 'meeting',
+            'content' => [
+                'ringkasan' => 'Ringkasan uji.',
+                'keputusan' => [],
+                'action_items' => [[
+                    'title' => 'Siapkan laporan',
+                    'description' => null,
+                    'pic_name' => '@Budi Manajer',
+                    'division_name' => 'it',
+                    'due_date' => '20 Desember 2026',
+                    'priority' => 'High Priority',
+                ]],
+            ],
+            'version' => 1,
+            'status' => AiSummaryStatus::Draft,
+            'generation_status' => 'completed',
+            'language' => 'id',
+            'generated_by' => $creator->id,
+        ]);
+
+        $applied = app(AiSummaryApplier::class)->apply($summary);
+
+        $this->assertSame(1, $applied['action_items']);
+        $this->assertDatabaseHas('action_items', [
+            'meeting_id' => $meeting->id,
+            'title' => 'Siapkan laporan',
+            'pic_id' => $pic->id,
+            'division_id' => $division->id,
+            'due_date' => '2026-12-20',
+            'priority' => 'urgent',
+            'source' => 'ai',
+        ]);
+    }
+
+    public function test_ai_client_retries_empty_content_with_larger_token_budget(): void
+    {
+        Http::fake([
+            'ai.test/*' => Http::sequence()
+                ->push([
+                    'choices' => [[
+                        'message' => ['content' => ''],
+                        'finish_reason' => 'length',
+                    ]],
+                    'usage' => ['completion_tokens' => 4096],
+                ])
+                ->push([
+                    'choices' => [[
+                        'message' => [
+                            'content' => json_encode([
+                                'ringkasan' => 'Ringkasan setelah percobaan ulang.',
+                                'poin' => [],
+                                'keputusan' => [],
+                                'action_items' => [],
+                            ]),
+                        ],
+                        'finish_reason' => 'stop',
+                    ]],
+                ]),
+        ]);
+
+        $client = new OpenAiCompatibleClient('https://ai.test/v1', 'test-key', 'test-model', 30, 2000);
+        $result = $client->summarizeMeeting(['title' => 'Rapat uji', 'content_text' => 'Isi rapat.']);
+
+        Http::assertSentCount(2);
+        $this->assertSame('Ringkasan setelah percobaan ulang.', $result['ringkasan']);
+    }
+
     public function test_action_items_cannot_be_applied_before_approval(): void
     {
         $user = User::factory()->create(['role' => 'notulis']);
@@ -350,7 +513,7 @@ class AiSummaryTest extends TestCase
             'content_text' => 'Isi rapat yang sama untuk dua versi resume.',
         ]);
 
-        $service = app(\App\Services\Ai\AiSummaryService::class);
+        $service = app(AiSummaryService::class);
         $first = $meeting->summaries()->create([
             'scope' => 'meeting',
             'content' => [],

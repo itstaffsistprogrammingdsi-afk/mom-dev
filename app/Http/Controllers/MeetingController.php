@@ -254,6 +254,9 @@ class MeetingController extends Controller
             'meeting' => $meeting,
             'contentHtml' => $renderer->render($meeting->content),
             'signatures' => $signatures,
+            'approverName' => $meeting->approver?->name
+                ?? $meeting->approvedBy?->name
+                ?? config('app.default_approver_name'),
             'can' => [
                 'update' => $canManage,
                 'finalize' => $user->can('finalize', $meeting),
@@ -282,7 +285,7 @@ class MeetingController extends Controller
     {
         $this->authorize('update', $meeting);
 
-        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'approvedBy:id,name', 'participants.user:id,name', 'tags', 'signatures']);
+        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
 
         $signatures = $this->signaturePayload($meeting);
         $meeting->makeHidden('signatures');
@@ -306,7 +309,9 @@ class MeetingController extends Controller
                 'user' => $request->user()->name,
             ] : null,
             'creatorName' => $meeting->creator?->name ?? $request->user()->name,
-            'approverName' => $meeting->approvedBy?->name ?? config('app.default_approver_name'),
+            'approverName' => $meeting->approver?->name
+                ?? $meeting->approvedBy?->name
+                ?? config('app.default_approver_name'),
         ]);
     }
 

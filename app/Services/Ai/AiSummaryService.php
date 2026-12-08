@@ -4,14 +4,19 @@ namespace App\Services\Ai;
 
 use App\Enums\AiSummaryStatus;
 use App\Enums\Confidentiality;
+use App\Enums\MeetingStatus;
 use App\Models\AiSummary;
+use App\Models\Division;
 use App\Models\Meeting;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class AiSummaryService
 {
+    public function __construct(private readonly AiSummaryApplier $applier) {}
+
     public function generate(AiSummary $summary, string $tier = 'auto'): AiSummary
     {
         $meeting = $summary->meeting;
@@ -66,6 +71,25 @@ class AiSummaryService
                 'error_message' => null,
                 'completed_at' => now(),
             ]);
+
+            if (config('ai.auto_apply', true) && $meeting->status === MeetingStatus::Draft) {
+                try {
+                    $applied = $this->applier->apply($summary, onlyIfEmpty: true);
+
+                    $summary->update([
+                        'usage' => [
+                            ...($summary->usage ?? []),
+                            'auto_applied' => $applied,
+                        ],
+                    ]);
+                } catch (\Throwable $applyException) {
+                    Log::warning('Gagal mengisi keputusan/tindak lanjut otomatis dari resume AI', [
+                        'summary_id' => $summary->id,
+                        'meeting_id' => $summary->meeting_id,
+                        'error' => $applyException->getMessage(),
+                    ]);
+                }
+            }
         } catch (\Throwable $exception) {
             $summary->update([
                 'generation_status' => 'failed',
@@ -108,16 +132,111 @@ class AiSummaryService
     {
         $meeting->loadMissing(['participants.user:id,name', 'tags', 'division:id,name']);
 
+        $divisions = Division::query()
+            ->orderBy('name')
+            ->limit(100)
+            ->pluck('name')
+            ->values()
+            ->all();
+
         return [
             'title' => $meeting->title,
             'meeting_type' => $meeting->meeting_type?->value,
             'scheduled_at' => $meeting->scheduled_at?->toIso8601String(),
+            'today' => now()->toDateString(),
             'division' => $meeting->division?->name,
+            'divisions' => $divisions,
             'agenda' => $meeting->agenda,
             'content_text' => Str::limit((string) $meeting->content_text, (int) config('ai.max_input_chars', 12000), ''),
+            'content_table' => $this->contentTable($meeting->content),
             'participants' => $meeting->participants->map(fn ($participant) => $participant->user?->name ?? $participant->name)->filter()->values()->all(),
             'tags' => $meeting->tags->map(fn ($tag) => ['type' => $tag->type, 'name' => $tag->target_name])->values()->all(),
         ];
+    }
+
+    /**
+     * Ubah tabel notulen menjadi baris terstruktur agar AI memahami kolom
+     * PIC, deadline, prioritas, dan action plan tanpa menebak dari teks bebas.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function contentTable(?array $content): array
+    {
+        if (! is_array($content)) {
+            return [];
+        }
+
+        $table = collect($content['content'] ?? [])->firstWhere('type', 'table');
+
+        if (! is_array($table)) {
+            return [];
+        }
+
+        $rows = $table['content'] ?? [];
+        $headerRow = $rows[0]['content'] ?? [];
+        $headers = collect($headerRow)
+            ->map(fn (array $cell) => $this->cellText($cell, true))
+            ->map(fn (string $header) => trim($header))
+            ->all();
+
+        if (collect($headers)->filter()->isEmpty()) {
+            return [];
+        }
+
+        $result = [];
+
+        foreach (array_slice($rows, 1) as $row) {
+            $cells = $row['content'] ?? [];
+            $values = collect($cells)
+                ->map(fn (array $cell) => $this->cellText($cell))
+                ->all();
+
+            $entry = [];
+
+            foreach ($headers as $index => $header) {
+                if ($header === '') {
+                    continue;
+                }
+
+                $value = trim((string) ($values[$index] ?? ''));
+
+                if ($value !== '') {
+                    $entry[Str::limit($header, 80, '')] = Str::limit($value, 1000, '');
+                }
+            }
+
+            if ($entry !== []) {
+                $result[] = $entry;
+            }
+
+            if (count($result) >= 30) {
+                break;
+            }
+        }
+
+        return $result;
+    }
+
+    private function cellText(array $cell, bool $firstParagraphOnly = false): string
+    {
+        $paragraphs = $cell['content'] ?? [];
+
+        if ($firstParagraphOnly) {
+            $paragraphs = array_slice($paragraphs, 0, 1);
+        }
+
+        return collect($paragraphs)
+            ->map(function (array $paragraph) {
+                if (isset($paragraph['text']) && is_string($paragraph['text'])) {
+                    return $paragraph['text'];
+                }
+
+                return collect($paragraph['content'] ?? [])
+                    ->map(fn ($child) => is_array($child) ? ($child['text'] ?? '') : '')
+                    ->implode('');
+            })
+            ->filter(fn (string $line) => trim($line) !== '')
+            ->implode("\n");
     }
 
     /**

@@ -3,20 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AiSummaryStatus;
-use App\Enums\ActionItemPriority;
 use App\Enums\Confidentiality;
 use App\Jobs\GenerateMeetingSummary;
-use App\Models\ActionItem;
 use App\Models\AiSummary;
-use App\Models\Division;
 use App\Models\Meeting;
-use App\Models\User;
-use App\Notifications\ActionItemAssignedNotification;
+use App\Services\Ai\AiSummaryApplier;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -198,86 +193,36 @@ class MeetingAiController extends Controller
         return back()->with('success', 'Resume AI diperbarui.');
     }
 
-    public function applyActionItems(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
-    {
+    public function applyToMeeting(
+        Request $request,
+        AiSummary $aiSummary,
+        AuditLogger $audit,
+        AiSummaryApplier $applier,
+    ): RedirectResponse {
         $this->authorize('update', $aiSummary->meeting);
 
         if ($aiSummary->status !== AiSummaryStatus::Approved) {
-            return back()->with('error', 'Setujui resume AI terlebih dahulu sebelum menerapkan action item.');
+            return back()->with('error', 'Setujui resume AI terlebih dahulu sebelum menerapkan hasilnya.');
         }
 
-        $suggestions = collect($aiSummary->content['action_items'] ?? [])
-            ->filter(fn ($item) => is_array($item) && filled($item['title'] ?? null));
+        $applied = $applier->apply($aiSummary, notify: true, actor: $request->user());
 
-        if ($suggestions->isEmpty()) {
-            return back()->with('error', 'Tidak ada usulan action item pada resume ini.');
+        if ($applied['decisions'] === 0 && $applied['action_items'] === 0) {
+            return back()->with('error', 'Tidak ada keputusan atau tindak lanjut baru pada resume ini.');
         }
-
-        $created = DB::transaction(function () use ($suggestions, $aiSummary) {
-            $count = 0;
-
-            foreach ($suggestions as $suggestion) {
-                $title = trim((string) $suggestion['title']);
-
-                if ($aiSummary->meeting->actionItems()->where('title', $title)->exists()) {
-                    continue;
-                }
-
-                $pic = filled($suggestion['pic_name'] ?? null)
-                    ? User::query()->where('name', $suggestion['pic_name'])->orWhere('email', $suggestion['pic_name'])->first()
-                    : null;
-
-                if ($pic && ! Meeting::query()->visibleTo($pic)->whereKey($aiSummary->meeting_id)->exists()) {
-                    $pic = null;
-                }
-
-                $division = filled($suggestion['division_name'] ?? null)
-                    ? Division::query()->where('name', $suggestion['division_name'])->first()
-                    : null;
-
-                $dueDate = null;
-
-                if (filled($suggestion['due_date'] ?? null)) {
-                    try {
-                        $dueDate = Carbon::parse($suggestion['due_date'])->toDateString();
-                    } catch (\Throwable) {
-                        $dueDate = null;
-                    }
-                }
-
-                $item = ActionItem::create([
-                    'meeting_id' => $aiSummary->meeting_id,
-                    'title' => $title,
-                    'description' => $suggestion['description'] ?? null,
-                    'pic_id' => $pic?->id,
-                    'pic_name' => $pic?->name ?? $suggestion['pic_name'] ?? null,
-                    'division_id' => $division?->id,
-                    'due_date' => $dueDate,
-                    'status' => 'new',
-                    'priority' => ActionItemPriority::Medium,
-                    'source' => 'ai',
-                    'ai_confirmed' => true,
-                ]);
-
-                if ($pic && $pic->id !== $request->user()->id) {
-                    $pic->notify(new ActionItemAssignedNotification($item));
-                }
-
-                $count++;
-            }
-
-            return $count;
-        });
 
         $audit->log(
-            'ai_summary.action_items_applied',
+            'ai_summary.applied',
             $aiSummary,
-            "Menerapkan {$created} usulan action item dari resume AI",
-            ['created' => $created],
+            "Menerapkan {$applied['decisions']} keputusan dan {$applied['action_items']} tindak lanjut dari resume AI",
+            $applied,
             $aiSummary->meeting_id,
         );
 
-        return back()->with('success', "{$created} action item dari AI ditambahkan. Lengkapi PIC dan tenggat sebelum finalisasi.");
+        return back()->with(
+            'success',
+            "{$applied['decisions']} keputusan dan {$applied['action_items']} tindak lanjut dari AI ditambahkan. Periksa PIC dan tenggat sebelum finalisasi.",
+        );
     }
 
     private function failStaleSummaries(Meeting $meeting): void

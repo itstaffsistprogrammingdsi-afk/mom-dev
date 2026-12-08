@@ -18,7 +18,7 @@ class GenerateMeetingSummary implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 3;
 
-    public int $timeout = 120;
+    public int $timeout = 150;
 
     /** @var array<int, int> */
     public array $backoff = [30, 120];

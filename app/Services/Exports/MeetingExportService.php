@@ -409,7 +409,7 @@ class MeetingExportService
             $approverCell->addText(' ');
         }
 
-        $approverCell->addText($this->esc($meeting->approvedBy?->name ?? config('app.default_approver_name')), ['size' => 8.5, 'bold' => true]);
+        $approverCell->addText($this->esc($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')), ['size' => 8.5, 'bold' => true]);
         $approverCell->addText('Pimpinan Rapat', ['size' => 8, 'color' => '4B5563']);
 
         $section->addText(
@@ -529,4 +529,5 @@ class MeetingExportService
     private function effectiveNumber(Meeting $meeting): string
     {
         return $meeting->nomor_notulensi ?: $this->numbers->generate($meeting->division, $meeting->scheduled_at);
-    }}
+    }
+}

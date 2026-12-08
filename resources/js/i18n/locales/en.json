@@ -936,6 +936,7 @@
         "chair": "Meeting chair",
         "creatorNameHint": "(minutes author name required)",
         "sheetHint": "Tab to move between columns, Enter to move between rows.",
+        "sheetPicHint": "Type {'@'} in the PIC column to pick a person.",
         "rows": "{n} rows",
         "addRow": "Row",
         "removeRow": "Row",

@@ -101,7 +101,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('ai-summaries/{aiSummary}/approve', [MeetingAiController::class, 'approve'])->name('ai-summaries.approve');
     Route::post('ai-summaries/{aiSummary}/reject', [MeetingAiController::class, 'reject'])->name('ai-summaries.reject');
     Route::patch('ai-summaries/{aiSummary}', [MeetingAiController::class, 'update'])->name('ai-summaries.update');
-    Route::post('ai-summaries/{aiSummary}/terapkan', [MeetingAiController::class, 'applyActionItems'])->name('ai-summaries.apply');
+    Route::post('ai-summaries/{aiSummary}/terapkan', [MeetingAiController::class, 'applyToMeeting'])->name('ai-summaries.apply');
 
     Route::get('quick-notes', [QuickNoteController::class, 'index'])->name('quick-notes.index');
     Route::get('quick-notes/buat', [QuickNoteController::class, 'create'])->name('quick-notes.create');

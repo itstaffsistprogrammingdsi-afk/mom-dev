@@ -59,6 +59,7 @@
 
     .meeting-editor[data-readonly='true'] .ProseMirror {
         min-height: 0;
+        padding: 1.25rem clamp(0.75rem, 2vw, 1.5rem) 2rem;
     }
 
     .meeting-editor--wide .ProseMirror {
@@ -246,7 +247,7 @@
     }
 
     .meeting-editor .ProseMirror table:has(th:nth-child(8)) {
-        min-width: 920px !important;
+        min-width: 1280px !important;
     }
 
     .meeting-editor .ProseMirror table {

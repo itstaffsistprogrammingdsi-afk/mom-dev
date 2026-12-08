@@ -49,6 +49,22 @@ class MeetingAccessTest extends TestCase
         ]);
     }
 
+    public function test_show_uses_default_approver_when_meeting_has_no_approver(): void
+    {
+        $notulis = $this->userWithRole('notulis');
+        $meeting = $this->meeting([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($notulis)
+            ->get(route('meetings.show', $meeting))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('approverName', config('app.default_approver_name')));
+    }
+
     public function test_admin_must_be_designated_to_view_a_secret_meeting(): void
     {
         $designated = $this->userWithRole('admin');

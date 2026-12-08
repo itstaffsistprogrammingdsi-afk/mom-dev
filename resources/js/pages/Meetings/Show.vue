@@ -20,7 +20,15 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
+import {
+    attendanceLabels,
+    confidentialityLabels,
+    documentTypeClasses,
+    documentTypeLabels,
+    formatDate,
+    formatDateTime,
+    meetingTypeLabels,
+} from '@/lib/labels';
 import { isNativePlatform, shareDocument } from '@/mobile/native';
 import {
     type ActionItem,
@@ -52,7 +60,9 @@ import {
     Loader2,
     Lock,
     MapPin,
+    Maximize2,
     MessageSquare,
+    Minimize2,
     MoreHorizontal,
     Paperclip,
     PenLine,
@@ -84,6 +94,7 @@ interface Summary {
             pic_name?: string | null;
             division_name?: string | null;
             due_date?: string | null;
+            priority?: string | null;
         }[];
         saran_tag?: Record<string, string[]>;
     } & Record<string, unknown>;
@@ -156,6 +167,7 @@ const props = defineProps<{
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     adminUsers?: { id: number; name: string }[];
+    approverName?: string;
 }>();
 
 const page = usePage<SharedData>();
@@ -196,8 +208,23 @@ const editingTaskId = ref<number | null>(null);
 const feedbackTaskId = ref<number | null>(null);
 const feedbackPendingStatus = ref<string | null>(null);
 const shareOpen = ref(false);
+const documentWide = ref(false);
 const copiedSummaryId = ref<number | null>(null);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
+function toggleDocumentWide() {
+    documentWide.value = !documentWide.value;
+}
+
+function handleDocumentWideEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && documentWide.value) {
+        documentWide.value = false;
+    }
+}
+
+watch(documentWide, (open) => {
+    document.body.classList.toggle('overflow-hidden', open);
+});
 
 const adminForm = useForm({
     admin_ids: (props.meeting.admins ?? []).map((admin) => String(admin.id)),
@@ -311,6 +338,9 @@ const finalizeApproverId = ref('');
 
 const canManage = computed(() => props.can.manage ?? props.can.update);
 const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
+const approverDisplayName = computed(
+    () => props.meeting.approver?.name ?? props.signatures.approver?.name ?? props.approverName ?? t('minutes.chair'),
+);
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));
 const taskUsers = computed(() => props.users ?? []);
@@ -513,6 +543,9 @@ onMounted(() => {
 
 onBeforeUnmount(stopTrackoPolling);
 
+onMounted(() => document.addEventListener('keydown', handleDocumentWideEscape));
+onBeforeUnmount(() => document.removeEventListener('keydown', handleDocumentWideEscape));
+
 const responseHourOptions = ['1', '4', '24', '48'];
 
 const summaryStatusLabels = computed<Record<string, string>>(() => ({
@@ -531,6 +564,7 @@ const summaryGenerationLabels = computed<Record<string, string>>(() => ({
 const aiSummaries = ref<Summary[]>([...props.meeting.summaries]);
 const aiPollAttempts = ref(0);
 let aiPollTimer: ReturnType<typeof setInterval> | null = null;
+let aiReloaded = false;
 
 const hasPendingAiSummary = computed(() => aiSummaries.value.some((summary) => ['queued', 'processing'].includes(summary.generation_status)));
 const doneTaskCount = computed(() => props.meeting.action_items.filter((task) => task.status === 'done').length);
@@ -571,6 +605,8 @@ watch(
 );
 
 async function fetchAiSummaries() {
+    const wasPending = hasPendingAiSummary.value;
+
     try {
         const response = await fetch(route('meetings.ai.status', props.meeting.id), {
             headers: { Accept: 'application/json' },
@@ -583,6 +619,11 @@ async function fetchAiSummaries() {
 
         const payload = (await response.json()) as { summaries: Summary[] };
         aiSummaries.value = payload.summaries;
+
+        if (wasPending && !hasPendingAiSummary.value && !aiReloaded) {
+            aiReloaded = true;
+            router.reload({ only: ['meeting'] });
+        }
     } catch {
         return;
     }
@@ -601,6 +642,7 @@ function startAiPolling() {
     }
 
     aiPollAttempts.value = 0;
+    aiReloaded = false;
 
     aiPollTimer = setInterval(async () => {
         aiPollAttempts.value += 1;
@@ -627,6 +669,7 @@ watch(
 
 onBeforeUnmount(() => {
     stopAiPolling();
+    document.body.classList.remove('overflow-hidden');
 
     if (copyTimer) {
         clearTimeout(copyTimer);
@@ -803,8 +846,25 @@ function rejectSummary(summary: Summary) {
     router.post(route('ai-summaries.reject', summary.id), {}, { preserveScroll: true });
 }
 
-function applySummaryActions(summary: Summary) {
+function applySummary(summary: Summary) {
     router.post(route('ai-summaries.apply', summary.id), {}, { preserveScroll: true });
+}
+
+function autoAppliedLabel(summary: Summary): string | null {
+    const applied = summary.usage?.auto_applied as { decisions?: number; action_items?: number } | undefined;
+
+    if (!applied) {
+        return null;
+    }
+
+    const decisions = applied.decisions ?? 0;
+    const actionItems = applied.action_items ?? 0;
+
+    if (decisions === 0 && actionItems === 0) {
+        return null;
+    }
+
+    return `${decisions} keputusan dan ${actionItems} tindak lanjut diisi otomatis ke notulen.`;
 }
 
 function updateTaskStatus(task: ActionItem, status: string) {
@@ -955,7 +1015,7 @@ function restoreVersion(version: Version) {
     <Head :title="props.meeting.title" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
+        <div class="mx-auto flex w-full max-w-[2200px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
             <PageHeader :title="props.meeting.title">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 xl:hidden">
@@ -1226,21 +1286,41 @@ function restoreVersion(version: Version) {
 
             <div id="meeting-tab-content" class="grid scroll-mt-28 items-start gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
                 <div class="flex min-w-0 flex-col gap-6">
-                    <section class="order-1 space-y-2 xl:order-2" :class="tabClass('content')">
+                    <section
+                        class="order-1 min-w-0 space-y-2 xl:order-2"
+                        :class="[tabClass('content'), documentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : '']"
+                    >
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h2 class="flex items-center gap-2 text-base font-semibold">
                                 <FileText class="size-4 text-muted-foreground" />
                                 {{ t('meetings.detail.content') }}
                             </h2>
-                            <span class="text-xs text-muted-foreground">{{ t('meetings.detail.readMode') }}</span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs text-muted-foreground">{{ t('meetings.detail.readMode') }}</span>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    :aria-pressed="documentWide"
+                                    :aria-label="documentWide ? 'Tutup tampilan lebar' : 'Tampilkan lebih lebar'"
+                                    @click="toggleDocumentWide"
+                                >
+                                    <Minimize2 v-if="documentWide" class="size-4" aria-hidden="true" />
+                                    <Maximize2 v-else class="size-4" aria-hidden="true" />
+                                    <span class="hidden sm:inline">{{ documentWide ? 'Tutup' : 'Lebar penuh' }}</span>
+                                </Button>
+                            </div>
                         </div>
-                        <div class="meeting-editor" data-readonly="true">
+                        <div
+                            class="meeting-editor overflow-x-auto"
+                            :class="documentWide ? 'rounded-lg border border-border bg-card p-2 md:p-4' : ''"
+                            data-readonly="true"
+                        >
                             <div class="ProseMirror" v-html="props.contentHtml" />
                         </div>
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4">
                             <SignatureBlock
                                 :creator-name="notetakerName"
-                                :approver-name="props.meeting.approver?.name ?? props.signatures.approver?.name ?? t('minutes.chair')"
+                                :approver-name="approverDisplayName"
                                 :creator-signature="props.signatures.creator ?? null"
                                 :approver-signature="props.signatures.approver ?? null"
                             />
@@ -1346,6 +1426,10 @@ function restoreVersion(version: Version) {
                                     <span v-if="summary.model">{{ summaryModelLabels[summary.model] ?? summary.model }}</span>
                                 </div>
 
+                                <p v-if="autoAppliedLabel(summary)" class="mt-2 text-xs font-medium text-ai">
+                                    {{ autoAppliedLabel(summary) }}
+                                </p>
+
                                 <div v-if="['queued', 'processing'].includes(summary.generation_status)" class="mt-3 space-y-2" aria-live="polite">
                                     <p class="flex items-center gap-2 text-xs text-muted-foreground">
                                         <Loader2 class="size-3.5 animate-spin motion-reduce:animate-none" />
@@ -1419,13 +1503,11 @@ function restoreVersion(version: Version) {
                                         summary.status === 'approved' &&
                                         summary.generation_status === 'completed' &&
                                         canManage &&
-                                        summary.content.action_items?.length
+                                        (summary.content.keputusan?.length || summary.content.action_items?.length)
                                     "
                                     class="mt-4"
                                 >
-                                    <Button size="sm" variant="outline" @click="applySummaryActions(summary)">{{
-                                        t('meetings.show.applyActions')
-                                    }}</Button>
+                                    <Button size="sm" variant="outline" @click="applySummary(summary)">Terapkan ke notulen</Button>
                                 </div>
 
                                 <div v-if="summary.generation_status === 'completed' && summary.content.ringkasan" class="mt-4 flex justify-end">
@@ -1710,7 +1792,11 @@ function restoreVersion(version: Version) {
                                                 </Select>
                                             </div>
                                             <label class="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">
-                                                <input v-model="editTaskForm.encrypt" type="checkbox" class="size-4 rounded border-input accent-primary" />
+                                                <input
+                                                    v-model="editTaskForm.encrypt"
+                                                    type="checkbox"
+                                                    class="size-4 rounded border-input accent-primary"
+                                                />
                                                 <Lock class="size-3.5" aria-hidden="true" />
                                                 <span>
                                                     {{ t('tasks.encryptLabel') }}
@@ -2099,7 +2185,7 @@ function restoreVersion(version: Version) {
                                 :meeting-id="props.meeting.id"
                                 :signatures="props.signatures"
                                 :creator-name="notetakerName"
-                                :approver-name="props.meeting.approver?.name ?? t('minutes.chair')"
+                                :approver-name="approverDisplayName"
                                 :can-sign-creator="props.can.signCreator ?? false"
                                 :can-sign-approver="props.can.signApprover ?? false"
                             />

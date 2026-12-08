@@ -26,17 +26,20 @@ const { t } = useI18n();
 
 const props = defineProps<{
     modelValue: JSONContent;
+    users?: { id: number; name: string; job_title?: string | null }[];
 }>();
 
 const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
 
+const columnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
+
 const defaultHeaders = computed(() =>
     Array.from({ length: 8 }, (_, index) => ({
         title: t(`minutes.headers.${index}`),
         guidance: t(`minutes.guidance.${index}`),
-        width: 150,
+        width: columnPresets[index] ?? 150,
     })),
 );
 
@@ -82,11 +85,19 @@ if (rows.value.length === 0) {
 }
 
 const rowsCount = computed(() => rows.value.length);
-const columnWidths = ref<number[]>(headers.map((header) => (Number.isFinite(header.width) ? header.width : 150)));
-const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
-const cellRefs = new Map<string, HTMLTextAreaElement>();
+const usesDefaultWidths = headers.every((header) => !Number.isFinite(header.width) || header.width === 150);
+const columnWidths = ref<number[]>(
+    headers.map((header, index) => {
+        const width = Number.isFinite(header.width) ? header.width : 150;
 
-function setCellRef(el: HTMLTextAreaElement | null, rowIndex: number, colIndex: number) {
+        return usesDefaultWidths && headers.length === 8 ? (columnPresets[index] ?? width) : width;
+    }),
+);
+const tableMinWidth = computed(() => 40 + columnWidths.value.reduce((total, width) => total + width, 0));
+const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
+const cellRefs = new Map<string, HTMLTextAreaElement | HTMLInputElement>();
+
+function setCellRef(el: HTMLTextAreaElement | HTMLInputElement | null, rowIndex: number, colIndex: number) {
     if (el) {
         cellRefs.set(`${rowIndex}:${colIndex}`, el);
     } else {
@@ -97,6 +108,13 @@ function setCellRef(el: HTMLTextAreaElement | null, rowIndex: number, colIndex: 
 function focusCell(rowIndex: number, colIndex: number) {
     cellRefs.get(`${rowIndex}:${colIndex}`)?.focus();
 }
+
+function updateCell(rowIndex: number, colIndex: number, value: string) {
+    rows.value[rowIndex][colIndex] = value;
+    syncContent();
+}
+
+const picOptions = computed(() => (props.users ?? []).filter((user) => user.name.trim() !== ''));
 
 function onCellKeydown(event: KeyboardEvent, rowIndex: number, colIndex: number) {
     if (event.key !== 'Enter' || event.shiftKey) {
@@ -226,7 +244,7 @@ function columnLetter(index: number): string {
 <template>
     <div class="bg-card text-foreground">
         <div class="flex flex-wrap items-center justify-between gap-2 border-y border-border bg-muted/50 px-3 py-2">
-            <p class="text-xs text-muted-foreground">{{ t('minutes.sheetHint') }}</p>
+            <p class="text-xs text-muted-foreground">{{ t('minutes.sheetHint') }} · {{ t('minutes.sheetPicHint') }}</p>
             <div class="flex items-center gap-2">
                 <span class="text-xs tabular-nums text-muted-foreground">{{ t('minutes.rows', { n: rowsCount }) }}</span>
                 <Button type="button" size="sm" variant="outline" @click="addRow">
@@ -241,7 +259,7 @@ function columnLetter(index: number): string {
         </div>
 
         <div class="overflow-auto">
-            <table class="w-full min-w-[1280px] table-fixed border-collapse text-sm">
+            <table class="w-full table-fixed border-collapse text-sm" :style="{ minWidth: `${tableMinWidth}px` }">
                 <colgroup>
                     <col style="width: 40px" />
                     <col v-for="(_header, index) in headers" :key="`col-${index}`" :style="{ width: `${columnWidths[index] ?? 150}px` }" />
@@ -298,6 +316,27 @@ function columnLetter(index: number): string {
                                     {{ rows[rowIndex][colIndex] }}
                                 </option>
                             </select>
+                            <input
+                                v-else-if="colIndex === 6"
+                                :ref="(el) => setCellRef(el as HTMLInputElement | null, rowIndex, colIndex)"
+                                type="date"
+                                :value="rows[rowIndex][colIndex]"
+                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                :aria-label="headers[colIndex]?.title ?? 'Deadline'"
+                                @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
+                            />
+                            <input
+                                v-else-if="colIndex === 5"
+                                :ref="(el) => setCellRef(el as HTMLInputElement | null, rowIndex, colIndex)"
+                                type="text"
+                                list="sheet-pic-options"
+                                :value="rows[rowIndex][colIndex]"
+                                placeholder="@nama"
+                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                :aria-label="headers[colIndex]?.title ?? 'PIC'"
+                                @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
+                                @keydown="onCellKeydown($event, rowIndex, colIndex)"
+                            />
                             <textarea
                                 v-else
                                 :ref="(el) => setCellRef(el as HTMLTextAreaElement | null, rowIndex, colIndex)"
@@ -312,5 +351,11 @@ function columnLetter(index: number): string {
                 </tbody>
             </table>
         </div>
+
+        <datalist id="sheet-pic-options">
+            <option v-for="person in picOptions" :key="person.id" :value="`@${person.name}`">
+                {{ person.job_title ?? '' }}
+            </option>
+        </datalist>
     </div>
 </template>
