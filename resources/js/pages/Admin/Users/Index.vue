@@ -11,9 +11,9 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { roleLabels } from '@/lib/labels';
-import { type BreadcrumbItem, type Division, type UserRole } from '@/types';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Plus, RefreshCw, Search, Users } from 'lucide-vue-next';
+import { type BreadcrumbItem, type Division, type SharedData, type UserRole } from '@/types';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { Pencil, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -41,6 +41,8 @@ interface Paginated<T> {
 }
 
 const { t } = useI18n();
+const page = usePage<SharedData>();
+const currentUserId = computed(() => page.props.auth.user.id);
 
 const props = defineProps<{
     users: Paginated<AdminUser>;
@@ -54,6 +56,8 @@ const props = defineProps<{
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.users.title'), href: '/admin/pengguna' }]);
 const search = ref(props.filters.search ?? '');
 const branchFilter = ref(props.filters.branch ?? '');
+
+const editingId = ref<number | null>(null);
 
 const createForm = useForm({
     name: '',
@@ -74,10 +78,55 @@ const filteredDivisions = computed(() => {
     return props.divisions.filter((division) => String((division as Division & { branch_id?: number }).branch_id ?? '') === createForm.branch_id);
 });
 
-function createUser() {
+function submitUser() {
+    if (editingId.value) {
+        createForm.patch(route('admin.users.update', editingId.value), {
+            preserveScroll: true,
+            onSuccess: () => resetUserForm(),
+        });
+
+        return;
+    }
+
     createForm.post(route('admin.users.store'), {
         preserveScroll: true,
         onSuccess: () => createForm.reset('name', 'email', 'password', 'job_title'),
+    });
+}
+
+function editUser(user: AdminUser) {
+    editingId.value = user.id;
+    createForm.name = user.name;
+    createForm.email = user.email;
+    createForm.password = '';
+    createForm.role = user.role;
+    createForm.branch_id = user.branch_id ? String(user.branch_id) : '';
+    createForm.division_id = user.division_id ? String(user.division_id) : '';
+    createForm.job_title = user.job_title ?? '';
+    createForm.is_active = user.is_active;
+    createForm.clearErrors();
+
+    document.getElementById('user-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function resetUserForm() {
+    editingId.value = null;
+    createForm.reset();
+    createForm.clearErrors();
+}
+
+function destroyUser(user: AdminUser) {
+    if (!confirm(t('admin.users.deleteConfirm', { name: user.name }))) {
+        return;
+    }
+
+    router.delete(route('admin.users.destroy', user.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            if (editingId.value === user.id) {
+                resetUserForm();
+            }
+        },
     });
 }
 
@@ -136,13 +185,13 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                 </template>
             </PageHeader>
 
-            <Card>
+            <Card id="user-form">
                 <CardHeader>
-                    <CardTitle>{{ t('admin.users.createTitle') }}</CardTitle>
-                    <CardDescription>{{ t('admin.users.createDescription') }}</CardDescription>
+                    <CardTitle>{{ editingId ? t('admin.users.editTitle') : t('admin.users.createTitle') }}</CardTitle>
+                    <CardDescription>{{ editingId ? t('admin.users.editDescription') : t('admin.users.createDescription') }}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <form class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" @submit.prevent="createUser">
+                    <form class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" @submit.prevent="submitUser">
                         <div class="space-y-1.5">
                             <Label for="new-user-name">{{ t('admin.users.name') }}</Label>
                             <Input id="new-user-name" v-model="createForm.name" required :placeholder="t('admin.users.namePlaceholder')" />
@@ -164,10 +213,11 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                             <Input
                                 id="new-user-password"
                                 v-model="createForm.password"
-                                required
+                                :required="!editingId"
                                 type="password"
-                                :placeholder="t('admin.users.passwordPlaceholder')"
+                                :placeholder="editingId ? t('admin.users.passwordEditPlaceholder') : t('admin.users.passwordPlaceholder')"
                             />
+                            <p v-if="editingId" class="text-xs text-muted-foreground">{{ t('admin.users.passwordEditHint') }}</p>
                             <InputError :message="createForm.errors.password" />
                         </div>
                         <div class="space-y-1.5">
@@ -204,10 +254,14 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                             <Input id="new-user-job" v-model="createForm.job_title" :placeholder="t('admin.users.jobTitlePlaceholder')" />
                             <InputError :message="createForm.errors.job_title" />
                         </div>
-                        <div class="flex items-end sm:col-span-2 xl:col-span-3">
+                        <div class="flex flex-wrap items-end gap-2 sm:col-span-2 xl:col-span-3">
                             <Button type="submit" :loading="createForm.processing">
-                                <Plus class="size-4" aria-hidden="true" />
-                                {{ t('admin.users.addUser') }}
+                                <Pencil v-if="editingId" class="size-4" aria-hidden="true" />
+                                <Plus v-else class="size-4" aria-hidden="true" />
+                                {{ editingId ? t('admin.users.saveChanges') : t('admin.users.addUser') }}
+                            </Button>
+                            <Button v-if="editingId" type="button" variant="outline" @click="resetUserForm">
+                                {{ t('common.cancel') }}
                             </Button>
                         </div>
                     </form>
@@ -243,7 +297,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
             />
 
             <div v-else class="hidden min-w-0 overflow-x-auto rounded-lg border border-border/80 bg-card md:block">
-                <table class="w-full min-w-[920px] text-sm">
+                <table class="w-full min-w-[1040px] text-sm">
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
                             <th class="p-3">{{ t('admin.users.colName') }}</th>
@@ -252,6 +306,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                             <th class="p-3">{{ t('admin.users.colRole') }}</th>
                             <th class="p-3">{{ t('admin.users.colStatus') }}</th>
                             <th class="p-3">{{ t('admin.users.trackoColumn') }}</th>
+                            <th class="p-3 text-right">{{ t('common.actions') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border/60">
@@ -316,6 +371,30 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                                 <Badge :variant="user.tracko_user_id ? 'success' : 'neutral'">
                                     {{ user.tracko_user_id ? t('admin.users.trackoLinked') : t('admin.users.trackoUnlinked') }}
                                 </Badge>
+                            </td>
+                            <td class="p-3">
+                                <div class="flex justify-end gap-1">
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        :aria-label="t('admin.users.editUser', { name: user.name })"
+                                        :title="t('common.edit')"
+                                        @click="editUser(user)"
+                                    >
+                                        <Pencil class="size-4" aria-hidden="true" />
+                                    </Button>
+                                    <Button
+                                        v-if="user.id !== currentUserId"
+                                        size="sm"
+                                        variant="ghost"
+                                        class="text-destructive-strong"
+                                        :aria-label="t('admin.users.deleteUser', { name: user.name })"
+                                        :title="t('common.delete')"
+                                        @click="destroyUser(user)"
+                                    >
+                                        <Trash2 class="size-4" aria-hidden="true" />
+                                    </Button>
+                                </div>
                             </td>
                         </tr>
                     </tbody>
@@ -390,6 +469,22 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                                 </option>
                             </Select>
                         </div>
+                    </div>
+                    <div class="flex gap-2 border-t border-border/60 pt-3">
+                        <Button size="sm" variant="outline" class="flex-1" @click="editUser(user)">
+                            <Pencil class="size-4" aria-hidden="true" />
+                            {{ t('common.edit') }}
+                        </Button>
+                        <Button
+                            v-if="user.id !== currentUserId"
+                            size="sm"
+                            variant="outline"
+                            class="flex-1 text-destructive-strong"
+                            @click="destroyUser(user)"
+                        >
+                            <Trash2 class="size-4" aria-hidden="true" />
+                            {{ t('common.delete') }}
+                        </Button>
                     </div>
                 </div>
             </div>
