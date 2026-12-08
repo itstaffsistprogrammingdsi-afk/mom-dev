@@ -720,6 +720,7 @@
             "topicsAria": "Choose a topic",
             "person": "Person",
             "division": "Division",
+            "divisionMembers": "Division members",
             "topic": "Topic"
         },
         "footer": {

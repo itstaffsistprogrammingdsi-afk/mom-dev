@@ -152,3 +152,4 @@ Gunakan `max-w-*` pada kontainer halaman, bukan pada setiap card, agar ritme ant
 - Role badge selalu menampilkan label peran; job title tampil sebagai badge terpisah bila ada dan berbeda.
 - Saran mention `@` menampilkan role badge dan job title, dengan Kepala Cabang, Manager, dan SPV diurutkan lebih dulu agar mudah dikenali.
 - Pencarian mention mencocokkan nama, job title, dan label peran, sehingga `@kepala`, `@manager`, `@spv`, atau `@supervisor` menemukan orang yang tepat.
+- Saat mencari nama divisi (mis. `@information technology`), saran menampilkan divisi tersebut lalu anggota aktif divisi itu di bawahnya.
