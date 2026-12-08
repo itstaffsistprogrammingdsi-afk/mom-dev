@@ -115,6 +115,65 @@ class MeetingTrackoTest extends TestCase
             && str_contains($request->data()['description'], route('meetings.show', $meeting)));
     }
 
+    public function test_encrypted_action_items_are_skipped_when_pushing_meeting(): void
+    {
+        Queue::fake();
+
+        $notulis = User::factory()->create(['role' => 'notulis', 'email' => 'notulis@example.test']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft,
+            'confidentiality' => Confidentiality::Open,
+            'title' => 'Rapat Mingguan',
+        ]);
+
+        $plain = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'title' => 'Susun laporan',
+            'status' => 'new',
+        ]);
+
+        $encrypted = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'status' => 'new',
+        ]);
+        $encrypted->applyEncryption('Rahasia akuisisi', 'Detail', null, $notulis->id);
+        $encrypted->save();
+
+        $workspaceId = (string) Str::uuid();
+        $campaignId = (string) Str::uuid();
+        $boardId = (string) Str::uuid();
+        $cardId = (string) Str::uuid();
+
+        Http::fake([
+            '*/mcp/v1/projects' => Http::response(['data' => [[
+                'id' => $workspaceId,
+                'name' => 'Divisi IT',
+                'campaigns' => [[
+                    'id' => $campaignId,
+                    'name' => 'Operasional',
+                    'boards' => [['id' => $boardId, 'name' => 'Tugas Rapat', 'type' => 'todo']],
+                ]],
+            ]]]),
+            '*/mcp/v1/boards/'.$boardId.'/cards' => Http::response(['data' => ['id' => $cardId]], 201),
+        ]);
+
+        $this->actingAs($notulis)
+            ->postJson(route('meetings.tracko.store', $meeting), ['board_id' => $boardId])
+            ->assertStatus(202);
+
+        $this->assertDatabaseHas('meeting_tracko_tasks', [
+            'action_item_id' => $plain->id,
+            'status' => 'pending',
+        ]);
+
+        $this->assertDatabaseHas('meeting_tracko_tasks', [
+            'action_item_id' => $encrypted->id,
+            'status' => 'skipped',
+            'title' => ActionItem::MASKED_TITLE,
+        ]);
+    }
+
     public function test_secret_meeting_cannot_be_pushed(): void
     {
         Queue::fake();

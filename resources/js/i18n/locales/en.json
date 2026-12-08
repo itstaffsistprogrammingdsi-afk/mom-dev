@@ -489,6 +489,10 @@
     "tasks": {
         "title": "Follow-ups",
         "description": "Track tasks from every document you can access.",
+        "encryptLabel": "Encrypt this task",
+        "encryptHint": "Title, description, and notes can only be opened by the PIC, task creator, and admins. Encrypted tasks cannot be pushed to Tracko.",
+        "encryptedTitle": "Encrypted task",
+        "encryptedBadge": "Encrypted",
         "list": "List",
         "board": "Board",
         "boardEmpty": "No tasks in this column.",
@@ -1058,6 +1062,7 @@
             "noBranch": "Choose branch",
             "head": "Division head",
             "noHead": "Not assigned",
+            "headHint": "Management rights apply only when the user role is Manager. Set the role under People.",
             "save": "Save division",
             "deleteConfirm": "Delete division {name}?",
             "colDivision": "Division",

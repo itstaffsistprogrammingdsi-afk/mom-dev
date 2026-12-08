@@ -40,9 +40,11 @@ class ActionItemResponseNotification extends Notification implements ShouldQueue
 
     public function toArray(object $notifiable): array
     {
+        $title = $this->actionItem->titleFor($notifiable instanceof User ? $notifiable : null);
+
         return [
             'title' => 'Respons action item',
-            'message' => "{$this->responder->name} merespons tugas \"{$this->actionItem->title}\" pada dokumen \"{$this->actionItem->meeting?->title}\".",
+            'message' => "{$this->responder->name} merespons tugas \"{$title}\" pada dokumen \"{$this->actionItem->meeting?->title}\".",
             'url' => route('meetings.show', $this->actionItem->meeting_id),
             'type' => 'action_item.response',
             'action_item_id' => $this->actionItem->id,
@@ -52,12 +54,16 @@ class ActionItemResponseNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $visible = $this->actionItem->isContentVisibleTo($notifiable instanceof User ? $notifiable : null);
+        $title = $this->actionItem->titleFor($notifiable instanceof User ? $notifiable : null);
+        $body = $visible ? Str::limit($this->feedback->body, 280) : ActionItem::MASKED_TITLE;
+
         return (new MailMessage)
-            ->subject('Respons baru pada action item: '.$this->actionItem->title)
+            ->subject('Respons baru pada action item: '.$title)
             ->greeting('Halo '.$notifiable->name.',')
-            ->line("{$this->responder->name} merespons tugas \"{$this->actionItem->title}\" pada dokumen \"{$this->actionItem->meeting?->title}\".")
+            ->line("{$this->responder->name} merespons tugas \"{$title}\" pada dokumen \"{$this->actionItem->meeting?->title}\".")
             ->line('Status respons: '.($this->feedback->response_status?->label() ?? '-'))
-            ->line('Respons: '.Str::limit($this->feedback->body, 280))
+            ->line('Respons: '.$body)
             ->action('Buka dokumen', route('meetings.show', $this->actionItem->meeting_id));
     }
 }

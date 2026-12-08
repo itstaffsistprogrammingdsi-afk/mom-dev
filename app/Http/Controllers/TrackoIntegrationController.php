@@ -40,6 +40,12 @@ class TrackoIntegrationController extends Controller
             'Action item dari notulen rahasia tidak dapat dikirim ke Tracko.'
         );
 
+        if ($actionItem->is_encrypted) {
+            return response()->json([
+                'message' => 'Tugas terenkripsi tidak dapat dikirim ke Tracko.',
+            ], 422);
+        }
+
         $validated = $request->validate([
             'board_id' => ['required', 'uuid'],
             'assign_pic' => ['sometimes', 'boolean'],

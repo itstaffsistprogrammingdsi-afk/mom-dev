@@ -7,6 +7,7 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
+use App\Models\ActionItem;
 use App\Models\Division;
 use App\Models\Meeting;
 use App\Models\MeetingTemplate;
@@ -240,6 +241,13 @@ class MeetingController extends Controller
         $meeting->makeHidden('signatures');
 
         $user = $request->user();
+
+        $meeting->actionItems->each(function (ActionItem $item) use ($user) {
+            if (! $item->isContentVisibleTo($user)) {
+                $item->makeHidden('feedback');
+            }
+        });
+
         $canManage = $user->can('update', $meeting);
 
         return Inertia::render('Meetings/Show', [
@@ -518,7 +526,7 @@ class MeetingController extends Controller
             $tasks = $meeting->actionItems
                 ->where('pic_id', $user->id)
                 ->map(fn ($item) => [
-                    'title' => $item->title,
+                    'title' => $item->titleFor($user),
                     'due_date' => $item->due_date?->format('d M Y'),
                 ])
                 ->values()

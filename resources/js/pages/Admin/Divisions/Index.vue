@@ -128,6 +128,7 @@ function filterBranch(event: Event) {
                                     <option value="">{{ t('admin.divisions.noHead') }}</option>
                                     <option v-for="user in filteredUsers" :key="user.id" :value="String(user.id)">{{ user.name }}</option>
                                 </Select>
+                                <p class="text-[11px] text-subtle-foreground">{{ t('admin.divisions.headHint') }}</p>
                                 <p v-if="form.errors.head_id" class="text-xs font-medium text-destructive-strong">{{ form.errors.head_id }}</p>
                             </div>
                             <div class="flex gap-2">

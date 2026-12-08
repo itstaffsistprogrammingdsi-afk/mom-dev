@@ -152,6 +152,10 @@ export interface ActionItem {
     id: number;
     title: string;
     description: string | null;
+    notes?: string | null;
+    is_encrypted?: boolean;
+    can_view_content?: boolean;
+    created_by?: number | null;
     due_date: string | null;
     status: 'new' | 'in_progress' | 'done' | 'cancelled';
     priority: 'low' | 'medium' | 'urgent';

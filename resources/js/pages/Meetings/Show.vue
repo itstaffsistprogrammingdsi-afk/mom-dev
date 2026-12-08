@@ -268,6 +268,7 @@ const taskForm = reactive({
     response_hours: '24',
     priority: 'medium',
     status: 'new',
+    encrypt: false,
 });
 
 const editTaskForm = reactive({
@@ -279,6 +280,7 @@ const editTaskForm = reactive({
     response_hours: '24',
     priority: 'medium',
     status: 'new',
+    encrypt: false,
 });
 
 const attachmentForm = reactive<{ file: File | null; url: string; name: string }>({
@@ -816,7 +818,11 @@ function updateTaskStatus(task: ActionItem, status: string) {
 }
 
 function canEditTask(task: ActionItem) {
-    return canManage.value || task.pic?.id === user.value.id;
+    return task.can_view_content !== false && (canManage.value || task.pic?.id === user.value.id);
+}
+
+function taskTitle(task: ActionItem) {
+    return task.is_encrypted && task.can_view_content === false ? t('tasks.encryptedTitle') : task.title;
 }
 
 function openFeedback(task: ActionItem) {
@@ -840,6 +846,7 @@ function addTask() {
                     response_hours: '24',
                     priority: 'medium',
                     status: 'new',
+                    encrypt: false,
                 });
             },
         },
@@ -857,6 +864,7 @@ function startEditTask(task: ActionItem) {
         response_hours: String(task.response_hours ?? 24),
         priority: task.priority ?? 'medium',
         status: task.status,
+        encrypt: Boolean(task.is_encrypted),
     });
 }
 
@@ -877,7 +885,7 @@ function deleteTask(task: ActionItem) {
     askConfirm(
         {
             title: t('meetings.show.deleteTaskTitle'),
-            description: t('meetings.show.deleteTaskBody', { title: task.title }),
+            description: t('meetings.show.deleteTaskBody', { title: taskTitle(task) }),
             label: t('meetings.show.deleteTaskLabel'),
             tone: 'danger',
         },
@@ -1611,6 +1619,14 @@ function restoreVersion(version: Version) {
                                         </option>
                                     </Select>
                                 </div>
+                                <label class="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 xl:col-span-3">
+                                    <input v-model="taskForm.encrypt" type="checkbox" class="size-4 rounded border-input accent-primary" />
+                                    <Lock class="size-3.5" aria-hidden="true" />
+                                    <span>
+                                        {{ t('tasks.encryptLabel') }}
+                                        <span class="block text-[11px] text-subtle-foreground">{{ t('tasks.encryptHint') }}</span>
+                                    </span>
+                                </label>
                                 <Button type="submit">
                                     <Plus class="size-4" />
                                     {{ t('meetings.show.add') }}
@@ -1693,6 +1709,14 @@ function restoreVersion(version: Version) {
                                                     <option value="cancelled">{{ t('labels.actionStatuses.cancelled') }}</option>
                                                 </Select>
                                             </div>
+                                            <label class="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">
+                                                <input v-model="editTaskForm.encrypt" type="checkbox" class="size-4 rounded border-input accent-primary" />
+                                                <Lock class="size-3.5" aria-hidden="true" />
+                                                <span>
+                                                    {{ t('tasks.encryptLabel') }}
+                                                    <span class="block text-[11px] text-subtle-foreground">{{ t('tasks.encryptHint') }}</span>
+                                                </span>
+                                            </label>
                                         </div>
                                         <div class="flex flex-wrap gap-2">
                                             <Button size="sm" @click="saveEditTask(task)">{{ t('meetings.show.save') }}</Button>
@@ -1710,10 +1734,20 @@ function restoreVersion(version: Version) {
                                             </span>
                                             <div class="min-w-0">
                                                 <div class="flex flex-wrap items-center gap-1.5">
-                                                    <p class="text-sm font-semibold leading-6">{{ task.title }}</p>
+                                                    <p class="text-sm font-semibold leading-6">{{ taskTitle(task) }}</p>
                                                     <PriorityBadge :value="task.priority" />
+                                                    <span
+                                                        v-if="task.is_encrypted"
+                                                        class="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground"
+                                                    >
+                                                        <Lock class="size-3" aria-hidden="true" />
+                                                        {{ t('tasks.encryptedBadge') }}
+                                                    </span>
                                                 </div>
-                                                <p v-if="task.description" class="mt-0.5 text-xs leading-5 text-muted-foreground">
+                                                <p
+                                                    v-if="task.description && task.can_view_content !== false"
+                                                    class="mt-0.5 text-xs leading-5 text-muted-foreground"
+                                                >
                                                     {{ task.description }}
                                                 </p>
                                                 <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -1762,14 +1796,23 @@ function restoreVersion(version: Version) {
                                         </div>
 
                                         <div class="flex shrink-0 flex-wrap items-center gap-2">
-                                            <Button size="sm" variant="outline" class="h-8" @click="openFeedback(task)">
+                                            <Button
+                                                v-if="task.can_view_content !== false"
+                                                size="sm"
+                                                variant="outline"
+                                                class="h-8"
+                                                @click="openFeedback(task)"
+                                            >
                                                 <MessageSquare class="size-3.5" aria-hidden="true" />
                                                 {{ t('meetings.show.responses', { n: task.feedback?.length ?? 0 }) }}
                                             </Button>
-                                            <TrackoAssignButton v-if="canManage && props.meeting.confidentiality !== 'secret'" :task="task" />
+                                            <TrackoAssignButton
+                                                v-if="canManage && props.meeting.confidentiality !== 'secret' && !task.is_encrypted"
+                                                :task="task"
+                                            />
                                             <template v-if="canEditTask(task)">
                                                 <label :for="`task-status-${task.id}`" class="sr-only"
-                                                    >{{ t('tasks.status') }} {{ task.title }}</label
+                                                    >{{ t('tasks.status') }} {{ taskTitle(task) }}</label
                                                 >
                                                 <Select
                                                     :id="`task-status-${task.id}`"
@@ -1785,12 +1828,12 @@ function restoreVersion(version: Version) {
                                             </template>
                                             <StatusBadge v-else kind="action" :value="task.status" />
 
-                                            <div v-if="canManage" class="flex items-center">
+                                            <div v-if="canManage && task.can_view_content !== false" class="flex items-center">
                                                 <Button
                                                     size="icon"
                                                     variant="ghost"
                                                     class="size-8"
-                                                    :aria-label="t('meetings.show.editTaskAria', { title: task.title })"
+                                                    :aria-label="t('meetings.show.editTaskAria', { title: taskTitle(task) })"
                                                     @click="startEditTask(task)"
                                                 >
                                                     <Pencil class="size-4" />
@@ -1799,7 +1842,7 @@ function restoreVersion(version: Version) {
                                                     size="icon"
                                                     variant="ghost"
                                                     class="size-8"
-                                                    :aria-label="t('meetings.show.deleteTaskAria', { title: task.title })"
+                                                    :aria-label="t('meetings.show.deleteTaskAria', { title: taskTitle(task) })"
                                                     @click="deleteTask(task)"
                                                 >
                                                     <Trash2 class="size-4" />
@@ -1955,7 +1998,7 @@ function restoreVersion(version: Version) {
                                 <ul class="space-y-2">
                                     <li v-for="task in previewTasks" :key="task.id" class="flex items-start justify-between gap-2 text-sm">
                                         <span class="min-w-0">
-                                            <span class="block truncate font-medium">{{ task.title }}</span>
+                                            <span class="block truncate font-medium">{{ taskTitle(task) }}</span>
                                             <span class="block text-xs text-muted-foreground">{{
                                                 task.pic?.name ?? task.pic_name ?? t('meetings.show.noPic')
                                             }}</span>

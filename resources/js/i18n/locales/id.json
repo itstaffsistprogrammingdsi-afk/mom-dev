@@ -489,6 +489,10 @@
     "tasks": {
         "title": "Tindak lanjut",
         "description": "Pantau tugas dari seluruh dokumen yang dapat Anda akses.",
+        "encryptLabel": "Enkripsi tugas ini",
+        "encryptHint": "Judul, deskripsi, dan catatan hanya dapat dibuka oleh PIC, pembuat tugas, dan admin. Tugas terenkripsi tidak dapat dikirim ke Tracko.",
+        "encryptedTitle": "Tugas terenkripsi",
+        "encryptedBadge": "Terenkripsi",
         "list": "Daftar",
         "board": "Papan",
         "boardEmpty": "Tidak ada tugas di kolom ini.",
@@ -1058,6 +1062,7 @@
             "noBranch": "Pilih cabang",
             "head": "Kepala divisi",
             "noHead": "Belum ditentukan",
+            "headHint": "Hak kelola aktif jika role pengguna adalah Manager. Atur role di menu Pengguna.",
             "save": "Simpan divisi",
             "deleteConfirm": "Hapus divisi {name}?",
             "colDivision": "Divisi",
