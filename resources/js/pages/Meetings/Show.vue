@@ -2,6 +2,8 @@
 import ActionItemFeedbackDialog from '@/components/ActionItemFeedbackDialog.vue';
 import AttendanceBadge from '@/components/AttendanceBadge.vue';
 import AvatarGroup from '@/components/AvatarGroup.vue';
+import E2eSecureContent from '@/components/E2eSecureContent.vue';
+import E2eUnlockDialog from '@/components/E2eUnlockDialog.vue';
 import MeetingSignaturePanel from '@/components/MeetingSignaturePanel.vue';
 import SignatureBlock from '@/components/minutes/SignatureBlock.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -20,6 +22,9 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { decryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
+import { clearDek, getDek } from '@/lib/e2e-key-store';
+import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
     attendanceLabels,
     confidentialityLabels,
@@ -35,6 +40,8 @@ import {
     type BreadcrumbItem,
     type Decision,
     type Division,
+    type E2eKeyMaterial,
+    type E2eWrapper,
     type Meeting,
     type MeetingSignatures,
     type Participant,
@@ -42,6 +49,7 @@ import {
     type Tag,
 } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import type { JSONContent } from '@tiptap/core';
 import {
     AlertCircle,
     AlertTriangle,
@@ -150,6 +158,7 @@ interface FullMeeting extends Meeting {
 const props = defineProps<{
     meeting: FullMeeting;
     contentHtml: string;
+    encryption?: E2eKeyMaterial | null;
     signatures: MeetingSignatures;
     can: {
         update: boolean;
@@ -174,6 +183,12 @@ const page = usePage<SharedData>();
 const user = computed(() => page.props.auth.user);
 const { t } = useI18n();
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
+const isEncrypted = computed(() => Boolean(props.meeting.is_e2e_encrypted));
+const decryptedContent = ref<JSONContent | null>(null);
+const unlockOpen = ref(false);
+const unlockError = ref('');
+const cryptoAvailable = isCryptoAvailable();
+const wrapper = computed<E2eWrapper | null>(() => (isE2eWrapper(props.meeting.content) ? props.meeting.content : null));
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [
     { title: t('nav.documents'), href: '/notulen' },
@@ -183,14 +198,16 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => [
 type MeetingTab = 'summary' | 'content' | 'ai' | 'tasks' | 'attachments' | 'participants';
 
 const activeTab = ref<MeetingTab>('summary');
-const meetingTabs = computed(() => [
-    { key: 'summary' as const, label: t('meetings.detail.summary'), icon: Info },
-    { key: 'content' as const, label: t('meetings.detail.content'), icon: FileText },
-    { key: 'ai' as const, label: t('ai.title'), icon: ScanText },
-    { key: 'tasks' as const, label: t('meetings.detail.followUps'), icon: ListChecks },
-    { key: 'attachments' as const, label: t('meetings.detail.attachments'), icon: Paperclip },
-    { key: 'participants' as const, label: t('meetings.detail.participants'), icon: Users },
-]);
+const meetingTabs = computed(() =>
+    [
+        { key: 'summary' as const, label: t('meetings.detail.summary'), icon: Info },
+        { key: 'content' as const, label: t('meetings.detail.content'), icon: FileText },
+        { key: 'ai' as const, label: t('ai.title'), icon: ScanText },
+        { key: 'tasks' as const, label: t('meetings.detail.followUps'), icon: ListChecks },
+        { key: 'attachments' as const, label: t('meetings.detail.attachments'), icon: Paperclip },
+        { key: 'participants' as const, label: t('meetings.detail.participants'), icon: Users },
+    ].filter((tab) => !isEncrypted.value || tab.key !== 'ai'),
+);
 
 function tabClass(tab: MeetingTab): string {
     return activeTab.value === tab ? '' : 'max-xl:hidden';
@@ -214,6 +231,56 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
 function toggleDocumentWide() {
     documentWide.value = !documentWide.value;
+}
+
+function openUnlock() {
+    if (!cryptoAvailable) {
+        unlockError.value = t('encryption.browserUnsupported');
+
+        return;
+    }
+
+    if (!props.encryption || !wrapper.value) {
+        unlockError.value = t('encryption.invalidData');
+
+        return;
+    }
+
+    unlockError.value = '';
+    unlockOpen.value = true;
+}
+
+async function hydrateEncryptedContent() {
+    if (!cryptoAvailable) {
+        unlockError.value = t('encryption.browserUnsupported');
+
+        return;
+    }
+
+    if (!props.encryption || !wrapper.value) {
+        unlockError.value = t('encryption.invalidData');
+
+        return;
+    }
+
+    const dek = getDek(user.value.id, props.meeting.id);
+
+    if (!dek) {
+        return;
+    }
+
+    try {
+        decryptedContent.value = sanitizeE2eContent(await decryptContent(dek, wrapper.value));
+        void notifyEncryptionUnlocked(props.meeting.id);
+    } catch {
+        unlockError.value = t('encryption.invalidData');
+    }
+}
+
+function handleUnlocked(content: JSONContent) {
+    decryptedContent.value = content;
+    unlockOpen.value = false;
+    unlockError.value = '';
 }
 
 function handleDocumentWideEscape(event: KeyboardEvent) {
@@ -346,7 +413,7 @@ const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includ
 const taskUsers = computed(() => props.users ?? []);
 const taskDivisions = computed(() => props.divisions ?? []);
 const finalizeApproverOptions = computed(() => (props.users ?? []).filter((candidate) => candidate.id !== user.value?.id));
-const canGenerate = computed(() => Boolean(props.can.generateAi) && props.meeting.status !== 'locked');
+const canGenerate = computed(() => Boolean(props.can.generateAi) && !isEncrypted.value && props.meeting.status !== 'locked');
 
 type TrackoSyncStatus = 'idle' | 'queued' | 'processing' | 'completed' | 'partial' | 'failed';
 
@@ -372,6 +439,7 @@ let trackoReloaded = false;
 const canPushTracko = computed(
     () =>
         Boolean(props.can.finalize) &&
+        !isEncrypted.value &&
         props.meeting.status !== 'locked' &&
         props.meeting.confidentiality !== 'secret' &&
         !props.meeting.tracko_card_id,
@@ -390,6 +458,7 @@ const trackoHasRetryableItems = computed(() => {
 const canRetryTracko = computed(
     () =>
         Boolean(props.meeting.tracko_card_id) &&
+        !isEncrypted.value &&
         ['partial', 'failed'].includes(trackoStatus.value) &&
         trackoHasRetryableItems.value &&
         Boolean(props.can.finalize) &&
@@ -399,7 +468,10 @@ const canRetryTracko = computed(
 const trackoProcessing = computed(() => ['queued', 'processing'].includes(trackoStatus.value));
 
 const trackoBannerVisible = computed(
-    () => Boolean(props.meeting.tracko_card_id) && ['queued', 'processing', 'partial', 'failed'].includes(trackoStatus.value),
+    () =>
+        !isEncrypted.value &&
+        Boolean(props.meeting.tracko_card_id) &&
+        ['queued', 'processing', 'partial', 'failed'].includes(trackoStatus.value),
 );
 
 const trackoStatusLabel = computed(() => {
@@ -542,6 +614,12 @@ onMounted(() => {
 });
 
 onBeforeUnmount(stopTrackoPolling);
+
+onMounted(() => {
+    if (isEncrypted.value) {
+        void hydrateEncryptedContent();
+    }
+});
 
 onMounted(() => document.addEventListener('keydown', handleDocumentWideEscape));
 onBeforeUnmount(() => document.removeEventListener('keydown', handleDocumentWideEscape));
@@ -745,7 +823,10 @@ function finalize() {
 }
 
 function lockMeeting() {
-    router.post(route('meetings.lock', props.meeting.id), {}, { preserveScroll: true });
+    router.post(route('meetings.lock', props.meeting.id), {}, {
+        preserveScroll: true,
+        onSuccess: () => clearDek(user.value.id, props.meeting.id),
+    });
 }
 
 function unlockMeeting() {
@@ -822,6 +903,10 @@ function openShare() {
         void shareDocument(props.meeting.title, route('meetings.show', props.meeting.id));
 
         return;
+    }
+
+    if (isEncrypted.value) {
+        shareForm.include_pdf = false;
     }
 
     shareForm.clearErrors();
@@ -1035,7 +1120,7 @@ function restoreVersion(version: Version) {
                                     <Send class="size-4" />
                                     {{ t('meetings.show.pushTracko') }}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem v-if="props.meeting.tracko_card_url" as-child>
+                                <DropdownMenuItem v-if="props.meeting.tracko_card_url && !isEncrypted" as-child>
                                     <a
                                         :href="props.meeting.tracko_card_url"
                                         target="_blank"
@@ -1050,29 +1135,31 @@ function restoreVersion(version: Version) {
                                     <Share2 class="size-4" />
                                     {{ t('meetings.detail.share') }}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem as-child>
-                                    <a
-                                        :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="flex w-full items-center gap-2"
-                                    >
-                                        <Printer class="size-4" />
-                                        Cetak
-                                    </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child>
-                                    <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
-                                        <Download class="size-4" />
-                                        PDF
-                                    </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child>
-                                    <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
-                                        <Download class="size-4" />
-                                        Word (.docx)
-                                    </a>
-                                </DropdownMenuItem>
+                                <template v-if="!isEncrypted">
+                                    <DropdownMenuItem as-child>
+                                        <a
+                                            :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="flex w-full items-center gap-2"
+                                        >
+                                            <Printer class="size-4" />
+                                            Cetak
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem as-child>
+                                        <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
+                                            <Download class="size-4" />
+                                            PDF
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem as-child>
+                                        <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
+                                            <Download class="size-4" />
+                                            Word (.docx)
+                                        </a>
+                                    </DropdownMenuItem>
+                                </template>
                                 <DropdownMenuItem v-if="props.can.update" as-child>
                                     <Link :href="route('meetings.edit', props.meeting.id)" class="flex w-full items-center gap-2">
                                         <Pencil class="size-4" />
@@ -1098,7 +1185,7 @@ function restoreVersion(version: Version) {
                             <Send class="size-4" />
                             {{ t('meetings.show.pushTracko') }}
                         </Button>
-                        <Button v-if="props.meeting.tracko_card_url" as-child variant="outline">
+                        <Button v-if="props.meeting.tracko_card_url && !isEncrypted" as-child variant="outline">
                             <a :href="props.meeting.tracko_card_url" target="_blank" rel="noopener noreferrer">
                                 <ExternalLink class="size-4" />
                                 {{ t('meetings.show.inTracko') }}
@@ -1108,7 +1195,7 @@ function restoreVersion(version: Version) {
                             <Share2 class="size-4" />
                             {{ t('meetings.detail.share') }}
                         </Button>
-                        <DropdownMenu>
+                        <DropdownMenu v-if="!isEncrypted">
                             <DropdownMenuTrigger as-child>
                                 <Button variant="outline">
                                     <Download class="size-4" />
@@ -1116,29 +1203,31 @@ function restoreVersion(version: Version) {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" class="w-52">
-                                <DropdownMenuItem as-child>
-                                    <a
-                                        :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="flex w-full items-center gap-2"
-                                    >
-                                        <Printer class="size-4" />
-                                        Cetak
-                                    </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child>
-                                    <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
-                                        <Download class="size-4" />
-                                        PDF
-                                    </a>
-                                </DropdownMenuItem>
-                                <DropdownMenuItem as-child>
-                                    <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
-                                        <Download class="size-4" />
-                                        Word (.docx)
-                                    </a>
-                                </DropdownMenuItem>
+                                <template v-if="!isEncrypted">
+                                    <DropdownMenuItem as-child>
+                                        <a
+                                            :href="route('meetings.export.pdf', { meeting: props.meeting.id, inline: 1 })"
+                                            target="_blank"
+                                            rel="noopener"
+                                            class="flex w-full items-center gap-2"
+                                        >
+                                            <Printer class="size-4" />
+                                            Cetak
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem as-child>
+                                        <a :href="route('meetings.export.pdf', props.meeting.id)" class="flex w-full items-center gap-2">
+                                            <Download class="size-4" />
+                                            PDF
+                                        </a>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem as-child>
+                                        <a :href="route('meetings.export.word', props.meeting.id)" class="flex w-full items-center gap-2">
+                                            <Download class="size-4" />
+                                            Word (.docx)
+                                        </a>
+                                    </DropdownMenuItem>
+                                </template>
                             </DropdownMenuContent>
                         </DropdownMenu>
                         <Button v-if="props.can.update" as-child variant="outline">
@@ -1185,6 +1274,14 @@ function restoreVersion(version: Version) {
                 <StatusBadge kind="meeting" :value="props.meeting.status" />
                 <StatusBadge kind="confidentiality" :value="props.meeting.confidentiality" />
                 <PriorityBadge :value="props.meeting.priority" />
+                <span
+                    v-if="isEncrypted"
+                    data-testid="e2e-badge"
+                    class="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground"
+                >
+                    <Lock class="size-3" aria-hidden="true" />
+                    {{ t('encryption.badge') }}
+                </span>
                 <span class="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
                     {{ meetingTypeLabels[props.meeting.meeting_type] }}
                 </span>
@@ -1311,11 +1408,27 @@ function restoreVersion(version: Version) {
                             </div>
                         </div>
                         <div
+                            v-if="isEncrypted && !decryptedContent"
+                            data-testid="e2e-lock-panel"
+                            class="rounded-lg border border-border bg-card p-6 text-center"
+                        >
+                            <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                                <Lock class="size-5" aria-hidden="true" />
+                            </span>
+                            <p class="mt-3 text-sm font-semibold">{{ t('encryption.lockedTitle') }}</p>
+                            <p class="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">{{ t('encryption.lockedBody') }}</p>
+                            <p v-if="unlockError" role="alert" class="mt-2 text-xs font-medium text-destructive">{{ unlockError }}</p>
+                            <Button type="button" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
+                        </div>
+
+                        <div
+                            v-else
                             class="meeting-editor overflow-x-auto"
                             :class="documentWide ? 'rounded-lg border border-border bg-card p-2 md:p-4' : ''"
                             data-readonly="true"
                         >
-                            <div class="ProseMirror" v-html="props.contentHtml" />
+                            <E2eSecureContent v-if="isEncrypted && decryptedContent" :content="decryptedContent" />
+                            <div v-else-if="!isEncrypted" class="ProseMirror" v-html="props.contentHtml" />
                         </div>
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4">
                             <SignatureBlock
@@ -1355,6 +1468,7 @@ function restoreVersion(version: Version) {
                     </Card>
 
                     <section
+                        v-if="!isEncrypted"
                         class="order-2 overflow-hidden rounded-xl border border-ai-border/80 bg-ai-soft/60 xl:order-1"
                         :class="tabClass('ai')"
                         aria-labelledby="ai-summary-heading"
@@ -2326,10 +2440,12 @@ function restoreVersion(version: Version) {
                         <p v-if="shareForm.errors.message" class="text-xs font-medium text-destructive">{{ shareForm.errors.message }}</p>
                     </div>
 
-                    <label class="flex items-center gap-2 text-sm">
+                    <label v-if="!isEncrypted" class="flex items-center gap-2 text-sm">
                         <input v-model="shareForm.include_pdf" type="checkbox" class="size-4 rounded border-input accent-primary" />
                         {{ t('meetings.show.includePdf') }}
                     </label>
+                    <p v-else class="text-xs leading-5 text-muted-foreground">{{ t('encryption.shareHint') }}</p>
+                    <p v-if="shareForm.errors.include_pdf" class="text-xs font-medium text-destructive">{{ shareForm.errors.include_pdf }}</p>
 
                     <div
                         v-if="requiresShareConfirmation"
@@ -2359,6 +2475,16 @@ function restoreVersion(version: Version) {
                 </form>
             </DialogContent>
         </Dialog>
+
+        <E2eUnlockDialog
+            v-if="props.encryption && wrapper"
+            :open="unlockOpen"
+            :meeting-id="props.meeting.id"
+            :encryption="props.encryption"
+            :wrapper="wrapper"
+            @update:open="unlockOpen = $event"
+            @unlocked="handleUnlocked"
+        />
 
         <ActionItemFeedbackDialog
             :open="feedbackTaskId !== null"
