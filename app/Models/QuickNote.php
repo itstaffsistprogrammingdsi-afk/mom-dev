@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\Confidentiality;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +26,7 @@ class QuickNote extends Model
     protected $fillable = [
         'user_id',
         'division_id',
+        'confidentiality',
         'title',
         'content',
         'content_text',
@@ -35,6 +38,7 @@ class QuickNote extends Model
     protected function casts(): array
     {
         return [
+            'confidentiality' => Confidentiality::class,
             'content' => 'array',
             'photos' => 'array',
         ];
@@ -55,9 +59,9 @@ class QuickNote extends Model
         return $this->hasMany(QuickNoteMention::class);
     }
 
-    protected function photoUrl(): \Illuminate\Database\Eloquent\Casts\Attribute
+    protected function photoUrl(): Attribute
     {
-        return \Illuminate\Database\Eloquent\Casts\Attribute::get(
+        return Attribute::get(
             fn () => $this->photo_path ? route('quick-notes.photo', $this->id) : null
         );
     }
@@ -82,13 +86,27 @@ class QuickNote extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        if ($user->isAdmin()) {
+        if ($user->isSuperAdmin()) {
             return $query;
         }
 
+        if ($user->isAdmin()) {
+            return $query->where(function (Builder $query) use ($user) {
+                $query->where('confidentiality', '!=', Confidentiality::Secret->value)
+                    ->orWhere('user_id', $user->id)
+                    ->orWhereHas('mentions', fn (Builder $mention) => $mention->where('user_id', $user->id));
+            });
+        }
+
         return $query->where(function (Builder $query) use ($user) {
-            $query->where('user_id', $user->id)
-                ->orWhereHas('mentions', fn (Builder $mention) => $mention->where('user_id', $user->id));
+            $query->where('confidentiality', Confidentiality::Open->value)
+                ->orWhere('user_id', $user->id)
+                ->orWhereHas('mentions', fn (Builder $mention) => $mention->where('user_id', $user->id))
+                ->orWhere(function (Builder $division) use ($user) {
+                    $division->where('confidentiality', Confidentiality::Division->value)
+                        ->whereNotNull('division_id')
+                        ->where('division_id', $user->division_id);
+                });
         });
     }
 }

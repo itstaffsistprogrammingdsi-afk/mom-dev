@@ -1,4 +1,10 @@
 {
+    "visibility": {
+        "open": "Semua pengguna yang login dapat melihat catatan ini.",
+        "division": "Anda, orang yang di-tag, dan anggota divisi Anda dapat melihat catatan ini.",
+        "restricted": "Anda, orang yang di-tag, dan admin dapat melihat catatan ini.",
+        "secret": "Hanya Anda dan orang yang di-tag yang dapat melihat catatan ini."
+    },
     "index": {
         "title": "Catatan cepat",
         "description": "Catat ide atau temuan singkat, lalu tentukan siapa yang perlu meresponsnya dengan batas waktu yang jelas.",
@@ -79,7 +85,6 @@
         "created": "Dibuat",
         "updated": "Diperbarui",
         "visibility": "Visibilitas",
-        "visibilityValue": "Pembuat, penerima tag, dan admin.",
         "deleteTitle": "Hapus Catatan cepat?",
         "deleteBody": "Catatan beserta data responsnya akan dihapus permanen.",
         "deleteConfirm": "Hapus catatan",
@@ -103,6 +108,8 @@
         "content": "Isi catatan",
         "contentHint": "Tag orang dengan {'@'}nama, topik dengan #topik.",
         "contentPlaceholder": "Tulis inspirasi atau temuan cepat di sini...",
+        "visibilityTitle": "Visibilitas",
+        "visibilityHint": "Tentukan siapa yang boleh membuka catatan ini.",
         "recipientsTitle": "Penerima dan batas respons",
         "recipientsHint": "Setiap orang yang di-tag punya batas respons sendiri. Nilai tampil di samping tag pada catatan.",
         "noRecipientsTitle": "Belum ada orang yang di-tag",
@@ -111,7 +118,7 @@
         "responseLimitAria": "Batas respons {name}",
         "responseDefault": "Batas respons mulai dihitung saat catatan disimpan. Default 24 jam.",
         "noteTitle": "Catatan",
-        "noteBody": "Quick Note hanya terlihat oleh Anda, orang yang di-tag, dan admin. Gunakan untuk ide cepat, bukan dokumen resmi.",
+        "noteBody": "Visibilitas mengikuti pilihan di atas. Gunakan untuk ide cepat, bukan dokumen resmi.",
         "cancel": "Batal",
         "save": "Simpan perubahan",
         "saveNew": "Simpan Quick Note",

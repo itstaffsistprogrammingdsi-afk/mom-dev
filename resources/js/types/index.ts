@@ -231,6 +231,7 @@ export interface QuickNote {
     id: number;
     user_id: number;
     division_id: number | null;
+    confidentiality: 'open' | 'division' | 'restricted' | 'secret';
     division?: Division | null;
     title: string;
     content: Record<string, unknown> | null;

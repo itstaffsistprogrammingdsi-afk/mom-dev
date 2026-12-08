@@ -1,4 +1,10 @@
 {
+    "visibility": {
+        "open": "All signed-in users can see this note.",
+        "division": "You, tagged people, and members of your division can see this note.",
+        "restricted": "You, tagged people, and admins can see this note.",
+        "secret": "Only you and tagged people can see this note."
+    },
     "index": {
         "title": "Quick notes",
         "description": "Capture a quick idea or finding, then decide who should respond and by when.",
@@ -79,7 +85,6 @@
         "created": "Created",
         "updated": "Updated",
         "visibility": "Visibility",
-        "visibilityValue": "Creator, tagged recipients, and admins.",
         "deleteTitle": "Delete quick note?",
         "deleteBody": "The note and its response data will be permanently deleted.",
         "deleteConfirm": "Delete note",
@@ -103,6 +108,8 @@
         "content": "Note content",
         "contentHint": "Tag people with {'@'}name and topics with #topic.",
         "contentPlaceholder": "Write a quick idea or finding here...",
+        "visibilityTitle": "Visibility",
+        "visibilityHint": "Choose who can open this note.",
         "recipientsTitle": "Recipients and response limits",
         "recipientsHint": "Each tagged person has their own response limit. The value appears next to their tag.",
         "noRecipientsTitle": "No one tagged yet",
@@ -111,7 +118,7 @@
         "responseLimitAria": "Response limit for {name}",
         "responseDefault": "The response limit starts when the note is saved. Default is 24 hours.",
         "noteTitle": "Note",
-        "noteBody": "Quick notes are visible only to you, tagged recipients, and admins. Use them for quick ideas, not formal documents.",
+        "noteBody": "Visibility follows the option above. Use it for quick ideas, not formal documents.",
         "cancel": "Cancel",
         "save": "Save changes",
         "saveNew": "Save quick note",

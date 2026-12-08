@@ -3,6 +3,7 @@ import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import Pagination from '@/components/Pagination.vue';
 import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -294,6 +295,7 @@ function overdueMentions(note: QuickNote) {
                         </span>
                         <span>{{ t('quickNotes.index.list.createdBy', { name: note.creator?.name ?? t('quickNotes.mention.user') }) }}</span>
                         <span>{{ note.division?.name ?? t('quickNotes.index.list.noDivision') }}</span>
+                        <StatusBadge kind="confidentiality" :value="note.confidentiality" />
                         <span v-if="pendingMentions(note)" class="inline-flex items-center gap-1.5">
                             <MessageSquare class="size-3.5" aria-hidden="true" />
                             {{ t('quickNotes.index.list.pending', { n: pendingMentions(note) }) }}

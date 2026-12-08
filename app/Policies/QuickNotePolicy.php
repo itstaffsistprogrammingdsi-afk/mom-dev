@@ -14,11 +14,7 @@ class QuickNotePolicy
 
     public function view(User $user, QuickNote $quickNote): bool
     {
-        if ($user->isAdmin() || $quickNote->user_id === $user->id) {
-            return true;
-        }
-
-        return $quickNote->mentions()->where('user_id', $user->id)->exists();
+        return QuickNote::query()->visibleTo($user)->whereKey($quickNote->id)->exists();
     }
 
     public function create(User $user): bool
@@ -28,7 +24,8 @@ class QuickNotePolicy
 
     public function update(User $user, QuickNote $quickNote): bool
     {
-        return $user->isAdmin() || $quickNote->user_id === $user->id;
+        return $this->view($user, $quickNote)
+            && ($user->isAdmin() || $quickNote->user_id === $user->id);
     }
 
     public function delete(User $user, QuickNote $quickNote): bool

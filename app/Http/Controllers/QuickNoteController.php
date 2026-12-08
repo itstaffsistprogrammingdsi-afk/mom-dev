@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActionItemFeedbackStatus;
+use App\Enums\Confidentiality;
 use App\Models\Division;
 use App\Models\QuickNote;
 use App\Models\QuickNoteMention;
@@ -11,17 +12,20 @@ use App\Models\User;
 use App\Notifications\QuickNoteMentionNotification;
 use App\Notifications\QuickNoteResponseNotification;
 use App\Services\AuditLogger;
+use App\Services\Exports\TiptapHtmlRenderer;
 use App\Services\MeetingContentParser;
 use App\Services\QuickNoteMentionSynchronizer;
 use App\Services\TipTapContentSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class QuickNoteController extends Controller
 {
@@ -106,6 +110,7 @@ class QuickNoteController extends Controller
             $quickNote = QuickNote::create([
                 'user_id' => $request->user()->id,
                 'division_id' => $request->user()->division_id,
+                'confidentiality' => $validated['confidentiality'] ?? Confidentiality::Restricted->value,
                 'title' => $this->resolveTitle($validated['title'] ?? null, $contentText),
                 'content' => $content,
                 'content_text' => $contentText,
@@ -134,7 +139,7 @@ class QuickNoteController extends Controller
             ->with('success', 'Quick Note berhasil dibuat.');
     }
 
-    public function show(Request $request, QuickNote $quickNote, \App\Services\Exports\TiptapHtmlRenderer $renderer, AuditLogger $audit): Response
+    public function show(Request $request, QuickNote $quickNote, TiptapHtmlRenderer $renderer, AuditLogger $audit): Response
     {
         $this->authorize('view', $quickNote);
 
@@ -171,10 +176,13 @@ class QuickNoteController extends Controller
         MeetingContentParser $parser,
         QuickNoteMentionSynchronizer $synchronizer,
         TipTapContentSanitizer $sanitizer,
+        AuditLogger $audit,
     ): RedirectResponse {
         $this->authorize('update', $quickNote);
 
         $validated = $this->validatePayload($request);
+        $previousConfidentiality = $quickNote->confidentiality?->value;
+        $newConfidentiality = $validated['confidentiality'] ?? $previousConfidentiality;
         $content = $sanitizer->sanitize($validated['content'] ?? $quickNote->content);
         $existingPhotos = $quickNote->photos ?? [];
         $content = $this->replaceLegacyCoverImages($quickNote, $content, $existingPhotos);
@@ -199,9 +207,10 @@ class QuickNoteController extends Controller
             'photo_original_name' => $cover['original_name'] ?? null,
         ];
 
-        $createdMentions = DB::transaction(function () use ($quickNote, $validated, $content, $contentText, $synchronizer, $photoAttributes) {
+        $createdMentions = DB::transaction(function () use ($quickNote, $validated, $content, $contentText, $newConfidentiality, $synchronizer, $photoAttributes) {
             $quickNote->update([
                 'title' => $this->resolveTitle($validated['title'] ?? null, $contentText, $quickNote->title),
+                'confidentiality' => $newConfidentiality,
                 'content' => $content,
                 'content_text' => $contentText,
                 ...$photoAttributes,
@@ -209,6 +218,15 @@ class QuickNoteController extends Controller
 
             return $synchronizer->sync($quickNote, $content, $this->responseHours($validated['mentions'] ?? []));
         });
+
+        if ($previousConfidentiality !== $newConfidentiality) {
+            $audit->log(
+                'quick_note.confidentiality_changed',
+                $quickNote,
+                'Mengubah visibilitas Quick Note',
+                ['from' => $previousConfidentiality, 'to' => $newConfidentiality],
+            );
+        }
 
         $keptPaths = collect($keptPhotos)->pluck('path')->filter();
         $removedPaths = collect($removedPhotos)->pluck('path')->filter();
@@ -241,7 +259,7 @@ class QuickNoteController extends Controller
             ->with('success', 'Quick Note dihapus.');
     }
 
-    public function photo(Request $request, QuickNote $quickNote): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function photo(Request $request, QuickNote $quickNote): StreamedResponse
     {
         $this->authorize('view', $quickNote);
 
@@ -254,7 +272,7 @@ class QuickNoteController extends Controller
         return Storage::disk($disk)->response($path);
     }
 
-    public function photoItem(Request $request, QuickNote $quickNote, string $photo): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function photoItem(Request $request, QuickNote $quickNote, string $photo): StreamedResponse
     {
         $this->authorize('view', $quickNote);
 
@@ -304,6 +322,7 @@ class QuickNoteController extends Controller
     {
         return $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
+            'confidentiality' => ['nullable', Rule::enum(Confidentiality::class)],
             'content' => ['nullable', 'array'],
             'mentions' => ['nullable', 'array'],
             'mentions.*.user_id' => ['required', 'integer', 'exists:users,id'],
@@ -383,7 +402,7 @@ class QuickNoteController extends Controller
     }
 
     /**
-     * @param  array<int, \Illuminate\Http\UploadedFile>  $files
+     * @param  array<int, UploadedFile>  $files
      * @return array<string, array{path: string, original_name: string}>
      */
     private function storePhotoFiles(array $files): array

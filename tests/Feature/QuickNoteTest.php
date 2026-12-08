@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Confidentiality;
 use App\Models\Division;
 use App\Models\QuickNote;
 use App\Models\User;
@@ -72,6 +73,77 @@ class QuickNoteTest extends TestCase
         $this->actingAs($stranger)->get(route('quick-notes.show', $note))->assertForbidden();
     }
 
+    public function test_open_quick_note_is_visible_to_every_authenticated_user(): void
+    {
+        $creator = User::factory()->create(['role' => 'member']);
+        $stranger = User::factory()->create(['role' => 'member']);
+        $reader = User::factory()->create(['role' => 'reader']);
+
+        $note = $this->makeNote($creator, ['confidentiality' => Confidentiality::Open->value]);
+
+        $this->actingAs($stranger)->get(route('quick-notes.show', $note))->assertOk();
+        $this->actingAs($reader)->get(route('quick-notes.show', $note))->assertOk();
+    }
+
+    public function test_division_quick_note_is_visible_to_same_division_members(): void
+    {
+        $division = Division::factory()->create();
+        $otherDivision = Division::factory()->create();
+        $creator = User::factory()->create(['role' => 'member', 'division_id' => $division->id]);
+        $colleague = User::factory()->create(['role' => 'member', 'division_id' => $division->id]);
+        $outsider = User::factory()->create(['role' => 'member', 'division_id' => $otherDivision->id]);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $note = $this->makeNote($creator, [
+            'confidentiality' => Confidentiality::Division->value,
+            'division_id' => $division->id,
+        ]);
+
+        $this->actingAs($colleague)->get(route('quick-notes.show', $note))->assertOk();
+        $this->actingAs($outsider)->get(route('quick-notes.show', $note))->assertForbidden();
+        $this->actingAs($admin)->get(route('quick-notes.show', $note))->assertOk();
+    }
+
+    public function test_secret_quick_note_is_only_visible_to_creator_and_mentioned_users(): void
+    {
+        $creator = User::factory()->create(['role' => 'member']);
+        $mentioned = User::factory()->create(['role' => 'member']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $stranger = User::factory()->create(['role' => 'member']);
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $note = $this->makeNote($creator, ['confidentiality' => Confidentiality::Secret->value]);
+        $note->mentions()->create([
+            'user_id' => $mentioned->id,
+            'response_hours' => 24,
+            'due_at' => now()->addDay(),
+        ]);
+
+        $this->actingAs($creator)->get(route('quick-notes.show', $note))->assertOk();
+        $this->actingAs($mentioned)->get(route('quick-notes.show', $note))->assertOk();
+        $this->actingAs($superAdmin)->get(route('quick-notes.show', $note))->assertOk();
+        $this->actingAs($admin)->get(route('quick-notes.show', $note))->assertForbidden();
+        $this->actingAs($stranger)->get(route('quick-notes.show', $note))->assertForbidden();
+    }
+
+    public function test_creator_can_change_quick_note_visibility_and_change_is_audited(): void
+    {
+        $creator = User::factory()->create(['role' => 'member']);
+        $note = $this->makeNote($creator);
+
+        $this->actingAs($creator)
+            ->patch(route('quick-notes.update', $note), [
+                'confidentiality' => Confidentiality::Secret->value,
+            ])
+            ->assertRedirect(route('quick-notes.show', $note));
+
+        $this->assertSame(Confidentiality::Secret, $note->fresh()->confidentiality);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'quick_note.confidentiality_changed',
+            'auditable_id' => $note->id,
+        ]);
+    }
+
     public function test_mentioned_user_can_respond_and_creator_is_notified(): void
     {
         Notification::fake();
@@ -122,7 +194,6 @@ class QuickNoteTest extends TestCase
             ])
             ->assertForbidden();
     }
-
 
     public function test_quick_notes_can_be_filtered_by_division(): void
     {
@@ -333,13 +404,16 @@ class QuickNoteTest extends TestCase
         Storage::disk('local')->assertMissing($path);
     }
 
-    private function makeNote(User $creator): QuickNote
+    private function makeNote(User $creator, array $attributes = []): QuickNote
     {
         return QuickNote::create([
             'user_id' => $creator->id,
+            'division_id' => $creator->division_id,
+            'confidentiality' => Confidentiality::Restricted->value,
             'title' => 'Catatan cepat',
             'content' => ['type' => 'doc', 'content' => [['type' => 'paragraph']]],
             'content_text' => 'Catatan cepat',
+            ...$attributes,
         ]);
     }
 

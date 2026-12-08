@@ -7,12 +7,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { getInitials } from '@/composables/useInitials';
+import { confidentialityLabels } from '@/lib/labels';
 import { extractPersonMentions } from '@/lib/mentions';
 import { countImages } from '@/lib/tiptap';
 import type { Division, QuickNote } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { Camera, Clock3, ImagePlus, StickyNote, Trash2, Users } from 'lucide-vue-next';
+import { Camera, Clock3, ImagePlus, ShieldCheck, StickyNote, Trash2, Users } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -31,6 +32,7 @@ const { t } = useI18n();
 
 interface QuickNoteForm {
     title: string;
+    confidentiality: 'open' | 'division' | 'restricted' | 'secret';
     content: JSONContent;
     mentions: { user_id: number; response_hours: number }[];
     photos: File[];
@@ -39,6 +41,7 @@ interface QuickNoteForm {
 const isEdit = computed(() => Boolean(props.note));
 const form = useForm<QuickNoteForm>({
     title: props.note?.title ?? '',
+    confidentiality: props.note?.confidentiality ?? 'restricted',
     content: (props.note?.content ?? props.emptyContent) as unknown as JSONContent,
     mentions: [],
     photos: [],
@@ -52,6 +55,7 @@ const responseHours = ref<Record<number, number>>(
 
 const mentionedPeople = computed(() => extractPersonMentions(form.content));
 const usersById = computed(() => new Map(props.users.map((user) => [user.id, user])));
+const visibilityDescription = computed(() => t(`quickNotes.visibility.${form.confidentiality}`));
 
 const editorRef = ref<{ insertPhoto: (src: string) => void; removeImages: () => void; focusEditor: () => void } | null>(null);
 const cameraInput = ref<HTMLInputElement | null>(null);
@@ -335,6 +339,26 @@ function submit() {
             </div>
 
             <aside class="min-w-0 space-y-4 min-[1800px]:sticky min-[1800px]:top-20">
+                <section class="rounded-lg border border-border bg-card p-5">
+                    <h2 class="flex items-center gap-2 text-sm font-semibold">
+                        <ShieldCheck class="size-4 text-muted-foreground" />
+                        {{ t('quickNotes.composer.visibilityTitle') }}
+                    </h2>
+                    <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('quickNotes.composer.visibilityHint') }}</p>
+
+                    <div class="mt-3">
+                        <label for="quick-note-confidentiality" class="sr-only">{{ t('quickNotes.composer.visibilityTitle') }}</label>
+                        <Select id="quick-note-confidentiality" v-model="form.confidentiality" wrapper-class="w-full">
+                            <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
+                        </Select>
+                    </div>
+
+                    <p class="mt-2 text-xs leading-5 text-muted-foreground">{{ visibilityDescription }}</p>
+                    <p v-if="form.errors.confidentiality" class="mt-1 text-xs font-medium text-destructive">
+                        {{ form.errors.confidentiality }}
+                    </p>
+                </section>
+
                 <section class="rounded-lg border border-border bg-card p-5">
                     <h2 class="flex items-center gap-2 text-sm font-semibold">
                         <Users class="size-4 text-muted-foreground" />

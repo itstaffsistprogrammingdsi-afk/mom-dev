@@ -4,6 +4,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import QuickNoteMentionChip from '@/components/QuickNoteMentionChip.vue';
 import QuickNoteResponseDialog from '@/components/QuickNoteResponseDialog.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
+import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { getInitials } from '@/composables/useInitials';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -272,7 +273,12 @@ function deleteNote() {
                             </div>
                             <div>
                                 <dt class="text-xs text-muted-foreground">{{ t('quickNotes.show.visibility') }}</dt>
-                                <dd class="mt-0.5 text-muted-foreground">{{ t('quickNotes.show.visibilityValue') }}</dd>
+                                <dd class="mt-0.5 space-y-1">
+                                    <StatusBadge kind="confidentiality" :value="props.note.confidentiality" />
+                                    <p class="text-xs leading-5 text-muted-foreground">
+                                        {{ t(`quickNotes.visibility.${props.note.confidentiality}`) }}
+                                    </p>
+                                </dd>
                             </div>
                         </dl>
                     </section>
