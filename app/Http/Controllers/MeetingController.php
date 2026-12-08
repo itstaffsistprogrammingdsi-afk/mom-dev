@@ -280,6 +280,14 @@ class MeetingController extends Controller
         });
 
         $canManage = $user->can('update', $meeting);
+        $canReviewEditRequests = $user->can('reviewEditRequest', $meeting);
+        $editRequest = $meeting->editRequests()->where('user_id', $user->id)->first();
+        $editRequests = $canReviewEditRequests
+            ? $meeting->editRequests()
+                ->with(['user:id,name,job_title,role', 'reviewer:id,name'])
+                ->latest()
+                ->get()
+            : collect();
 
         return Inertia::render('Meetings/Show', [
             'meeting' => $meeting,
@@ -302,8 +310,12 @@ class MeetingController extends Controller
                 'changeConfidentiality' => $user->can('changeConfidentiality', $meeting),
                 'lock' => $user->can('lock', $meeting),
                 'unlock' => $user->can('unlock', $meeting),
+                'requestEdit' => $user->can('requestEdit', $meeting),
+                'reviewEditRequests' => $canReviewEditRequests,
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
+            'editRequest' => $editRequest,
+            'editRequests' => $editRequests,
+            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'job_title', 'role']),
             'divisions' => $this->availableDivisions($user),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ]);

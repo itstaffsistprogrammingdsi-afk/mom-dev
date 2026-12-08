@@ -43,6 +43,7 @@ import {
     type E2eKeyMaterial,
     type E2eWrapper,
     type Meeting,
+    type MeetingEditRequest,
     type MeetingSignatures,
     type Participant,
     type SharedData,
@@ -78,11 +79,14 @@ import {
     Plus,
     Printer,
     ScanText,
+    Search,
     Send,
     Share2,
+    ShieldCheck,
     Tags,
     Trash2,
     Unlock,
+    UserPlus,
     UserRound,
     Users,
     X,
@@ -171,8 +175,12 @@ const props = defineProps<{
         changeConfidentiality?: boolean;
         lock?: boolean;
         unlock?: boolean;
+        requestEdit?: boolean;
+        reviewEditRequests?: boolean;
     };
-    users?: { id: number; name: string; job_title?: string | null; role?: string }[];
+    editRequest?: MeetingEditRequest | null;
+    editRequests?: MeetingEditRequest[];
+    users?: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string }[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     approverName?: string;
@@ -378,6 +386,155 @@ const shareForm = useForm({
     password: '',
     password_confirmation: '',
 });
+const shareSearch = ref('');
+const shareManualEmail = ref('');
+const shareManualError = ref('');
+const shareRecipientEmails = computed(() =>
+    shareForm.recipients
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+);
+const shareRecipients = computed(() =>
+    shareRecipientEmails.value.map((email) => {
+        const candidate = (props.users ?? []).find((user) => user.email?.toLowerCase() === email);
+
+        return { email, name: candidate?.name ?? null };
+    }),
+);
+const shareUserResults = computed(() => {
+    const query = shareSearch.value.trim().toLowerCase();
+
+    if (query === '') {
+        return [];
+    }
+
+    const selected = new Set(shareRecipientEmails.value);
+
+    return (props.users ?? [])
+        .filter((candidate) => candidate.email && !selected.has(candidate.email.toLowerCase()))
+        .filter(
+            (candidate) =>
+                candidate.name.toLowerCase().includes(query) || (candidate.email ?? '').toLowerCase().includes(query),
+        )
+        .slice(0, 6);
+});
+
+function addShareEmail(email: string): boolean {
+    const normalized = email.trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        shareManualError.value = t('meetings.show.shareRecipientInvalid');
+
+        return false;
+    }
+
+    if (!shareRecipientEmails.value.includes(normalized)) {
+        shareForm.recipients = [...shareRecipientEmails.value, normalized].join(', ');
+    }
+
+    shareManualError.value = '';
+
+    return true;
+}
+
+function addShareUser(candidate: { email?: string | null }) {
+    if (candidate.email && addShareEmail(candidate.email)) {
+        shareSearch.value = '';
+    }
+}
+
+function handleShareSearchEnter() {
+    const query = shareSearch.value.trim();
+
+    if (query.includes('@')) {
+        if (addShareEmail(query)) {
+            shareSearch.value = '';
+        }
+
+        return;
+    }
+
+    const first = shareUserResults.value[0];
+
+    if (first) {
+        addShareUser(first);
+    }
+}
+
+function addManualShareEmail() {
+    const emails = shareManualEmail.value
+        .split(',')
+        .map((email) => email.trim())
+        .filter(Boolean);
+
+    if (emails.length === 0) {
+        return;
+    }
+
+    const allValid = emails.every((email) => addShareEmail(email));
+
+    if (allValid) {
+        shareManualEmail.value = '';
+    }
+}
+
+function removeShareRecipient(email: string) {
+    shareForm.recipients = shareRecipientEmails.value.filter((candidate) => candidate !== email).join(', ');
+}
+
+function resetShareRecipients() {
+    shareForm.recipients = '';
+    shareSearch.value = '';
+    shareManualEmail.value = '';
+    shareManualError.value = '';
+}
+
+const editRequestOpen = ref(false);
+const editRequestForm = useForm({ message: '' });
+const editRequestState = computed(() => props.editRequest?.status ?? null);
+const pendingEditRequests = computed(() => (props.editRequests ?? []).filter((request) => request.status === 'pending'));
+const processedEditRequests = computed(() => (props.editRequests ?? []).filter((request) => request.status !== 'pending'));
+const orderedEditRequests = computed(() => [...pendingEditRequests.value, ...processedEditRequests.value]);
+const requestEditLabel = computed(() =>
+    editRequestState.value === 'rejected' || editRequestState.value === 'revoked'
+        ? t('meetings.editRequest.actionAgain')
+        : t('meetings.editRequest.action'),
+);
+const editRequestStatusClasses: Record<string, string> = {
+    pending: 'border-warning/30 bg-warning/10 text-warning-strong',
+    approved: 'border-success/30 bg-success/10 text-success-strong',
+    rejected: 'border-destructive/30 bg-destructive/10 text-destructive-strong',
+    revoked: 'border-border bg-muted text-muted-foreground',
+};
+
+function openEditRequest() {
+    editRequestForm.clearErrors();
+    editRequestForm.reset();
+    editRequestOpen.value = true;
+}
+
+function submitEditRequest() {
+    editRequestForm.post(route('meetings.edit-requests.store', props.meeting.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            editRequestOpen.value = false;
+            editRequestForm.reset();
+        },
+    });
+}
+
+function reviewEditRequest(editRequest: MeetingEditRequest, status: 'approved' | 'rejected' | 'revoked') {
+    router.patch(
+        route('meetings.edit-requests.update', { meeting: props.meeting.id, editRequest: editRequest.id }),
+        { status },
+        { preserveScroll: true },
+    );
+}
+
+function editRequestStatusLabel(status: string): string {
+    return t(`meetings.editRequest.status.${status}`);
+}
 
 const taskForm = reactive({
     title: '',
@@ -943,15 +1100,27 @@ function openShare() {
     }
 
     shareForm.clearErrors();
+    shareManualError.value = '';
     shareOpen.value = true;
 }
 
 function submitShare() {
+    if (shareManualEmail.value.trim() !== '') {
+        addManualShareEmail();
+
+        if (shareManualError.value) {
+            return;
+        }
+    }
+
+    shareForm.recipients = shareRecipientEmails.value.join(', ');
+
     shareForm.post(route('meetings.share', props.meeting.id), {
         preserveScroll: true,
         onSuccess: () => {
             shareOpen.value = false;
             shareForm.reset();
+            resetShareRecipients();
         },
     });
 }
@@ -1168,6 +1337,14 @@ function restoreVersion(version: Version) {
                                     <Share2 class="size-4" />
                                     {{ t('meetings.detail.share') }}
                                 </DropdownMenuItem>
+                                <DropdownMenuItem v-if="props.can.requestEdit && editRequestState !== 'pending'" @click="openEditRequest">
+                                    <UserPlus class="size-4" />
+                                    {{ requestEditLabel }}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem v-else-if="editRequestState === 'pending'" disabled>
+                                    <Clock3 class="size-4" />
+                                    {{ t('meetings.editRequest.pending') }}
+                                </DropdownMenuItem>
                                 <template v-if="!isEncrypted">
                                     <DropdownMenuItem as-child>
                                         <a
@@ -1228,6 +1405,17 @@ function restoreVersion(version: Version) {
                             <Share2 class="size-4" />
                             {{ t('meetings.detail.share') }}
                         </Button>
+                        <Button v-if="props.can.requestEdit && editRequestState !== 'pending'" variant="outline" @click="openEditRequest">
+                            <UserPlus class="size-4" />
+                            {{ requestEditLabel }}
+                        </Button>
+                        <span
+                            v-else-if="editRequestState === 'pending'"
+                            class="inline-flex items-center gap-1.5 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning-strong"
+                        >
+                            <Clock3 class="size-3.5" />
+                            {{ t('meetings.editRequest.pending') }}
+                        </span>
                         <DropdownMenu v-if="!isEncrypted">
                             <DropdownMenuTrigger as-child>
                                 <Button variant="outline">
@@ -1298,6 +1486,13 @@ function restoreVersion(version: Version) {
 
             <div v-if="errors.meeting" class="rounded-lg border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive">
                 {{ errors.meeting }}
+            </div>
+
+            <div
+                v-if="props.can.reviewEditRequests && pendingEditRequests.length > 0"
+                class="rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm text-warning-strong"
+            >
+                {{ t('meetings.editRequest.pendingBanner', { n: pendingEditRequests.length }) }}
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -1472,6 +1667,62 @@ function restoreVersion(version: Version) {
                             />
                         </div>
                     </section>
+
+                    <Card v-if="props.can.reviewEditRequests && orderedEditRequests.length > 0">
+                        <CardHeader>
+                            <CardTitle class="flex items-center gap-2 text-base">
+                                <ShieldCheck class="size-4 text-muted-foreground" />
+                                {{ t('meetings.editRequest.reviewTitle') }}
+                            </CardTitle>
+                            <p class="text-sm text-muted-foreground">{{ t('meetings.editRequest.reviewDescription') }}</p>
+                        </CardHeader>
+                        <CardContent class="space-y-3">
+                            <div v-for="request in orderedEditRequests" :key="request.id" class="rounded-lg border border-border/80 p-3">
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <p class="text-sm font-medium">{{ request.user?.name ?? t('meetings.editRequest.unknownUser') }}</p>
+                                            <RoleBadge :job-title="request.user?.job_title" :role="request.user?.role" />
+                                            <span
+                                                class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                                                :class="editRequestStatusClasses[request.status]"
+                                            >
+                                                {{ editRequestStatusLabel(request.status) }}
+                                            </span>
+                                        </div>
+                                        <p class="mt-1 text-xs text-muted-foreground">
+                                            {{ t('meetings.editRequest.requestedAt', { date: formatDateTime(request.created_at) }) }}
+                                        </p>
+                                        <p
+                                            v-if="request.message"
+                                            class="mt-2 rounded-md bg-muted/40 p-2 text-xs leading-5 text-foreground"
+                                        >
+                                            {{ request.message }}
+                                        </p>
+                                        <p v-if="request.reviewer" class="mt-1 text-xs text-muted-foreground">
+                                            {{ t('meetings.editRequest.reviewedBy', { name: request.reviewer.name }) }}
+                                        </p>
+                                    </div>
+                                    <div v-if="request.status === 'pending'" class="flex shrink-0 flex-wrap gap-2">
+                                        <Button size="sm" @click="reviewEditRequest(request, 'approved')">
+                                            <Check class="size-4" />
+                                            {{ t('meetings.editRequest.approve') }}
+                                        </Button>
+                                        <Button size="sm" variant="outline" @click="reviewEditRequest(request, 'rejected')">
+                                            <X class="size-4" />
+                                            {{ t('meetings.editRequest.reject') }}
+                                        </Button>
+                                    </div>
+                                    <div v-else-if="request.status === 'approved'" class="flex shrink-0">
+                                        <Button size="sm" variant="outline" @click="reviewEditRequest(request, 'revoked')">
+                                            <X class="size-4" />
+                                            {{ t('meetings.editRequest.revoke') }}
+                                        </Button>
+                                    </div>
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
 
                     <section
                         v-if="!isEncrypted"
@@ -2419,16 +2670,67 @@ function restoreVersion(version: Version) {
                         <DialogDescription v-else>{{ t('meetings.show.shareDescription') }}</DialogDescription>
                     </DialogHeader>
 
-                    <div class="space-y-1.5">
-                        <label for="share-recipients" class="text-sm font-medium">{{ t('meetings.show.recipients') }}</label>
-                        <textarea
-                            id="share-recipients"
-                            v-model="shareForm.recipients"
-                            rows="2"
-                            class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            :placeholder="t('meetings.show.recipientsPlaceholder')"
-                            aria-describedby="share-recipients-hint share-recipients-error"
-                        />
+                    <div class="space-y-2">
+                        <label for="share-recipient-search" class="text-sm font-medium">{{ t('meetings.show.recipients') }}</label>
+
+                        <div v-if="shareRecipients.length > 0" class="flex flex-wrap gap-1.5">
+                            <span
+                                v-for="recipient in shareRecipients"
+                                :key="recipient.email"
+                                class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-xs"
+                            >
+                                <span class="max-w-[220px] truncate">{{ recipient.name ?? recipient.email }}</span>
+                                <span v-if="recipient.name" class="max-w-[180px] truncate text-muted-foreground">{{ recipient.email }}</span>
+                                <button
+                                    type="button"
+                                    class="rounded-full p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+                                    :aria-label="t('meetings.show.shareRecipientRemove', { email: recipient.email })"
+                                    @click="removeShareRecipient(recipient.email)"
+                                >
+                                    <X class="size-3" />
+                                </button>
+                            </span>
+                        </div>
+                        <p v-else class="text-xs text-muted-foreground">{{ t('meetings.show.shareRecipientEmpty') }}</p>
+
+                        <div class="relative">
+                            <Search
+                                class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            <Input
+                                id="share-recipient-search"
+                                v-model="shareSearch"
+                                type="search"
+                                class="pl-9"
+                                :placeholder="t('meetings.show.shareRecipientSearch')"
+                                autocomplete="off"
+                                aria-describedby="share-recipients-hint share-recipients-error"
+                                @keydown.enter.prevent="handleShareSearchEnter"
+                            />
+                            <div
+                                v-if="shareSearch.trim() !== ''"
+                                class="mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-card shadow-lg"
+                            >
+                                <button
+                                    v-for="candidate in shareUserResults"
+                                    :key="candidate.id"
+                                    type="button"
+                                    class="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
+                                    @click="addShareUser(candidate)"
+                                >
+                                    <span class="min-w-0">
+                                        <span class="block truncate font-medium">{{ candidate.name }}</span>
+                                        <span class="block truncate text-xs text-muted-foreground">{{ candidate.email }}</span>
+                                    </span>
+                                    <RoleBadge :job-title="candidate.job_title" :role="candidate.role" />
+                                </button>
+                                <p v-if="shareUserResults.length === 0" class="px-3 py-2 text-xs text-muted-foreground">
+                                    {{ t('meetings.show.shareRecipientNoMatch') }}
+                                </p>
+                            </div>
+                        </div>
+
                         <p id="share-recipients-hint" class="text-xs text-muted-foreground">
                             {{
                                 requiresSharePassword
@@ -2436,6 +2738,20 @@ function restoreVersion(version: Version) {
                                     : t('meetings.show.recipientsHint')
                             }}
                         </p>
+
+                        <div v-if="!requiresSharePassword" class="flex flex-col gap-2 sm:flex-row">
+                            <Input
+                                v-model="shareManualEmail"
+                                type="email"
+                                class="sm:flex-1"
+                                :placeholder="t('meetings.show.shareRecipientManualPlaceholder')"
+                                @keydown.enter.prevent="addManualShareEmail"
+                            />
+                            <Button type="button" variant="outline" @click="addManualShareEmail">
+                                {{ t('meetings.show.shareRecipientAdd') }}
+                            </Button>
+                        </div>
+                        <p v-if="shareManualError" class="text-xs font-medium text-destructive">{{ shareManualError }}</p>
                         <p v-if="shareForm.errors.recipients" id="share-recipients-error" class="text-xs font-medium text-destructive">
                             {{ shareForm.errors.recipients }}
                         </p>
@@ -2512,6 +2828,39 @@ function restoreVersion(version: Version) {
                         <Button type="submit" :loading="shareForm.processing">
                             <Share2 class="size-4" />
                             {{ t('meetings.show.send') }}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <Dialog v-model:open="editRequestOpen">
+            <DialogContent class="sm:max-w-md">
+                <form class="space-y-4" @submit.prevent="submitEditRequest">
+                    <DialogHeader>
+                        <DialogTitle>{{ t('meetings.editRequest.title') }}</DialogTitle>
+                        <DialogDescription>{{ t('meetings.editRequest.description') }}</DialogDescription>
+                    </DialogHeader>
+
+                    <div class="space-y-1.5">
+                        <label for="edit-request-message" class="text-sm font-medium">{{ t('meetings.editRequest.message') }}</label>
+                        <textarea
+                            id="edit-request-message"
+                            v-model="editRequestForm.message"
+                            rows="3"
+                            class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                            :placeholder="t('meetings.editRequest.messagePlaceholder')"
+                        />
+                        <p v-if="editRequestForm.errors.message" class="text-xs font-medium text-destructive">
+                            {{ editRequestForm.errors.message }}
+                        </p>
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" @click="editRequestOpen = false">{{ t('meetings.editRequest.cancel') }}</Button>
+                        <Button type="submit" :loading="editRequestForm.processing">
+                            <UserPlus class="size-4" />
+                            {{ t('meetings.editRequest.send') }}
                         </Button>
                     </DialogFooter>
                 </form>

@@ -153,6 +153,11 @@ class Meeting extends Model
         return $this->hasMany(MeetingShareInvite::class);
     }
 
+    public function editRequests(): HasMany
+    {
+        return $this->hasMany(MeetingEditRequest::class);
+    }
+
     public function tags(): HasMany
     {
         return $this->hasMany(Tag::class);

@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\Confidentiality;
+use App\Enums\MeetingEditRequestStatus;
 use App\Models\Meeting;
 use App\Models\User;
 
@@ -43,6 +44,10 @@ class MeetingPolicy
 
         if ($meeting->isFinal()) {
             return false;
+        }
+
+        if ($this->hasApprovedEditAccess($user, $meeting)) {
+            return true;
         }
 
         if ($user->isManager()) {
@@ -88,6 +93,23 @@ class MeetingPolicy
             || $this->managesBranch($user, $meeting)
             || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
             || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
+    }
+
+    public function requestEdit(User $user, Meeting $meeting): bool
+    {
+        if ($meeting->isFinal() || $meeting->isLocked()) {
+            return false;
+        }
+
+        return $this->view($user, $meeting)
+            && ! $this->update($user, $meeting)
+            && $meeting->created_by !== $user->id;
+    }
+
+    public function reviewEditRequest(User $user, Meeting $meeting): bool
+    {
+        return $this->view($user, $meeting)
+            && ($meeting->created_by === $user->id || $user->isSuperAdmin());
     }
 
     public function share(User $user, Meeting $meeting): bool
@@ -151,6 +173,14 @@ class MeetingPolicy
     public function delete(User $user, Meeting $meeting): bool
     {
         return $user->isAdmin();
+    }
+
+    private function hasApprovedEditAccess(User $user, Meeting $meeting): bool
+    {
+        return $meeting->editRequests()
+            ->where('user_id', $user->id)
+            ->where('status', MeetingEditRequestStatus::Approved->value)
+            ->exists();
     }
 
     private function managesDivision(User $user, Meeting $meeting): bool

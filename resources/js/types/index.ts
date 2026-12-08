@@ -140,6 +140,22 @@ export interface MeetingSignature {
 
 export type MeetingSignatures = Partial<Record<'creator' | 'approver', MeetingSignature>>;
 
+export type MeetingEditRequestStatus = 'pending' | 'approved' | 'rejected' | 'revoked';
+
+export interface MeetingEditRequest {
+    id: number;
+    meeting_id: number;
+    user_id: number;
+    status: MeetingEditRequestStatus;
+    message: string | null;
+    reviewed_by: number | null;
+    reviewed_at: string | null;
+    created_at: string;
+    updated_at: string;
+    user?: { id: number; name: string; job_title?: string | null; role?: UserRole } | null;
+    reviewer?: { id: number; name: string } | null;
+}
+
 export interface Participant {
     id: number;
     user_id: number | null;
