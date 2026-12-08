@@ -49,6 +49,7 @@ type AttentionItem = {
     title: string;
     meta: string;
     href: string;
+    priority?: string | null;
 };
 
 const attentionItems = computed<AttentionItem[]>(() => [
@@ -72,6 +73,7 @@ const attentionItems = computed<AttentionItem[]>(() => [
         title: task.title,
         meta: `${task.pic?.name ?? '—'} · ${formatDate(task.due_date)}`,
         href: task.meeting ? route('meetings.show', task.meeting.id) : route('action-items.index'),
+        priority: task.priority,
     })),
 ].slice(0, 6));
 
@@ -144,7 +146,10 @@ const statItems = computed(() => [
                     >
                         <span class="min-w-0 flex-1">
                             <span class="block text-[11px] font-medium text-muted-foreground">{{ item.label }}</span>
-                            <span class="mt-0.5 block truncate text-sm font-medium">{{ item.title }}</span>
+                            <span class="mt-0.5 flex items-center gap-1.5">
+                                <span class="block truncate text-sm font-medium">{{ item.title }}</span>
+                                <PriorityBadge v-if="item.priority" :value="item.priority" />
+                            </span>
                             <span class="mt-0.5 block text-xs text-muted-foreground">{{ item.meta }}</span>
                         </span>
                         <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform duration-fast group-hover:translate-x-0.5" aria-hidden="true" />

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { attendanceLabels, confidentialityLabels } from '@/lib/labels';
+import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type Meeting, type MeetingSignatures, type Participant, type SharedData, type Tag } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
@@ -55,6 +55,7 @@ interface EditForm {
     agenda: string;
     notetaker_name: string;
     confidentiality: string;
+    priority: string;
     content: JSONContent;
 }
 
@@ -65,6 +66,7 @@ const form = useForm<EditForm>({
     agenda: props.meeting.agenda ?? '',
     notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
     confidentiality: props.meeting.confidentiality,
+    priority: props.meeting.priority ?? 'medium',
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
 });
 
@@ -203,7 +205,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.notetaker_name, form.confidentiality, form.content],
+    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.notetaker_name, form.confidentiality, form.priority, form.content],
     () => {
         if (!autosaveReady) {
             return;
@@ -253,6 +255,7 @@ async function runAutosave() {
                 agenda: form.agenda,
                 notetaker_name: form.notetaker_name,
                 confidentiality: form.confidentiality,
+                priority: form.priority,
                 content: form.content,
             }),
         });
@@ -426,6 +429,12 @@ function submit() {
                             <p v-if="!props.can.changeConfidentiality" class="text-xs text-muted-foreground">
                                 {{ t('editor.confidentialityHint') }}
                             </p>
+                        </div>
+                        <div class="mt-4 space-y-1.5">
+                            <Label for="priority">{{ t('editor.priority') }}</Label>
+                            <Select id="priority" v-model="form.priority">
+                                <option v-for="(label, value) in actionPriorityLabels" :key="value" :value="value">{{ label }}</option>
+                            </Select>
                         </div>
                     </section>
 

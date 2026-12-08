@@ -28,6 +28,8 @@ interface AdminUser {
     tracko_linked_at: string | null;
     division_id: number | null;
     division?: Division | null;
+    branch_id: number | null;
+    branch?: { id: number; name: string } | null;
 }
 
 interface Paginated<T> {
@@ -43,22 +45,33 @@ const { t } = useI18n();
 const props = defineProps<{
     users: Paginated<AdminUser>;
     divisions: Division[];
+    branches: { id: number; name: string; is_active: boolean }[];
     roles: { value: string; label: string }[];
-    filters: { search?: string };
+    filters: { search?: string; branch?: string };
     tracko: { configured: boolean; linked: number; total: number };
 }>();
 
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.users.title'), href: '/admin/pengguna' }]);
 const search = ref(props.filters.search ?? '');
+const branchFilter = ref(props.filters.branch ?? '');
 
 const createForm = useForm({
     name: '',
     email: '',
     password: '',
     role: 'member',
+    branch_id: '',
     division_id: '',
     job_title: '',
     is_active: true,
+});
+
+const filteredDivisions = computed(() => {
+    if (!createForm.branch_id) {
+        return props.divisions;
+    }
+
+    return props.divisions.filter((division) => String((division as Division & { branch_id?: number }).branch_id ?? '') === createForm.branch_id);
 });
 
 function createUser() {
@@ -69,7 +82,11 @@ function createUser() {
 }
 
 function applySearch() {
-    router.get(route('admin.users.index'), { search: search.value }, { preserveState: true, replace: true });
+    router.get(
+        route('admin.users.index'),
+        { search: search.value, ...(branchFilter.value ? { branch: branchFilter.value } : {}) },
+        { preserveState: true, replace: true },
+    );
 }
 
 const syncing = ref(false);
@@ -79,18 +96,17 @@ function syncTracko() {
     router.post(route('admin.users.tracko-sync'), {}, { preserveScroll: true, onFinish: () => (syncing.value = false) });
 }
 
-function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active', value: string | number | boolean) {
-    router.patch(
-        route('admin.users.update', user.id),
-        {
-            role: user.role,
-            division_id: user.division_id,
-            job_title: user.job_title,
-            is_active: user.is_active,
-            [field]: value,
-        },
-        { preserveScroll: true },
-    );
+function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id' | 'is_active', value: string | number | boolean | null) {
+    const payload = {
+        role: user.role,
+        branch_id: field === 'branch_id' ? value : user.branch_id,
+        division_id: field === 'branch_id' ? null : user.division_id,
+        job_title: user.job_title,
+        is_active: user.is_active,
+        [field]: value,
+    };
+
+    router.patch(route('admin.users.update', user.id), payload, { preserveScroll: true });
 }
 </script>
 
@@ -164,10 +180,20 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                             <InputError :message="createForm.errors.role" />
                         </div>
                         <div class="space-y-1.5">
+                            <Label for="new-user-branch">{{ t('admin.users.branch') }}</Label>
+                            <Select id="new-user-branch" v-model="createForm.branch_id" @update:model-value="createForm.division_id = ''">
+                                <option value="">{{ t('admin.users.noBranch') }}</option>
+                                <option v-for="branch in props.branches" :key="branch.id" :value="String(branch.id)">
+                                    {{ branch.name }}
+                                </option>
+                            </Select>
+                            <InputError :message="createForm.errors.branch_id" />
+                        </div>
+                        <div class="space-y-1.5">
                             <Label for="new-user-division">{{ t('admin.users.division') }}</Label>
                             <Select id="new-user-division" v-model="createForm.division_id">
                                 <option value="">{{ t('admin.users.noDivision') }}</option>
-                                <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
+                                <option v-for="division in filteredDivisions" :key="division.id" :value="String(division.id)">
                                     {{ division.name }}
                                 </option>
                             </Select>
@@ -188,8 +214,8 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                 </CardContent>
             </Card>
 
-            <form class="flex max-w-md items-end gap-2" @submit.prevent="applySearch">
-                <div class="flex-1 space-y-1.5">
+            <form class="flex max-w-2xl flex-wrap items-end gap-2" @submit.prevent="applySearch">
+                <div class="min-w-56 flex-1 space-y-1.5">
                     <Label for="user-search">{{ t('admin.users.searchLabel') }}</Label>
                     <div class="relative">
                         <Search
@@ -198,6 +224,13 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                         />
                         <Input id="user-search" v-model="search" :placeholder="t('admin.users.searchPlaceholder')" class="pl-9" />
                     </div>
+                </div>
+                <div class="w-44 space-y-1.5">
+                    <Label for="user-branch-filter">{{ t('admin.users.branch') }}</Label>
+                    <Select id="user-branch-filter" v-model="branchFilter">
+                        <option value="">{{ t('common.all') }}</option>
+                        <option v-for="branch in props.branches" :key="branch.id" :value="String(branch.id)">{{ branch.name }}</option>
+                    </Select>
                 </div>
                 <Button type="submit">{{ t('admin.users.search') }}</Button>
             </form>
@@ -214,6 +247,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                     <thead class="border-b border-border/60 text-left">
                         <tr class="text-xs font-medium text-subtle-foreground">
                             <th class="p-3">{{ t('admin.users.colName') }}</th>
+                            <th class="p-3">{{ t('admin.users.branch') }}</th>
                             <th class="p-3">{{ t('admin.users.colDivision') }}</th>
                             <th class="p-3">{{ t('admin.users.colRole') }}</th>
                             <th class="p-3">{{ t('admin.users.colStatus') }}</th>
@@ -226,6 +260,19 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                                 <p class="font-medium">{{ user.name }}</p>
                                 <p class="text-xs text-muted-foreground">{{ user.email }}</p>
                                 <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
+                            </td>
+                            <td class="p-3">
+                                <Select
+                                    :model-value="user.branch_id ?? ''"
+                                    class="h-8 text-xs"
+                                    :aria-label="t('admin.users.branch')"
+                                    @update:model-value="updateUser(user, 'branch_id', $event ? Number($event) : null)"
+                                >
+                                    <option value="">{{ t('admin.users.noBranch') }}</option>
+                                    <option v-for="branch in props.branches" :key="branch.id" :value="String(branch.id)">
+                                        {{ branch.name }}
+                                    </option>
+                                </Select>
                             </td>
                             <td class="p-3">
                                 <Select
@@ -281,6 +328,7 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                         <div class="min-w-0">
                             <p class="font-medium">{{ user.name }}</p>
                             <p class="truncate text-xs text-muted-foreground">{{ user.email }}</p>
+                            <p class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.branch?.name ?? '—' }}</p>
                             <p v-if="user.job_title" class="mt-0.5 text-xs font-medium text-muted-foreground">{{ user.job_title }}</p>
                         </div>
                         <div class="flex shrink-0 flex-col items-end gap-1">
@@ -301,6 +349,20 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'is_active'
                         </div>
                     </div>
                     <div class="grid gap-2">
+                        <div class="space-y-1">
+                            <p class="text-xs text-muted-foreground">{{ t('admin.users.branch') }}</p>
+                            <Select
+                                :model-value="user.branch_id ?? ''"
+                                class="h-9 text-xs"
+                                :aria-label="t('admin.users.branch')"
+                                @update:model-value="updateUser(user, 'branch_id', $event ? Number($event) : null)"
+                            >
+                                <option value="">{{ t('admin.users.noBranch') }}</option>
+                                <option v-for="branch in props.branches" :key="branch.id" :value="String(branch.id)">
+                                    {{ branch.name }}
+                                </option>
+                            </Select>
+                        </div>
                         <div class="space-y-1">
                             <p class="text-xs text-muted-foreground">{{ t('admin.users.division') }}</p>
                             <Select

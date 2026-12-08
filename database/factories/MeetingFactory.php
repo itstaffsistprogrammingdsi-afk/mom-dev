@@ -40,6 +40,7 @@ class MeetingFactory extends Factory
             'content_text' => Meeting::contentToText($content),
             'status' => fake()->randomElement([MeetingStatus::Draft, MeetingStatus::Final]),
             'confidentiality' => fake()->randomElement(Confidentiality::cases()),
+            'priority' => fake()->randomElement(['low', 'medium', 'urgent']),
         ];
     }
 }

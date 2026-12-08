@@ -20,7 +20,7 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
+import { attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDate, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { isNativePlatform, shareDocument } from '@/mobile/native';
 import {
     type ActionItem,
@@ -552,6 +552,14 @@ const participants = computed(() =>
     })),
 );
 const presentCount = computed(() => participants.value.filter((participant) => participant.attendance === 'present').length);
+
+function updateAttendance(participantId: number, attendance: string) {
+    router.patch(
+        route('meeting-participants.attendance', { meeting: props.meeting.id, participant: participantId }),
+        { attendance },
+        { preserveScroll: true },
+    );
+}
 
 watch(
     () => props.meeting.summaries,
@@ -1108,6 +1116,7 @@ function restoreVersion(version: Version) {
                 </span>
                 <StatusBadge kind="meeting" :value="props.meeting.status" />
                 <StatusBadge kind="confidentiality" :value="props.meeting.confidentiality" />
+                <PriorityBadge :value="props.meeting.priority" />
                 <span class="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
                     {{ meetingTypeLabels[props.meeting.meeting_type] }}
                 </span>
@@ -2085,7 +2094,16 @@ function restoreVersion(version: Version) {
                                             <span v-else class="min-w-0 truncate">{{ participant.name }}</span>
                                             <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
                                         </div>
-                                        <AttendanceBadge :value="participant.attendance" />
+                                        <Select
+                                            v-if="props.can.manage"
+                                            :model-value="participant.attendance"
+                                            class="h-8 w-28 shrink-0 text-xs"
+                                            :aria-label="t('meetings.show.attendanceAria', { name: participant.name })"
+                                            @update:model-value="updateAttendance(participant.id, String($event))"
+                                        >
+                                            <option v-for="(label, value) in attendanceLabels" :key="value" :value="value">{{ label }}</option>
+                                        </Select>
+                                        <AttendanceBadge v-else :value="participant.attendance" />
                                     </li>
                                 </ul>
                             </div>

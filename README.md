@@ -1,6 +1,39 @@
-# Meet-Go — Sistem Notulensi Terintegrasi AI
+# Meet-Go — Workspace Notulensi, Quick Note, dan Tindak Lanjut Berbasis AI
 
-Meet-Go adalah aplikasi internal untuk mencatat, merangkum, mendistribusikan, dan menindaklanjuti hasil rapat.
+Meet-Go adalah aplikasi internal untuk mencatat, merangkum, mendistribusikan, dan menindaklanjuti hasil rapat. Awalnya sistem ini bernama **MoM (Minutes of Meeting)** dan berfokus pada pembuatan notulen. Seiring kebutuhan organisasi, cakupannya diperluas menjadi workspace kolaborasi: dokumen rapat, **Quick Note**, **resume AI**, tindak lanjut, integrasi Tracko, hingga aplikasi Android/PWA.
+
+## Tujuan Sistem
+
+Meet-Go dibuat untuk menutup jarak antara **rapat selesai** dan **tindak lanjut benar-benar berjalan**:
+
+- Menjadi **satu sumber kebenaran** untuk notulen, proposal, laporan, brosur, dan dokumen organisasi lainnya.
+- Mempercepat pemahaman isi dokumen melalui **resume AI** yang tetap dapat direview, disetujui, atau ditolak manusia.
+- Menangkap keputusan dan ide cepat lewat **Quick Note**, tanpa harus membuat notulen formal terlebih dahulu.
+- Memastikan setiap keputusan punya **PIC, tenggat, prioritas, dan pengingat** sehingga tidak hilang setelah rapat.
+- Menjaga akses tetap terkendali melalui **cabang, divisi, peran, kerahasiaan dokumen, dan audit log**.
+- Menghubungkan Meet-Go dengan **Tracko** agar tugas dan notulen dapat diteruskan ke sistem kerja tim.
+
+Singkatnya: **catat rapat, rangkum dengan AI, tangkap catatan cepat, lalu pastikan tindak lanjutnya selesai.**
+
+> Catatan rebrand: sebagian identifier teknis lama `mom` (package Android `id.mom.notulensi`, command `mom:*`, dan beberapa nama env) sengaja dipertahankan agar kompatibel dengan data dan deployment yang sudah berjalan.
+
+## Fitur Utama
+
+| Modul | Fungsi |
+|---|---|
+| **Notulensi & dokumen** | Notulen rapat, proposal, laporan, brosur, dan dokumen lain dengan template Tiptap, mode Docs/Sheet, versi dokumen, tanda tangan, dan ekspor PDF. |
+| **Resume AI** | Ringkasan otomatis berisi poin utama, keputusan, dan usulan tindak lanjut. Dilengkapi sitasi sumber, kuota harian, cache, versi unik, serta alur approve/reject sebelum diterapkan. |
+| **Quick Note** | Catatan cepat dengan mention orang/divisi, respons, tenggat respons, lampiran foto, notifikasi, dan riwayat respons. |
+| **Tindak lanjut** | Action item dengan PIC, tenggat, prioritas Low/Medium/Urgent, status, feedback, pengingat H-3/H-1, dan tampilan list/board. |
+| **Dashboard** | Statistik rapat, tugas terbuka, keterlambatan, dokumen terbaru, approval, dan item yang perlu perhatian. |
+| **Kolaborasi** | Editor real-time Tiptap + Yjs/Hocuspocus, komentar/feedback, command palette, dan notifikasi. |
+| **Tata kelola akses** | Cabang → divisi → pengguna, role Super Admin/Admin/Kepala Cabang/Manager/SPV/Notulis/Anggota/Pembaca, kerahasiaan berlapis, dan audit log. |
+| **Integrasi Tracko** | Mengirim action item/notulen menjadi card Tracko, checklist, dan brief attachment melalui MCP API. |
+| **Multi-platform** | Web responsif, PWA/offline fallback, bahasa Indonesia/English, tema terang/gelap, dan shell Android Capacitor. |
+
+## Untuk Siapa
+
+Meet-Go cocok untuk organisasi dengan banyak cabang dan divisi yang rapatnya menghasilkan keputusan, tugas, dan dokumen yang harus dilacak. Peran **Kepala Cabang** mengawasi dokumen satu cabang, **Manager/SPV** mengawasi divisi/tim, **Notulis** menjalankan proses notulensi, sedangkan **Anggota/Pembaca** mengikuti akses yang diberikan.
 
 ## Stack
 
@@ -64,10 +97,12 @@ npm run dev
 |---|---|---|
 | Super Admin | `SUPER_ADMIN_EMAIL` | `SUPER_ADMIN_PASSWORD` |
 | Admin | admin@mom.test | password |
+| Kepala Cabang | kepala.cabang@mom.test | password |
+| Manager Divisi IT | manager@mom.test | password |
+| SPV IT | spv@mom.test | password |
 | Notulis | notulis@mom.test | password |
-| Manajer Divisi IT | manager@mom.test | password |
-| Manajer Keuangan | keuangan@mom.test | password |
-| Manajer SDM | hr@mom.test | password |
+| Manager Keuangan | keuangan@mom.test | password |
+| Manager SDM | hr@mom.test | password |
 | Staf IT | staff@mom.test | password |
 | Direksi | direksi@mom.test | password |
 
@@ -77,16 +112,18 @@ Registrasi publik aktif secara default hanya saat `APP_ENV=local`; pengguna baru
 
 ## Peran dan Cakupan
 
-Scope peran mengikuti hierarki Tracko:
+Scope peran mengikuti hierarki organisasi:
 
-- **Super Admin** — seluruh dokumen, pengguna, divisi, dan tugas; dapat memberi tugas ke siapa pun.
+- **Super Admin** — seluruh cabang, dokumen, pengguna, divisi, dan tugas; dapat memberi tugas ke siapa pun.
 - **Admin** — seluruh dokumen operasional dan pengelolaan sistem, kecuali pengelolaan akun Super Admin.
-- **Manajer** — dokumen dan tugas pada divisi yang dikelola; dapat memberi tugas ke anggota divisinya.
+- **Kepala Cabang** — seluruh divisi dan dokumen terbuka/divisi pada cabangnya; dapat memberi tugas ke pengguna cabang.
+- **Manager** — dokumen dan tugas pada divisi yang dikelola; dapat memberi tugas ke anggota divisinya.
+- **SPV** — dokumen dan tugas pada divisinya; dapat memberi tugas ke anggota divisinya.
 - **Notulis** — membuat, menyunting, memfinalkan, dan memberi tindak lanjut pada dokumen yang dapat diakses.
 - **Anggota** — membaca dokumen sesuai hak akses dan memperbarui tugas yang menjadi tanggung jawabnya.
 - **Pembaca** — membaca dokumen tanpa menyunting atau mengubah tugas.
 
-Manajer ditentukan dari peran **Manajer** dan `division_id`/kepala divisi pada data divisi. Dokumen bertingkat `rahasia` tetap hanya terbuka bagi pengguna yang secara eksplisit ditunjuk.
+Cabang dan divisi dikelola dari menu **Administrasi > Cabang/Divisi**. Setiap divisi berada di satu cabang; perpindahan divisi dan user dicatat di audit log. Dokumen bertingkat `rahasia` tetap hanya terbuka bagi pengguna yang secara eksplisit ditunjuk.
 
 ## AI
 
@@ -328,7 +365,7 @@ Setiap template memiliki struktur Tiptap sendiri. Saat pengguna memilih template
 
 Penjelasan peran dan matriks hak akses tersedia di `/admin/peran`. Ringkasan scope ada di bagian **Peran dan Cakupan** di atas.
 
-Peran **Manajer** ditentukan dari `role = manager` dan `division_id`/kepala divisi. Super Admin dan Admin dapat mengelola seluruh pengguna; Admin biasa tidak dapat membuat atau mengubah akun Super Admin. Audit log mencatat login/logout, pembukaan Quick Note, perubahan divisi/topik, perubahan pengguna/template, permintaan AI, dan aksi dokumen penting.
+Peran **Manager** ditentukan dari `role = manager` dan `division_id`/kepala divisi. Super Admin dan Admin dapat mengelola seluruh pengguna; Admin biasa tidak dapat membuat atau mengubah akun Super Admin. Audit log mencatat login/logout, pembukaan Quick Note, perubahan divisi/topik, perubahan pengguna/template, permintaan AI, dan aksi dokumen penting.
 
 Dikte suara memerlukan Chrome/Edge, izin mikrofon, dan HTTPS (atau `localhost`). Audio tidak disimpan oleh aplikasi.
 

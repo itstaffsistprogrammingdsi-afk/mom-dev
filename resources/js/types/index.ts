@@ -42,6 +42,8 @@ export interface SharedData {
 export interface Division {
     id: number;
     name: string;
+    branch_id?: number | null;
+    branch?: { id: number; name: string; code?: string | null } | null;
 }
 
 export interface User {
@@ -72,6 +74,7 @@ export interface Meeting {
     meeting_type: string;
     status: 'draft' | 'final' | 'locked';
     confidentiality: 'open' | 'division' | 'restricted' | 'secret';
+    priority: 'low' | 'medium' | 'urgent';
     scheduled_at: string | null;
     location: string | null;
     meeting_link: string | null;

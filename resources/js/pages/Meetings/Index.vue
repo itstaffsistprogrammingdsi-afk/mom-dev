@@ -3,6 +3,7 @@ import DocumentTypeBadge from '@/components/DocumentTypeBadge.vue';
 import EmptyState from '@/components/EmptyState.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import Pagination from '@/components/Pagination.vue';
+import PriorityBadge from '@/components/PriorityBadge.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -606,6 +607,7 @@ function resetFilters() {
                     </div>
 
                     <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <PriorityBadge :value="meeting.priority" />
                         <StatusBadge kind="confidentiality" :value="meeting.confidentiality" />
                         <StatusBadge kind="meeting" :value="meeting.status" />
                     </div>

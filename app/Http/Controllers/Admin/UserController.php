@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Division;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -14,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,8 +24,9 @@ class UserController extends Controller
     public function index(Request $request): Response
     {
         $users = User::query()
-            ->with('division:id,name')
+            ->with(['division:id,name', 'branch:id,name'])
             ->when(! $request->user()->isSuperAdmin(), fn ($query) => $query->where('role', '!=', UserRole::SuperAdmin->value))
+            ->when($request->integer('branch'), fn ($query, $branch) => $query->where('branch_id', $branch))
             ->when($request->string('search')->toString(), fn ($query, $search) => $query->where(
                 fn ($query) => $query
                     ->whereLike('name', "%{$search}%", caseSensitive: false)
@@ -35,9 +38,10 @@ class UserController extends Controller
 
         return Inertia::render('Admin/Users/Index', [
             'users' => $users,
-            'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
+            'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'branches' => Branch::query()->orderBy('name')->get(['id', 'name', 'is_active']),
             'roles' => $this->availableRoles($request->user()),
-            'filters' => $request->only('search'),
+            'filters' => $request->only('search', 'branch'),
             'tracko' => [
                 'configured' => app(TrackoClient::class)->configured(),
                 'linked' => User::query()->whereNotNull('tracko_user_id')->count(),
@@ -53,11 +57,13 @@ class UserController extends Controller
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::min(8)],
             'role' => ['required', Rule::enum(UserRole::class)],
+            'branch_id' => ['nullable', 'exists:branches,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'job_title' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ]);
 
+        $this->normalizeBranchAssignment($validated);
         $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
 
         $user = User::create([
@@ -74,10 +80,13 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'role' => ['required', Rule::enum(UserRole::class)],
+            'branch_id' => ['nullable', 'exists:branches,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'job_title' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ]);
+
+        $this->normalizeBranchAssignment($validated, $user);
 
         abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
         $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
@@ -119,6 +128,41 @@ class UserController extends Controller
             'success',
             "{$result['created']} pengguna baru diimpor, {$result['linked']} dihubungkan, {$result['already']} sudah tertaut, {$result['unmatched']} belum cocok dengan Tracko."
         );
+    }
+
+    /**
+     * Pastikan cabang user konsisten dengan divisi dan role.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function normalizeBranchAssignment(array &$validated, ?User $user = null): void
+    {
+        $division = isset($validated['division_id']) && $validated['division_id'] !== null
+            ? Division::query()->find($validated['division_id'])
+            : null;
+
+        if ($user !== null && ! array_key_exists('branch_id', $validated)) {
+            $validated['branch_id'] = $user->branch_id;
+        }
+
+        if ($division !== null) {
+            if (isset($validated['branch_id']) && $validated['branch_id'] !== null
+                && (int) $validated['branch_id'] !== (int) $division->branch_id) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'Divisi harus berada di cabang yang dipilih.',
+                ]);
+            }
+
+            $validated['branch_id'] = $division->branch_id;
+        }
+
+        $role = UserRole::from($validated['role']);
+
+        if ($role === UserRole::KepalaCabang && blank($validated['branch_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'branch_id' => 'Kepala Cabang wajib memiliki cabang.',
+            ]);
+        }
     }
 
     /**

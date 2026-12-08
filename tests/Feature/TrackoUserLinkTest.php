@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Branch;
 use App\Models\User;
 use App\Services\Tracko\TrackoClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -56,6 +57,8 @@ class TrackoUserLinkTest extends TestCase
         $this->assertSame('member', $imported->role->value);
         $this->assertSame('Manager', $imported->job_title);
         $this->assertSame('HC', $imported->division?->name);
+        $this->assertSame(Branch::query()->where('slug', 'dsi')->value('id'), $imported->branch_id);
+        $this->assertSame(Branch::query()->where('slug', 'dsi')->value('id'), $imported->division?->branch_id);
         $this->assertNotNull($imported->email_verified_at);
         $this->assertTrue($imported->is_active);
     }

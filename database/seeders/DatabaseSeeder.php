@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\AttendanceStatus;
 use App\Models\ActionItem;
 use App\Models\AiSummary;
+use App\Models\Branch;
 use App\Models\Decision;
 use App\Models\Division;
 use App\Models\Meeting;
@@ -21,14 +22,37 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(SuperAdminSeeder::class);
 
+        $dsi = Branch::firstOrCreate(
+            ['slug' => 'dsi'],
+            ['name' => 'DSI', 'code' => 'DSI', 'is_active' => true],
+        );
+
+        $immoderma = Branch::firstOrCreate(
+            ['slug' => 'immoderma-jangli'],
+            ['name' => 'Immoderma Jangli', 'code' => 'IMJ', 'is_active' => true],
+        );
+
         $divisions = collect([
-            ['name' => 'Sekretariat & Umum', 'description' => 'Administrasi, notulensi, dan koordinasi lintas divisi.'],
-            ['name' => 'Keuangan', 'description' => 'Anggaran, realisasi, dan pelaporan keuangan.'],
-            ['name' => 'Teknologi Informasi', 'description' => 'Infrastruktur, aplikasi, dan keamanan informasi.'],
-            ['name' => 'Sumber Daya Manusia', 'description' => 'Rekrutmen, kepegawaian, dan pengembangan SDM.'],
-            ['name' => 'Operasional', 'description' => 'Operasional harian dan dukungan fasilitas.'],
+            ['name' => 'Sekretariat & Umum', 'branch' => $dsi, 'description' => 'Administrasi, notulensi, dan koordinasi lintas divisi.'],
+            ['name' => 'Keuangan', 'branch' => $dsi, 'description' => 'Anggaran, realisasi, dan pelaporan keuangan.'],
+            ['name' => 'Teknologi Informasi', 'branch' => $dsi, 'description' => 'Infrastruktur, aplikasi, dan keamanan informasi.'],
+            ['name' => 'Sumber Daya Manusia', 'branch' => $dsi, 'description' => 'Rekrutmen, kepegawaian, dan pengembangan SDM.'],
+            ['name' => 'Operasional', 'branch' => $dsi, 'description' => 'Operasional harian dan dukungan fasilitas.'],
+            ['name' => 'Klinik Immoderma', 'branch' => $immoderma, 'description' => 'Layanan klinik cabang Immoderma Jangli.'],
+            ['name' => 'Apotek Immoderma', 'branch' => $immoderma, 'description' => 'Layanan farmasi cabang Immoderma Jangli.'],
         ])->mapWithKeys(function (array $data) {
-            $division = Division::firstOrCreate(['slug' => Str::slug($data['name'])], $data);
+            $division = Division::firstOrCreate(
+                ['slug' => Str::slug($data['name'])],
+                [
+                    'branch_id' => $data['branch']->id,
+                    'name' => $data['name'],
+                    'description' => $data['description'],
+                ],
+            );
+
+            if ($division->branch_id === null) {
+                $division->update(['branch_id' => $data['branch']->id]);
+            }
 
             return [$division->name => $division];
         });
@@ -41,14 +65,20 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Dewi SDM', 'email' => 'hr@mom.test', 'role' => 'manager', 'division' => 'Sumber Daya Manusia', 'job_title' => 'Kepala Divisi SDM'],
             ['name' => 'Andi Staf', 'email' => 'staff@mom.test', 'role' => 'member', 'division' => 'Teknologi Informasi', 'job_title' => 'Staf IT'],
             ['name' => 'Dewi Direksi', 'email' => 'direksi@mom.test', 'role' => 'reader', 'division' => 'Sekretariat & Umum', 'job_title' => 'Direktur'],
+            ['name' => 'Kepala Cabang DSI', 'email' => 'kepala.cabang@mom.test', 'role' => 'kepala_cabang', 'division' => null, 'branch' => $dsi, 'job_title' => 'Kepala Cabang DSI'],
+            ['name' => 'SPV IT', 'email' => 'spv@mom.test', 'role' => 'spv', 'division' => 'Teknologi Informasi', 'job_title' => 'Supervisor IT'],
+            ['name' => 'Kepala Cabang Immoderma', 'email' => 'kepala.immoderma@mom.test', 'role' => 'kepala_cabang', 'division' => null, 'branch' => $immoderma, 'job_title' => 'Kepala Cabang Immoderma Jangli'],
         ])->mapWithKeys(function (array $data) use ($divisions) {
+            $division = $data['division'] ? $divisions[$data['division']] : null;
+
             $user = User::firstOrCreate(
                 ['email' => $data['email']],
                 [
                     'name' => $data['name'],
                     'password' => 'password',
                     'role' => $data['role'],
-                    'division_id' => $divisions[$data['division']]->id,
+                    'branch_id' => ($data['branch'] ?? null)?->id ?? $division?->branch_id,
+                    'division_id' => $division?->id,
                     'job_title' => $data['job_title'],
                     'is_active' => true,
                     'email_verified_at' => now(),

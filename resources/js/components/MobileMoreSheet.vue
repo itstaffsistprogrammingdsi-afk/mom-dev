@@ -5,7 +5,7 @@ import { getInitials } from '@/composables/useInitials';
 import { setLocale, supportedLocales, type Locale } from '@/i18n';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Bell, Building2, FileStack, Hash, Inbox, Languages, Monitor, Moon, ScrollText, Settings, ShieldCheck, Sun, Users } from 'lucide-vue-next';
+import { Bell, Building2, FileStack, Hash, Inbox, Languages, MapPin, Monitor, Moon, ScrollText, Settings, ShieldCheck, Sun, Users } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -33,6 +33,7 @@ const mainItems = computed(() => [
 ]);
 
 const adminItems = computed(() => [
+    { title: t('nav.branches'), url: route('admin.branches.index'), icon: MapPin },
     { title: t('nav.divisions'), url: route('admin.divisions.index'), icon: Building2 },
     { title: t('nav.people'), url: route('admin.users.index'), icon: Users },
     { title: t('nav.roles'), url: route('admin.roles.index'), icon: ShieldCheck },

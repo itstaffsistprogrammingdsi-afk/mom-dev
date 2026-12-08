@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AttendanceStatus;
 use App\Enums\Confidentiality;
+use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
 use App\Models\Division;
@@ -16,14 +17,16 @@ use App\Notifications\MeetingFinalizedNotification;
 use App\Services\AuditLogger;
 use App\Services\CollabAvailability;
 use App\Services\CollabTokenService;
+use App\Services\Exports\TiptapHtmlRenderer;
 use App\Services\MeetingContentParser;
-use App\Services\MeetingTagSynchronizer;
 use App\Services\MeetingNumberGenerator;
+use App\Services\MeetingTagSynchronizer;
 use App\Services\MeetingVersionService;
-use App\Services\TipTapContentSanitizer;
 use App\Services\Notifications\MeetingRecipientResolver;
 use App\Services\TemplateContentFactory;
+use App\Services\TipTapContentSanitizer;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,7 +41,7 @@ class MeetingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'scope', 'division', 'topic', 'status', 'type', 'document_type', 'from', 'to']);
+        $filters = $request->only(['search', 'scope', 'division', 'topic', 'status', 'priority', 'type', 'document_type', 'from', 'to']);
         $scope = in_array($filters['scope'] ?? null, ['all', 'involved', 'mine'], true) ? $filters['scope'] : 'all';
         $filters['scope'] = $scope;
 
@@ -76,7 +79,7 @@ class MeetingController extends Controller
         return Inertia::render('Meetings/Index', [
             'meetings' => $meetings,
             'filters' => $filters,
-            'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
+            'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'documentTypes' => collect(DocumentType::cases())->map(fn (DocumentType $type) => [
                 'value' => $type->value,
@@ -140,8 +143,11 @@ class MeetingController extends Controller
             'meeting_link' => ['nullable', 'url', 'max:255'],
             'agenda' => ['nullable', 'string'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
+            'priority' => ['nullable', Rule::enum(DocumentPriority::class)],
             'participant_ids' => ['nullable', 'array'],
             'participant_ids.*' => ['integer', 'exists:users,id'],
+            'participant_attendance' => ['nullable', 'array'],
+            'participant_attendance.*' => ['string', Rule::enum(AttendanceStatus::class)],
             'content' => ['nullable', 'array'],
         ]);
 
@@ -168,10 +174,11 @@ class MeetingController extends Controller
             : $request->user()->name;
 
         $meeting = Meeting::create([
-            ...collect($validated)->except(['participant_ids', 'content'])->all(),
+            ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content'])->all(),
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? 'sheet',
             'document_type' => $documentType->value,
+            'priority' => $validated['priority'] ?? DocumentPriority::Medium->value,
             'created_by' => $request->user()->id,
             'content' => $content,
             'content_text' => $parser->parse($content)['text'],
@@ -181,11 +188,14 @@ class MeetingController extends Controller
         $participants = User::query()->whereIn('id', $validated['participant_ids'] ?? [])->get();
 
         foreach ($participants as $participant) {
+            $attendance = AttendanceStatus::tryFrom((string) ($validated['participant_attendance'][$participant->id] ?? ''))
+                ?? AttendanceStatus::Invited;
+
             $meeting->participants()->create([
                 'user_id' => $participant->id,
                 'name' => $participant->name,
                 'email' => $participant->email,
-                'attendance' => AttendanceStatus::Invited,
+                'attendance' => $attendance,
             ]);
         }
 
@@ -196,7 +206,7 @@ class MeetingController extends Controller
             ->with('success', 'Notulen berhasil dibuat.');
     }
 
-    public function show(Request $request, Meeting $meeting, AuditLogger $audit, \App\Services\Exports\TiptapHtmlRenderer $renderer): Response
+    public function show(Request $request, Meeting $meeting, AuditLogger $audit, TiptapHtmlRenderer $renderer): Response
     {
         $this->authorize('view', $meeting);
 
@@ -279,7 +289,7 @@ class MeetingController extends Controller
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
             ],
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
-            'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
+            'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'collab' => $collabAvailable ? [
                 'url' => config('collab.url'),
@@ -309,6 +319,7 @@ class MeetingController extends Controller
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
+            'priority' => ['sometimes', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
         ]);
 
@@ -340,6 +351,7 @@ class MeetingController extends Controller
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
             'notetaker_name' => $notetakerName,
             'confidentiality' => $confidentiality['value'],
+            'priority' => $validated['priority'] ?? $meeting->priority,
             'content' => $content,
             'content_text' => $parser->parse($content)['text'],
             'content_updated_at' => now(),
@@ -379,6 +391,7 @@ class MeetingController extends Controller
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
+            'priority' => ['nullable', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
         ]);
 
@@ -591,7 +604,7 @@ class MeetingController extends Controller
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Collection<int, Division>
+     * @return Collection<int, Division>
      */
     private function availableDivisions(User $user)
     {
@@ -599,9 +612,13 @@ class MeetingController extends Controller
 
         if ($user->isManager() && ! $user->isAdmin()) {
             $query->whereIn('id', $user->managedDivisionIds());
+        } elseif ($user->isKepalaCabang() && ! $user->isAdmin()) {
+            $query->where('branch_id', $user->branch_id);
+        } elseif ($user->isSpv() && ! $user->isAdmin()) {
+            $query->whereKey($user->division_id);
         }
 
-        return $query->get(['id', 'name']);
+        return $query->with('branch:id,name')->get(['id', 'name', 'branch_id']);
     }
 
     /**
@@ -609,11 +626,53 @@ class MeetingController extends Controller
      */
     private function assertMeetingDivisionScope(User $user, array &$validated): void
     {
-        if (! $user->isManager() || $user->isAdmin()) {
+        if ($user->isAdmin()) {
             return;
         }
 
         $divisionId = $validated['division_id'] ?? null;
+
+        if ($user->isKepalaCabang()) {
+            if ($divisionId === null) {
+                $validated['division_id'] = $user->division_id;
+
+                return;
+            }
+
+            $allowed = Division::query()
+                ->whereKey($divisionId)
+                ->where('branch_id', $user->branch_id)
+                ->exists();
+
+            if (! $allowed) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'Anda hanya dapat membuat dokumen untuk divisi di cabang Anda.',
+                ]);
+            }
+
+            return;
+        }
+
+        if ($user->isSpv()) {
+            if ($divisionId === null) {
+                $validated['division_id'] = $user->division_id;
+
+                return;
+            }
+
+            if ((int) $divisionId !== (int) $user->division_id) {
+                throw ValidationException::withMessages([
+                    'division_id' => 'Anda hanya dapat membuat dokumen untuk divisi Anda sendiri.',
+                ]);
+            }
+
+            return;
+        }
+
+        if (! $user->isManager()) {
+            return;
+        }
+
         $managed = $user->managedDivisionIds();
 
         if ($divisionId === null) {

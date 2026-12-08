@@ -13,6 +13,7 @@ import {
     Inbox,
     LayoutGrid,
     ListChecks,
+    MapPin,
     ScrollText,
     ShieldCheck,
     StickyNote,
@@ -41,6 +42,7 @@ const mainNavItems = computed<NavItem[]>(() => [
 ]);
 
 const adminNavItems = computed<NavItem[]>(() => [
+    { title: t('nav.branches'), url: '/admin/cabang', icon: MapPin },
     { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
     { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
     { title: t('nav.roles'), url: '/admin/peran', icon: ShieldCheck },

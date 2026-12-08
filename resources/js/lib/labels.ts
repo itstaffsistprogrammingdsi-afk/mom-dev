@@ -101,7 +101,9 @@ export const attendanceLabels = translatedLabels('attendance', {
 export const roleLabels = translatedLabels('roles', {
     super_admin: 'Super Admin',
     admin: 'Admin',
-    manager: 'Manajer',
+    kepala_cabang: 'Kepala Cabang',
+    manager: 'Manager',
+    spv: 'SPV',
     notulis: 'Notulis',
     member: 'Anggota',
     reader: 'Pembaca',

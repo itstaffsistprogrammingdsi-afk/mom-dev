@@ -24,20 +24,20 @@ const props = defineProps<{
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('admin.roles.title'), href: '/admin/peran' }]);
 
 const capabilityRoles: string[][] = [
-    ['super_admin', 'admin', 'manager', 'notulis', 'member', 'reader'],
-    ['super_admin', 'admin', 'manager', 'notulis'],
-    ['super_admin', 'admin', 'manager', 'notulis'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis', 'member', 'reader'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis'],
     ['super_admin', 'admin'],
-    ['manager'],
-    ['super_admin', 'admin', 'manager', 'notulis'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis'],
     ['super_admin', 'admin'],
-    ['manager'],
-    ['super_admin', 'admin', 'manager', 'notulis', 'member'],
-    ['super_admin', 'admin', 'manager', 'notulis'],
+    ['kepala_cabang', 'manager', 'spv', 'notulis'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis', 'member'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis'],
     ['super_admin', 'admin'],
     ['super_admin', 'admin'],
     ['super_admin', 'admin'],
-    ['super_admin', 'admin', 'manager', 'notulis', 'member', 'reader'],
+    ['super_admin', 'admin', 'kepala_cabang', 'manager', 'spv', 'notulis', 'member', 'reader'],
 ];
 
 const capabilities = computed(() => capabilityRoles.map((roles, index) => ({ label: t(`admin.roles.capabilities.${index}`), roles })));
@@ -67,7 +67,7 @@ const capabilities = computed(() => capabilityRoles.map((roles, index) => ({ lab
                 >
                 <CardContent>
                     <div class="min-w-0 overflow-x-auto">
-                        <table class="w-full min-w-[760px] text-sm">
+                        <table class="w-full min-w-[1000px] text-sm">
                             <thead class="border-b border-border/60 text-left text-xs font-medium text-subtle-foreground">
                                 <tr>
                                     <th class="py-3 pr-4">{{ t('admin.roles.capability') }}</th>

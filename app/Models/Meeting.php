@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Confidentiality;
+use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingStatus;
 use App\Enums\MeetingType;
@@ -45,6 +46,7 @@ class Meeting extends Model
         'status',
         'version',
         'confidentiality',
+        'priority',
         'finalized_at',
         'approved_by',
         'approver_id',
@@ -73,6 +75,7 @@ class Meeting extends Model
             'meeting_type' => MeetingType::class,
             'status' => MeetingStatus::class,
             'confidentiality' => Confidentiality::class,
+            'priority' => DocumentPriority::class,
             'content' => 'array',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
@@ -238,6 +241,24 @@ class Meeting extends Model
                     });
                 }
             }
+
+            if ($user->isKepalaCabang() && $user->branch_id !== null) {
+                $query->orWhere(function (Builder $q) use ($user) {
+                    $q->whereIn($q->qualifyColumn('confidentiality'), [
+                        Confidentiality::Open->value,
+                        Confidentiality::Division->value,
+                    ])->whereHas('division', fn (Builder $division) => $division->where('branch_id', $user->branch_id));
+                });
+            }
+
+            if ($user->isSpv() && $user->division_id !== null) {
+                $query->orWhere(function (Builder $q) use ($user) {
+                    $q->whereIn($q->qualifyColumn('confidentiality'), [
+                        Confidentiality::Open->value,
+                        Confidentiality::Division->value,
+                    ])->where($q->qualifyColumn('division_id'), $user->division_id);
+                });
+            }
         });
     }
 
@@ -276,6 +297,7 @@ class Meeting extends Model
                 fn (Builder $tag) => $tag->where('type', 'topic')->where('target_id', $topic)
             ))
             ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
+            ->when($filters['priority'] ?? null, fn (Builder $q, $priority) => $q->where('priority', $priority))
             ->when($filters['type'] ?? null, fn (Builder $q, $type) => $q->where('meeting_type', $type))
             ->when($filters['document_type'] ?? null, fn (Builder $q, $type) => $q->where('document_type', $type))
             ->when($filters['from'] ?? null, fn (Builder $q, $from) => $q->where('scheduled_at', '>=', Carbon::parse($from)->startOfDay()))
