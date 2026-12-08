@@ -79,6 +79,9 @@ class UserController extends Controller
     public function update(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'password' => ['nullable', 'string', Password::min(8)],
             'role' => ['required', Rule::enum(UserRole::class)],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
@@ -91,6 +94,10 @@ class UserController extends Controller
         abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
         $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
 
+        if (blank($validated['password'] ?? null)) {
+            unset($validated['password']);
+        }
+
         $wasSuperAdmin = $user->isSuperAdmin();
         $user->update($validated);
 
@@ -102,6 +109,40 @@ class UserController extends Controller
         $audit->log('user.updated', $user, 'Memperbarui data pengguna', $user->getChanges());
 
         return back()->with('success', 'Data pengguna diperbarui.');
+    }
+
+    public function destroy(Request $request, User $user, AuditLogger $audit): RedirectResponse
+    {
+        if ($user->is($request->user())) {
+            return back()->with('error', 'Anda tidak dapat menghapus akun sendiri.');
+        }
+
+        abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
+
+        if ($user->isSuperAdmin() && $this->superAdminCount() <= 1) {
+            return back()->with('error', 'Super Admin terakhir tidak dapat dihapus.');
+        }
+
+        if ($user->meetingsCreated()->withTrashed()->exists()) {
+            return back()->with('error', 'Pengguna masih memiliki notulen atau dokumen. Nonaktifkan saja.');
+        }
+
+        if ($user->quickNotes()->exists()) {
+            return back()->with('error', 'Pengguna masih memiliki catatan cepat. Nonaktifkan saja.');
+        }
+
+        if ($user->actionItems()->exists()) {
+            return back()->with('error', 'Pengguna masih menjadi PIC tindak lanjut. Ganti PIC terlebih dahulu.');
+        }
+
+        $audit->log('user.deleted', null, 'Menghapus pengguna', [
+            'name' => $user->name,
+            'email' => $user->email,
+        ]);
+
+        $user->delete();
+
+        return back()->with('success', 'Pengguna dihapus.');
     }
 
     public function syncTracko(

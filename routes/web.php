@@ -182,6 +182,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');
         Route::post('pengguna/tracko-sync', [AdminUserController::class, 'syncTracko'])->name('users.tracko-sync');
         Route::patch('pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::delete('pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
 
         Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
     });
