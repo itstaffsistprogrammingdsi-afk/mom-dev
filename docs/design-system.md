@@ -149,4 +149,6 @@ Gunakan `max-w-*` pada kontainer halaman, bukan pada setiap card, agar ritme ant
 - Urutan daftar: `urgent` -> `medium` -> `low`, lalu tenggat terdekat.
 - Filter prioritas tersedia di halaman Tindak lanjut.
 - Prioritas ikut tampil di kartu tindak lanjut, dashboard, form tambah/sunting, dan export PDF.
-- Role badge memakai `job_title` bila tersedia (mis. Kepala Cabang, Manager, SPV), fallback ke label peran.
+- Role badge selalu menampilkan label peran; job title tampil sebagai badge terpisah bila ada dan berbeda.
+- Saran mention `@` menampilkan role badge dan job title, dengan Kepala Cabang, Manager, dan SPV diurutkan lebih dulu agar mudah dikenali.
+- Pencarian mention mencocokkan nama, job title, dan label peran, sehingga `@kepala`, `@manager`, `@spv`, atau `@supervisor` menemukan orang yang tepat.

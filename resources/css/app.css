@@ -477,6 +477,13 @@
     font-size: 0.625rem;
     font-weight: 500;
     line-height: 1.2;
+    white-space: nowrap;
+}
+
+.mention-suggestion-badge[data-kind='role'] {
+    border-color: hsl(var(--primary) / 0.2);
+    background: hsl(var(--primary) / 0.05);
+    color: hsl(var(--primary));
 }
 
 .mention-suggestion-hint {

@@ -131,23 +131,65 @@ interface MentionItem {
     label: string;
     type: 'person' | 'division' | 'topic';
     hint: string;
-    badge?: string;
+    roleBadge?: string;
+    jobBadge?: string;
     initials: string;
 }
 
+const roleRank: Record<string, number> = {
+    kepala_cabang: 0,
+    manager: 1,
+    spv: 2,
+};
+
+const roleSearchTerms: Record<string, string> = {
+    kepala_cabang: 'kepala cabang branch head',
+    manager: 'manager manajer',
+    spv: 'spv supervisor',
+    super_admin: 'super admin superadmin',
+    admin: 'admin administrator',
+    notulis: 'notulis notetaker',
+    member: 'member anggota',
+    reader: 'reader pembaca',
+};
+
 function personAndDivisionItems(query: string): MentionItem[] {
     const normalized = query.trim().toLowerCase();
+    const rank = (role?: string) => (role ? (roleRank[role] ?? 99) : 99);
 
     const people = props.users
-        .filter((user) => user.name.toLowerCase().includes(normalized))
-        .map((user) => ({
-            id: user.id,
-            label: user.name,
-            type: 'person' as const,
-            hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? t('editor.suggestion.person'),
-            badge: user.job_title?.trim() || (user.role ? roleLabels[user.role] : ''),
-            initials: getInitials(user.name),
-        }));
+        .filter((user) => {
+            if (!normalized) {
+                return true;
+            }
+
+            const haystack = [
+                user.name,
+                user.job_title ?? '',
+                user.role ? user.role.replaceAll('_', ' ') : '',
+                user.role ? (roleLabels[user.role] ?? '') : '',
+                user.role ? (roleSearchTerms[user.role] ?? '') : '',
+            ]
+                .join(' ')
+                .toLowerCase();
+
+            return haystack.includes(normalized);
+        })
+        .sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name))
+        .map((user) => {
+            const roleBadge = user.role ? (roleLabels[user.role] ?? '') : '';
+            const jobTitle = user.job_title?.trim() ?? '';
+
+            return {
+                id: user.id,
+                label: user.name,
+                type: 'person' as const,
+                hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? t('editor.suggestion.person'),
+                roleBadge,
+                jobBadge: jobTitle && jobTitle !== roleBadge ? jobTitle : '',
+                initials: getInitials(user.name),
+            };
+        });
 
     const divisions = props.divisions
         .filter((division) => division.name.toLowerCase().includes(normalized))
@@ -229,7 +271,8 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
                                         <span class="mention-suggestion-copy">
                                             <span class="mention-suggestion-label">${escapeHtml(item.label)}</span>
                                             <span class="mention-suggestion-meta">
-                                                ${item.badge ? `<span class="mention-suggestion-badge">${escapeHtml(item.badge)}</span>` : ''}
+                                                ${item.roleBadge ? `<span class="mention-suggestion-badge" data-kind="role">${escapeHtml(item.roleBadge)}</span>` : ''}
+                                                ${item.jobBadge ? `<span class="mention-suggestion-badge">${escapeHtml(item.jobBadge)}</span>` : ''}
                                                 <span class="mention-suggestion-hint">${escapeHtml(item.hint)}</span>
                                             </span>
                                         </span>
