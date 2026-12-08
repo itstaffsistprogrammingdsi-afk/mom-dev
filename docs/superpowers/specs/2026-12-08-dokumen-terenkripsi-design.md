@@ -1,7 +1,7 @@
 # Desain Dokumen Terenkripsi End-to-End — Fase 1 (Isi Notulen)
 
 Tanggal: 2026-12-08
-Status: menunggu persetujuan
+Status: diimplementasikan dan dideploy 8 Desember 2026
 
 ## Tujuan
 
@@ -111,11 +111,12 @@ Tidak ada perubahan struktur pada `meeting_versions`: `content` menyimpan wrappe
 
 ### Ganti password
 
-1. Dari halaman edit (setelah unlock), buka dialog **Ganti password dokumen**.
-2. Masukkan password lama (jika DEK belum di-cache), password baru, dan konfirmasi.
-3. Browser membuka DEK dengan KEK lama, menurunkan KEK baru, membungkus ulang DEK.
-4. Server hanya menerima wrapped key, salt, dan iterasi baru.
-5. Tidak ada perubahan pada isi maupun versi.
+1. Hanya pembuat dokumen atau admin yang dapat membuka dialog **Ganti password dokumen**; route di-throttle 10 percobaan/menit.
+2. Dari halaman edit (setelah unlock), buka dialog **Ganti password dokumen**.
+3. Masukkan password lama (jika DEK belum di-cache), password baru, dan konfirmasi.
+4. Browser membuka DEK dengan KEK lama, menurunkan KEK baru, membungkus ulang DEK.
+5. Server menerima wrapped key, salt, iterasi baru, dan `current_wrapped_key` sebagai optimistic check. Jika material sudah berubah sejak halaman dimuat, permintaan ditolak agar perubahan bersamaan tidak saling menimpa.
+6. Tidak ada perubahan pada isi maupun versi.
 
 ## Perubahan Backend
 
@@ -179,6 +180,8 @@ Halaman:
 - Kolaborasi real-time mati; Hocuspocus tidak pernah menerima plaintext dokumen terenkripsi.
 - DEK ada di memori browser selama dokumen terbuka. XSS yang berhasil mengeksekusi kode dapat mencurinya; sanitasi client dan header keamanan yang ada tetap wajib.
 - Password tidak dapat dipulihkan. Admin hanya dapat menghapus dokumen, bukan membuka isinya.
+- Ganti password dibatasi untuk pembuat/admin dan memakai optimistic check `current_wrapped_key`; server tidak dapat memverifikasi password lama, sehingga pembuat/admin yang berniat buruk tetap dapat menimpa material kunci dan membuat isi tidak dapat dibuka.
+- Sanitizer client menolak path yang mengandung backslash (`/\host`) selain protocol yang diizinkan, sehingga tidak bisa dipakai untuk memuat gambar atau tautan eksternal.
 - Backup database berisi ciphertext; kehilangan password berarti kehilangan isi.
 - Tidak ada enkripsi untuk versi export karena export dimatikan.
 - Pengguna yang punya akses dokumen tetapi tidak punya password tetap dapat melihat metadata, tugas, keputusan, dan lampiran (sesuai Opsi A).
