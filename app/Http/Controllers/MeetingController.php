@@ -280,7 +280,8 @@ class MeetingController extends Controller
 
         return Inertia::render('Meetings/Show', [
             'meeting' => $meeting,
-            'contentHtml' => $renderer->render($meeting->content),
+            'contentHtml' => $meeting->isE2eEncrypted() ? '' : $renderer->render($meeting->content),
+            'encryption' => $meeting->e2eEncryptionPayload(),
             'signatures' => $signatures,
             'approverName' => $meeting->approver?->name
                 ?? $meeting->approvedBy?->name
@@ -289,6 +290,7 @@ class MeetingController extends Controller
                 'update' => $canManage,
                 'finalize' => $user->can('finalize', $meeting),
                 'generateAi' => $canManage
+                    && ! $meeting->isE2eEncrypted()
                     && ($meeting->confidentiality !== Confidentiality::Secret || config('ai.allow_secret')),
                 'manage' => $canManage,
                 'share' => $user->can('share', $meeting),
@@ -319,13 +321,15 @@ class MeetingController extends Controller
         $meeting->makeHidden('signatures');
 
         $tokens = app(CollabTokenService::class);
-        $collabAvailable = app(CollabAvailability::class)->isAvailable();
+        $collabAvailable = ! $meeting->isE2eEncrypted() && app(CollabAvailability::class)->isAvailable();
 
         return Inertia::render('Meetings/Edit', [
             'meeting' => $meeting,
+            'encryption' => $meeting->e2eEncryptionPayload(),
             'signatures' => $signatures,
             'can' => [
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
+                'changeEncryptionPassword' => $meeting->isE2eEncrypted() && $request->user()->can('update', $meeting),
             ],
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
@@ -350,6 +354,7 @@ class MeetingController extends Controller
         MeetingTagSynchronizer $tagger,
         TipTapContentSanitizer $sanitizer,
         AuditLogger $audit,
+        E2ePayloadValidator $e2e,
     ): JsonResponse {
         $this->authorize('update', $meeting);
 
@@ -368,7 +373,23 @@ class MeetingController extends Controller
             ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
             : $meeting->notetaker_name;
 
-        $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
+        $incoming = $validated['content'] ?? null;
+        $isE2e = $meeting->isE2eEncrypted();
+
+        if ($isE2e) {
+            if ($incoming !== null) {
+                $e2e->assertWrapper($incoming);
+                $content = $incoming;
+            } else {
+                $content = $meeting->content;
+            }
+
+            $contentText = null;
+        } else {
+            $e2e->assertNotWrapper($incoming);
+            $content = $sanitizer->sanitize($incoming ?? $meeting->content);
+            $contentText = $parser->parse($content)['text'];
+        }
 
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? $meeting->nomor_notulensi));
 
@@ -394,7 +415,7 @@ class MeetingController extends Controller
             'confidentiality' => $confidentiality['value'],
             'priority' => $validated['priority'] ?? $meeting->priority,
             'content' => $content,
-            'content_text' => $parser->parse($content)['text'],
+            'content_text' => $contentText,
             'content_updated_at' => now(),
         ]);
 
@@ -408,7 +429,9 @@ class MeetingController extends Controller
             );
         }
 
-        $tagger->sync($meeting, $content, $request->user()->id);
+        if (! $isE2e) {
+            $tagger->sync($meeting, $content, $request->user()->id);
+        }
 
         return response()->json([
             'saved_at' => now()->toIso8601String(),
@@ -422,6 +445,7 @@ class MeetingController extends Controller
         MeetingTagSynchronizer $tagger,
         AuditLogger $audit,
         TipTapContentSanitizer $sanitizer,
+        E2ePayloadValidator $e2e,
     ): RedirectResponse {
         $this->authorize('update', $meeting);
 
@@ -440,7 +464,23 @@ class MeetingController extends Controller
             ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
             : $meeting->notetaker_name;
 
-        $content = $sanitizer->sanitize($validated['content'] ?? $meeting->content);
+        $incoming = $validated['content'] ?? null;
+        $isE2e = $meeting->isE2eEncrypted();
+
+        if ($isE2e) {
+            if ($incoming !== null) {
+                $e2e->assertWrapper($incoming);
+                $content = $incoming;
+            } else {
+                $content = $meeting->content;
+            }
+
+            $contentText = null;
+        } else {
+            $e2e->assertNotWrapper($incoming);
+            $content = $sanitizer->sanitize($incoming ?? $meeting->content);
+            $contentText = $parser->parse($content)['text'];
+        }
 
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
             ?: $meeting->nomor_notulensi
@@ -455,17 +495,19 @@ class MeetingController extends Controller
         }
 
         $meeting->update([
-            ...collect($validated)->except('notetaker_name')->all(),
+            ...collect($validated)->except(['notetaker_name', 'content'])->all(),
             'notetaker_name' => $notetakerName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'confidentiality' => $confidentiality['value'],
             'content' => $content,
-            'content_text' => $parser->parse($content)['text'],
+            'content_text' => $contentText,
             'content_updated_at' => now(),
         ]);
 
-        $tagger->sync($meeting, $content, $request->user()->id);
+        if (! $isE2e) {
+            $tagger->sync($meeting, $content, $request->user()->id);
+        }
 
         if ($meeting->isFinal()) {
             app(MeetingVersionService::class)->snapshot($meeting, 'admin_edit', $request->user()->id);
@@ -606,18 +648,32 @@ class MeetingController extends Controller
         MeetingVersion $version,
         MeetingTagSynchronizer $tagger,
         AuditLogger $audit,
+        E2ePayloadValidator $e2e,
     ): RedirectResponse {
         $this->authorize('update', $meeting);
 
         abort_unless($version->meeting_id === $meeting->id, 404);
 
+        $isE2e = $meeting->isE2eEncrypted();
+
+        if ($isE2e) {
+            $e2e->assertWrapper($version->content);
+            $contentText = null;
+        } else {
+            $e2e->assertNotWrapper($version->content);
+            $contentText = $version->content_text;
+        }
+
         $meeting->update([
             'content' => $version->content,
-            'content_text' => $version->content_text,
+            'content_text' => $contentText,
             'content_updated_at' => now(),
         ]);
 
-        $tagger->sync($meeting, $version->content, $request->user()->id);
+        if (! $isE2e) {
+            $tagger->sync($meeting, $version->content, $request->user()->id);
+        }
+
         app(MeetingVersionService::class)->snapshot($meeting, 'restore_v'.$version->version, $request->user()->id);
 
         $audit->log('meeting.version_restored', $meeting, "Memulihkan versi {$version->version}", meetingId: $meeting->id);

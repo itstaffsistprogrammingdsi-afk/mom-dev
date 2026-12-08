@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MeetingStatus;
 use App\Models\Meeting;
 use App\Models\User;
 use App\Services\MeetingTagSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class MeetingEncryptionTest extends TestCase
@@ -118,6 +121,141 @@ class MeetingEncryptionTest extends TestCase
         ])->assertRedirect();
     }
 
+    public function test_show_returns_empty_html_and_encryption_material(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+
+        $this->actingAs($creator)->get(route('meetings.show', $meeting))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('meeting.is_e2e_encrypted', true)
+                ->where('contentHtml', '')
+                ->where('encryption.kdf_iterations', 310000)
+                ->where('can.generateAi', false));
+    }
+
+    public function test_update_stores_new_wrapper_and_keeps_content_text_null(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $newWrapper = $this->wrapper();
+
+        $this->actingAs($creator)->patch(route('meetings.update', $meeting), [
+            'title' => $meeting->title,
+            'confidentiality' => 'open',
+            'content' => $newWrapper,
+        ])->assertRedirect();
+
+        $fresh = $meeting->fresh();
+
+        $this->assertSame(1, $fresh->content['__mom_e2e']);
+        $this->assertSame($newWrapper['ciphertext'], $fresh->content['ciphertext']);
+        $this->assertNull($fresh->getRawOriginal('content_text'));
+    }
+
+    public function test_autosave_stores_wrapper(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $newWrapper = $this->wrapper();
+
+        $this->actingAs($creator)->patchJson(route('meetings.autosave', $meeting), [
+            'content' => $newWrapper,
+        ])->assertOk();
+
+        $fresh = $meeting->fresh();
+
+        $this->assertSame(1, $fresh->content['__mom_e2e']);
+        $this->assertSame($newWrapper['ciphertext'], $fresh->content['ciphertext']);
+        $this->assertNull($fresh->getRawOriginal('content_text'));
+    }
+
+    public function test_update_rejects_plaintext_for_encrypted_document(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+
+        $this->actingAs($creator)->patch(route('meetings.update', $meeting), [
+            'title' => $meeting->title,
+            'confidentiality' => 'open',
+            'content' => $this->plainContent('Bocor'),
+        ])->assertSessionHasErrors('content');
+
+        $this->assertSame(1, $meeting->fresh()->content['__mom_e2e']);
+    }
+
+    public function test_autosave_rejects_plaintext_for_encrypted_document(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+
+        $this->actingAs($creator)->patchJson(route('meetings.autosave', $meeting), [
+            'content' => $this->plainContent('Bocor'),
+        ])->assertStatus(422)->assertJsonValidationErrors('content');
+
+        $this->assertSame(1, $meeting->fresh()->content['__mom_e2e']);
+    }
+
+    public function test_restore_version_keeps_wrapper(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $versionWrapper = $this->wrapper();
+
+        $version = $meeting->versions()->create([
+            'version' => 1,
+            'content' => $versionWrapper,
+            'content_text' => null,
+            'reason' => 'snapshot',
+            'created_by' => $creator->id,
+        ]);
+
+        $this->mock(MeetingTagSynchronizer::class)->shouldNotReceive('sync');
+
+        $this->actingAs($creator)->post(route('meetings.versions.restore', [
+            'meeting' => $meeting,
+            'version' => $version,
+        ]))->assertRedirect();
+
+        $fresh = $meeting->fresh();
+
+        $this->assertSame(1, $fresh->content['__mom_e2e']);
+        $this->assertSame($versionWrapper['ciphertext'], $fresh->content['ciphertext']);
+        $this->assertNull($fresh->getRawOriginal('content_text'));
+    }
+
+    public function test_finalize_snapshots_wrapper_without_content_text(): void
+    {
+        Notification::fake();
+
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator, [
+            'status' => MeetingStatus::Draft->value,
+        ]);
+
+        $this->actingAs($creator)->post(route('meetings.finalize', $meeting))->assertRedirect();
+
+        $version = $meeting->versions()->latest('version')->firstOrFail();
+
+        $this->assertSame(1, $version->content['__mom_e2e']);
+        $this->assertNull($version->content_text);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function plainContent(string $text): array
+    {
+        return [
+            'type' => 'doc',
+            'content' => [[
+                'type' => 'paragraph',
+                'content' => [['type' => 'text', 'text' => $text]],
+            ]],
+        ];
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -151,6 +289,7 @@ class MeetingEncryptionTest extends TestCase
         return Meeting::factory()->create([
             'created_by' => $creator->id,
             'confidentiality' => 'open',
+            'status' => MeetingStatus::Draft->value,
             'content' => $this->wrapper(),
             'content_text' => null,
             'is_e2e_encrypted' => true,
