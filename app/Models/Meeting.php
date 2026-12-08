@@ -22,7 +22,14 @@ class Meeting extends Model
 {
     use HasFactory, Searchable, SoftDeletes;
 
-    protected $hidden = ['search_vector', 'tracko_card_payload'];
+    protected $hidden = [
+        'search_vector',
+        'tracko_card_payload',
+        'e2e_wrapped_key',
+        'e2e_kdf_salt',
+        'e2e_kdf_iterations',
+        'e2e_version',
+    ];
 
     protected $fillable = [
         'title',
@@ -42,6 +49,11 @@ class Meeting extends Model
         'agenda',
         'content',
         'content_text',
+        'is_e2e_encrypted',
+        'e2e_wrapped_key',
+        'e2e_kdf_salt',
+        'e2e_kdf_iterations',
+        'e2e_version',
         'content_updated_at',
         'status',
         'version',
@@ -77,6 +89,9 @@ class Meeting extends Model
             'confidentiality' => Confidentiality::class,
             'priority' => DocumentPriority::class,
             'content' => 'array',
+            'is_e2e_encrypted' => 'boolean',
+            'e2e_kdf_iterations' => 'integer',
+            'e2e_version' => 'integer',
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
@@ -191,6 +206,28 @@ class Meeting extends Model
     public function isLocked(): bool
     {
         return $this->status === MeetingStatus::Locked;
+    }
+
+    public function isE2eEncrypted(): bool
+    {
+        return (bool) $this->is_e2e_encrypted;
+    }
+
+    /**
+     * @return array{wrapped_key: string, kdf_salt: string, kdf_iterations: int, version: int}|null
+     */
+    public function e2eEncryptionPayload(): ?array
+    {
+        if (! $this->isE2eEncrypted() || blank($this->e2e_wrapped_key)) {
+            return null;
+        }
+
+        return [
+            'wrapped_key' => (string) $this->e2e_wrapped_key,
+            'kdf_salt' => (string) $this->e2e_kdf_salt,
+            'kdf_iterations' => (int) $this->e2e_kdf_iterations,
+            'version' => (int) $this->e2e_version,
+        ];
     }
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
