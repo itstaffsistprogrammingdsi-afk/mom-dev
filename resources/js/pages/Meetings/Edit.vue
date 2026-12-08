@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AvatarGroup from '@/components/AvatarGroup.vue';
+import E2ePasswordChangeDialog from '@/components/E2ePasswordChangeDialog.vue';
+import E2eUnlockDialog from '@/components/E2eUnlockDialog.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
@@ -9,11 +11,24 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
+import { decryptContent, encryptContent, isE2eWrapper, isCryptoAvailable, notifyEncryptionUnlocked } from '@/lib/e2e';
+import { getDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
-import { type BreadcrumbItem, type Division, type Meeting, type MeetingSignatures, type Participant, type SharedData, type Tag } from '@/types';
+import { sanitizeE2eContent } from '@/lib/tiptap';
+import {
+    type BreadcrumbItem,
+    type Division,
+    type E2eKeyMaterial,
+    type E2eWrapper,
+    type Meeting,
+    type MeetingSignatures,
+    type Participant,
+    type SharedData,
+    type Tag,
+} from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { AlertCircle, CheckCircle2, CircleDashed, Loader2, UserRound, Users, Wifi } from 'lucide-vue-next';
+import { AlertCircle, CheckCircle2, CircleDashed, KeyRound, Loader2, LockKeyhole, UserRound, Users, Wifi } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -27,6 +42,7 @@ interface EditableMeeting extends Meeting {
 
 const props = defineProps<{
     meeting: EditableMeeting;
+    encryption?: E2eKeyMaterial | null;
     users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
     topics: { id: number; name: string }[];
@@ -34,7 +50,7 @@ const props = defineProps<{
     creatorName: string;
     approverName: string;
     signatures: MeetingSignatures;
-    can: { changeConfidentiality: boolean };
+    can: { changeConfidentiality: boolean; changeEncryptionPassword?: boolean };
 }>();
 
 const page = usePage<SharedData>();
@@ -74,6 +90,14 @@ const autosaveState = ref<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('id
 const lastSavedAt = ref<string | null>(null);
 const isDirty = ref(false);
 const isOffline = ref(false);
+const isEncrypted = computed(() => Boolean(props.meeting.is_e2e_encrypted));
+const decryptedContent = ref<JSONContent | null>(null);
+const unlockOpen = ref(false);
+const passwordChangeOpen = ref(false);
+const unlockError = ref('');
+const encrypting = ref(false);
+const cryptoAvailable = isCryptoAvailable();
+const wrapper = computed<E2eWrapper | null>(() => (isE2eWrapper(props.meeting.content) ? props.meeting.content : null));
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let autosaveReady = false;
 
@@ -188,6 +212,72 @@ function scheduleAutosave() {
     autosaveTimer = setTimeout(runAutosave, 1500);
 }
 
+function applyDecryptedContent(content: JSONContent) {
+    decryptedContent.value = content;
+    form.content = content;
+    isDirty.value = false;
+    autosaveReady = false;
+
+    window.setTimeout(() => {
+        autosaveReady = true;
+    }, 800);
+}
+
+function openUnlock() {
+    if (!cryptoAvailable) {
+        unlockError.value = t('encryption.browserUnsupported');
+
+        return;
+    }
+
+    if (!props.encryption || !wrapper.value) {
+        unlockError.value = t('encryption.invalidData');
+
+        return;
+    }
+
+    unlockError.value = '';
+    unlockOpen.value = true;
+}
+
+async function hydrateFromCache() {
+    if (!cryptoAvailable) {
+        unlockError.value = t('encryption.browserUnsupported');
+        unlockOpen.value = true;
+
+        return;
+    }
+
+    if (!props.encryption || !wrapper.value) {
+        unlockError.value = t('encryption.invalidData');
+        unlockOpen.value = true;
+
+        return;
+    }
+
+    const dek = getDek(user.value.id, props.meeting.id);
+
+    if (!dek) {
+        unlockOpen.value = true;
+
+        return;
+    }
+
+    try {
+        applyDecryptedContent(sanitizeE2eContent(await decryptContent(dek, wrapper.value)));
+        void notifyEncryptionUnlocked(props.meeting.id);
+    } catch {
+        unlockError.value = t('encryption.invalidData');
+        unlockOpen.value = true;
+    }
+}
+
+function handleUnlocked(content: JSONContent) {
+    unlockError.value = '';
+    unlockOpen.value = false;
+    applyDecryptedContent(content);
+}
+
 onMounted(() => {
     isOffline.value = !navigator.onLine;
 
@@ -199,9 +289,13 @@ onMounted(() => {
     window.addEventListener('offline', handleOffline);
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    window.setTimeout(() => {
-        autosaveReady = true;
-    }, 800);
+    if (isEncrypted.value) {
+        void hydrateFromCache();
+    } else {
+        window.setTimeout(() => {
+            autosaveReady = true;
+        }, 800);
+    }
 });
 
 watch(
@@ -237,6 +331,32 @@ async function runAutosave() {
 
     autosaveState.value = 'saving';
 
+    let payloadContent: JSONContent | E2eWrapper = form.content;
+
+    if (isEncrypted.value) {
+        if (!decryptedContent.value) {
+            autosaveState.value = 'error';
+
+            return;
+        }
+
+        const dek = getDek(user.value.id, props.meeting.id);
+
+        if (!dek) {
+            autosaveState.value = 'error';
+
+            return;
+        }
+
+        try {
+            payloadContent = await encryptContent(dek, sanitizeE2eContent(form.content));
+        } catch {
+            autosaveState.value = 'error';
+
+            return;
+        }
+    }
+
     try {
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 
@@ -256,7 +376,7 @@ async function runAutosave() {
                 notetaker_name: form.notetaker_name,
                 confidentiality: form.confidentiality,
                 priority: form.priority,
-                content: form.content,
+                content: payloadContent,
             }),
         });
 
@@ -286,14 +406,46 @@ onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', handleBeforeUnload);
 });
 
-function submit() {
+async function submit() {
     if (autosaveTimer) {
         clearTimeout(autosaveTimer);
+    }
+
+    if (isEncrypted.value) {
+        if (!decryptedContent.value) {
+            openUnlock();
+
+            return;
+        }
+
+        const dek = getDek(user.value.id, props.meeting.id);
+
+        if (!dek) {
+            openUnlock();
+
+            return;
+        }
+
+        encrypting.value = true;
+
+        try {
+            const payload = await encryptContent(dek, sanitizeE2eContent(form.content));
+            form.transform((data) => ({ ...data, content: payload }) as Record<string, unknown>);
+        } catch {
+            encrypting.value = false;
+            unlockError.value = t('encryption.invalidData');
+
+            return;
+        }
     }
 
     form.patch(route('meetings.update', props.meeting.id), {
         onSuccess: () => {
             isDirty.value = false;
+        },
+        onError: () => form.transform((data) => data),
+        onFinish: () => {
+            encrypting.value = false;
         },
     });
 }
@@ -326,7 +478,7 @@ function submit() {
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.show', props.meeting.id)">{{ t('editor.viewDocument') }}</Link>
                         </Button>
-                        <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">{{ t('editor.finish') }}</Button>
+                        <Button type="submit" :loading="form.processing || encrypting" class="flex-1 sm:flex-none">{{ t('editor.finish') }}</Button>
                     </div>
                 </template>
             </PageHeader>
@@ -363,38 +515,49 @@ function submit() {
                             <Label>{{ t('editor.content') }}</Label>
                             <p class="text-xs text-muted-foreground">{{ t('editor.autosaveHint') }}</p>
                         </div>
-                        <MinutesCanvas
-                            v-if="props.meeting.document_type === 'meeting'"
-                            v-model:content="form.content"
-                            v-model:mode="form.editor_mode"
-                            v-model:nomor="form.nomor_notulensi"
-                            :title="form.title"
-                            :agenda="form.agenda"
-                            :scheduled-at="props.meeting.scheduled_at"
-                            :participants="participants"
-                            :creator-name="form.notetaker_name || props.creatorName"
-                            :approver-name="props.approverName"
-                            :signatures="props.signatures"
-                            :users="props.users"
-                            :divisions="props.divisions"
-                            :topics="props.topics"
-                            :collab-url="collabUrl"
-                            :collab-document="props.collab?.document ?? `meeting-${props.meeting.id}`"
-                            :collab-token="props.collab?.token ?? null"
-                            :collab-user="props.collab?.user ?? user.name"
-                            :wide="form.editor_mode === 'sheet'"
-                        />
-                        <MeetingEditor
-                            v-else
-                            v-model="form.content"
-                            :users="props.users"
-                            :divisions="props.divisions"
-                            :topics="props.topics"
-                            :collab-url="collabUrl"
-                            :collab-document="props.collab?.document ?? `meeting-${props.meeting.id}`"
-                            :collab-token="props.collab?.token ?? null"
-                            :collab-user="props.collab?.user ?? user.name"
-                        />
+                        <template v-if="!isEncrypted || decryptedContent">
+                            <MinutesCanvas
+                                v-if="props.meeting.document_type === 'meeting'"
+                                v-model:content="form.content"
+                                v-model:mode="form.editor_mode"
+                                v-model:nomor="form.nomor_notulensi"
+                                :title="form.title"
+                                :agenda="form.agenda"
+                                :scheduled-at="props.meeting.scheduled_at"
+                                :participants="participants"
+                                :creator-name="form.notetaker_name || props.creatorName"
+                                :approver-name="props.approverName"
+                                :signatures="props.signatures"
+                                :users="props.users"
+                                :divisions="props.divisions"
+                                :topics="props.topics"
+                                :collab-url="collabUrl"
+                                :collab-document="props.collab?.document ?? `meeting-${props.meeting.id}`"
+                                :collab-token="props.collab?.token ?? null"
+                                :collab-user="props.collab?.user ?? user.name"
+                                :wide="form.editor_mode === 'sheet'"
+                            />
+                            <MeetingEditor
+                                v-else
+                                v-model="form.content"
+                                :users="props.users"
+                                :divisions="props.divisions"
+                                :topics="props.topics"
+                                :collab-url="collabUrl"
+                                :collab-document="props.collab?.document ?? `meeting-${props.meeting.id}`"
+                                :collab-token="props.collab?.token ?? null"
+                                :collab-user="props.collab?.user ?? user.name"
+                            />
+                        </template>
+                        <div v-else class="rounded-lg border border-border bg-card p-6 text-center">
+                            <span class="mx-auto flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                                <LockKeyhole class="size-5" aria-hidden="true" />
+                            </span>
+                            <p class="mt-3 text-sm font-semibold">{{ t('encryption.lockedTitle') }}</p>
+                            <p class="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">{{ t('encryption.lockedBody') }}</p>
+                            <p v-if="unlockError" role="alert" class="mt-2 text-xs font-medium text-destructive">{{ unlockError }}</p>
+                            <Button type="button" class="mt-4" @click="openUnlock">{{ t('encryption.unlock') }}</Button>
+                        </div>
                     </section>
                 </div>
 
@@ -439,7 +602,18 @@ function submit() {
                         </div>
                     </section>
 
-                    <section class="rounded-lg border border-border bg-card p-5">
+                    <section v-if="isEncrypted && props.can.changeEncryptionPassword" class="rounded-lg border border-border bg-card p-5">
+                        <h2 class="flex items-center gap-2 text-sm font-semibold">
+                            <KeyRound class="size-4 text-muted-foreground" />
+                            {{ t('encryption.changeTitle') }}
+                        </h2>
+                        <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('encryption.noRecovery') }}</p>
+                        <Button type="button" variant="outline" size="sm" class="mt-3" @click="passwordChangeOpen = true">
+                            {{ t('encryption.change') }}
+                        </Button>
+                    </section>
+
+                    <section v-if="!isEncrypted" class="rounded-lg border border-border bg-card p-5">
                         <h2 class="flex items-center gap-2 text-sm font-semibold">
                             <Wifi class="size-4 text-muted-foreground" />
                             {{ t('editor.collaboration') }}
@@ -461,7 +635,7 @@ function submit() {
                         </div>
                     </section>
 
-                    <section class="rounded-lg border border-border bg-card p-5">
+                    <section v-if="!isEncrypted" class="rounded-lg border border-border bg-card p-5">
                         <h2 class="text-sm font-semibold">{{ t('editor.activeTags') }}</h2>
                         <p class="mt-1 text-xs text-muted-foreground">{{ t('editor.tagsHint') }}</p>
                         <div v-if="props.meeting.tags.length" class="mt-3 flex flex-wrap gap-1.5">
@@ -506,5 +680,23 @@ function submit() {
                 </aside>
             </div>
         </form>
+
+        <E2eUnlockDialog
+            v-if="props.encryption && wrapper"
+            :open="unlockOpen"
+            :meeting-id="props.meeting.id"
+            :encryption="props.encryption"
+            :wrapper="wrapper"
+            @update:open="unlockOpen = $event"
+            @unlocked="handleUnlocked"
+        />
+
+        <E2ePasswordChangeDialog
+            v-if="props.encryption"
+            :open="passwordChangeOpen"
+            :meeting-id="props.meeting.id"
+            :encryption="props.encryption"
+            @update:open="passwordChangeOpen = $event"
+        />
     </AppLayout>
 </template>
