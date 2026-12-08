@@ -133,6 +133,7 @@ interface MentionItem {
     hint: string;
     roleBadge?: string;
     jobBadge?: string;
+    groupLabel?: string;
     initials: string;
 }
 
@@ -156,50 +157,78 @@ const roleSearchTerms: Record<string, string> = {
 function personAndDivisionItems(query: string): MentionItem[] {
     const normalized = query.trim().toLowerCase();
     const rank = (role?: string) => (role ? (roleRank[role] ?? 99) : 99);
+    const sortedUsers = [...props.users].sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name));
 
-    const people = props.users
-        .filter((user) => {
-            if (!normalized) {
-                return true;
-            }
+    type MentionUser = (typeof sortedUsers)[number];
 
-            const haystack = [
-                user.name,
-                user.job_title ?? '',
-                user.role ? user.role.replaceAll('_', ' ') : '',
-                user.role ? (roleLabels[user.role] ?? '') : '',
-                user.role ? (roleSearchTerms[user.role] ?? '') : '',
-            ]
-                .join(' ')
-                .toLowerCase();
+    const divisionName = (user: MentionUser) => props.divisions.find((division) => division.id === user.division_id)?.name ?? '';
 
-            return haystack.includes(normalized);
-        })
-        .sort((a, b) => rank(a.role) - rank(b.role) || a.name.localeCompare(b.name))
-        .map((user) => {
-            const roleBadge = user.role ? (roleLabels[user.role] ?? '') : '';
-            const jobTitle = user.job_title?.trim() ?? '';
+    const matchesPerson = (user: MentionUser) => {
+        if (!normalized) {
+            return true;
+        }
 
-            return {
-                id: user.id,
-                label: user.name,
-                type: 'person' as const,
-                hint: props.divisions.find((division) => division.id === user.division_id)?.name ?? t('editor.suggestion.person'),
-                roleBadge,
-                jobBadge: jobTitle && jobTitle !== roleBadge ? jobTitle : '',
-                initials: getInitials(user.name),
-            };
-        });
+        const haystack = [
+            user.name,
+            user.job_title ?? '',
+            user.role ? user.role.replaceAll('_', ' ') : '',
+            user.role ? (roleLabels[user.role] ?? '') : '',
+            user.role ? (roleSearchTerms[user.role] ?? '') : '',
+        ]
+            .join(' ')
+            .toLowerCase();
 
-    const divisions = props.divisions
-        .filter((division) => division.name.toLowerCase().includes(normalized))
-        .map((division) => ({
-            id: division.id,
-            label: division.name,
-            type: 'division' as const,
-            hint: t('editor.suggestion.division'),
-            initials: '',
-        }));
+        return haystack.includes(normalized);
+    };
+
+    const toPersonItem = (user: MentionUser, groupLabel?: string): MentionItem => {
+        const roleBadge = user.role ? (roleLabels[user.role] ?? '') : '';
+        const jobTitle = user.job_title?.trim() ?? '';
+
+        return {
+            id: user.id,
+            label: user.name,
+            type: 'person',
+            hint: divisionName(user) || t('editor.suggestion.person'),
+            roleBadge,
+            jobBadge: jobTitle && jobTitle !== roleBadge ? jobTitle : '',
+            groupLabel,
+            initials: getInitials(user.name),
+        };
+    };
+
+    const toDivisionItem = (division: Division): MentionItem => ({
+        id: division.id,
+        label: division.name,
+        type: 'division',
+        hint: t('editor.suggestion.division'),
+        initials: '',
+    });
+
+    const matchingDivisions = normalized.length >= 2 ? props.divisions.filter((division) => division.name.toLowerCase().includes(normalized)) : [];
+
+    if (matchingDivisions.length > 0) {
+        const items: MentionItem[] = [];
+        const includedPeople = new Set<number>();
+
+        for (const division of matchingDivisions) {
+            items.push(toDivisionItem(division));
+
+            sortedUsers
+                .filter((user) => user.division_id === division.id)
+                .forEach((user, index) => {
+                    includedPeople.add(user.id);
+                    items.push(toPersonItem(user, index === 0 ? t('editor.suggestion.divisionMembers') : undefined));
+                });
+        }
+
+        sortedUsers.filter((user) => !includedPeople.has(user.id) && matchesPerson(user)).forEach((user) => items.push(toPersonItem(user)));
+
+        return items;
+    }
+
+    const people = sortedUsers.filter(matchesPerson).map((user) => toPersonItem(user));
+    const divisions = props.divisions.filter((division) => division.name.toLowerCase().includes(normalized)).map(toDivisionItem);
 
     return [...people, ...divisions];
 }
@@ -229,6 +258,7 @@ function escapeHtml(value: string): string {
 function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' | '#') {
     return {
         char,
+        allowSpaces: true,
         items: ({ query }: { query: string }) => getItems(query).slice(0, 8),
         render: () => {
             let popup: HTMLDivElement | null = null;
@@ -265,7 +295,11 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
                                           ? `<span class="mention-suggestion-avatar" aria-hidden="true">${escapeHtml(item.initials)}</span>`
                                           : `<span class="mention-suggestion-type" data-type="${item.type}" aria-hidden="true">${char}</span>`;
 
-                                  return `
+                                  const group = item.groupLabel
+                                      ? `<div class="mention-suggestion-group" role="presentation">${escapeHtml(item.groupLabel)}</div>`
+                                      : '';
+
+                                  return `${group}
                                     <div role="option" id="mention-option-${index}" aria-selected="${index === selected}" data-selected="${index === selected}" data-index="${index}" data-type="${item.type}" class="mention-suggestion-item">
                                         ${avatar}
                                         <span class="mention-suggestion-copy">
