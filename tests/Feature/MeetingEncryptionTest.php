@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\MeetingTagSynchronizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -25,6 +26,96 @@ class MeetingEncryptionTest extends TestCase
 
         $this->assertTrue($fresh->isE2eEncrypted());
         $this->assertSame(310000, $fresh->e2eEncryptionPayload()['kdf_iterations']);
+    }
+
+    public function test_encrypted_document_is_created_with_ciphertext_and_key_material(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $wrapper = $this->wrapper();
+        $material = $this->material();
+
+        $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Rahasia',
+            'meeting_type' => 'division',
+            'confidentiality' => 'open',
+            'content' => $wrapper,
+            'e2e' => $material,
+        ])->assertRedirect();
+
+        $meeting = Meeting::query()->latest('id')->firstOrFail();
+
+        $this->assertTrue($meeting->isE2eEncrypted());
+        $this->assertSame(1, $meeting->content['__mom_e2e']);
+        $this->assertSame($wrapper['ciphertext'], $meeting->content['ciphertext']);
+        $this->assertNull($meeting->getRawOriginal('content_text'));
+        $this->assertSame($material['wrapped_key'], $meeting->getRawOriginal('e2e_wrapped_key'));
+    }
+
+    public function test_create_rejects_key_material_with_plaintext_content(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+
+        $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Rahasia',
+            'meeting_type' => 'division',
+            'confidentiality' => 'open',
+            'content' => [
+                'type' => 'doc',
+                'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Bocor']]]],
+            ],
+            'e2e' => $this->material(),
+        ])->assertSessionHasErrors('content');
+
+        $this->assertDatabaseCount('meetings', 0);
+    }
+
+    public function test_create_rejects_ciphertext_without_key_material(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+
+        $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Rahasia',
+            'meeting_type' => 'division',
+            'confidentiality' => 'open',
+            'content' => $this->wrapper(),
+        ])->assertSessionHasErrors('content');
+
+        $this->assertDatabaseCount('meetings', 0);
+    }
+
+    public function test_create_logs_encryption_enabled(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+
+        $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Rahasia',
+            'meeting_type' => 'division',
+            'confidentiality' => 'open',
+            'content' => $this->wrapper(),
+            'e2e' => $this->material(),
+        ])->assertRedirect();
+
+        $meeting = Meeting::query()->latest('id')->firstOrFail();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'meeting.encryption_enabled',
+            'meeting_id' => $meeting->id,
+        ]);
+    }
+
+    public function test_create_does_not_sync_tags_for_encrypted_document(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+
+        $this->mock(MeetingTagSynchronizer::class)->shouldNotReceive('sync');
+
+        $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Rahasia',
+            'meeting_type' => 'division',
+            'confidentiality' => 'open',
+            'content' => $this->wrapper(),
+            'e2e' => $this->material(),
+        ])->assertRedirect();
     }
 
     /**

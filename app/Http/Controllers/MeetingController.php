@@ -18,6 +18,7 @@ use App\Notifications\MeetingFinalizedNotification;
 use App\Services\AuditLogger;
 use App\Services\CollabAvailability;
 use App\Services\CollabTokenService;
+use App\Services\E2ePayloadValidator;
 use App\Services\Exports\TiptapHtmlRenderer;
 use App\Services\MeetingContentParser;
 use App\Services\MeetingNumberGenerator;
@@ -128,6 +129,7 @@ class MeetingController extends Controller
         MeetingTagSynchronizer $tagger,
         AuditLogger $audit,
         TipTapContentSanitizer $sanitizer,
+        E2ePayloadValidator $e2e,
     ): RedirectResponse {
         $this->authorize('create', Meeting::class);
 
@@ -150,6 +152,7 @@ class MeetingController extends Controller
             'participant_attendance' => ['nullable', 'array'],
             'participant_attendance.*' => ['string', Rule::enum(AttendanceStatus::class)],
             'content' => ['nullable', 'array'],
+            'e2e' => ['nullable', 'array'],
         ]);
 
         $this->assertMeetingDivisionScope($request->user(), $validated);
@@ -160,11 +163,24 @@ class MeetingController extends Controller
 
         $documentType = $template?->document_type ?? DocumentType::Meeting;
 
-        $content = $sanitizer->sanitize(
-            $validated['content']
-            ?? $template?->content
-            ?? app(TemplateContentFactory::class)->default($documentType)
-        );
+        $e2eMaterial = $validated['e2e'] ?? null;
+        $isE2e = is_array($e2eMaterial);
+        $material = null;
+        $content = $validated['content'] ?? null;
+        $contentText = null;
+
+        if ($isE2e) {
+            $material = $e2e->validateKeyMaterial($e2eMaterial);
+            $e2e->assertWrapper($content);
+        } else {
+            $e2e->assertNotWrapper($content);
+            $content = $sanitizer->sanitize(
+                $content
+                ?? $template?->content
+                ?? app(TemplateContentFactory::class)->default($documentType)
+            );
+            $contentText = $parser->parse($content)['text'];
+        }
 
         $division = Division::query()->find($validated['division_id'] ?? null);
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
@@ -175,14 +191,19 @@ class MeetingController extends Controller
             : $request->user()->name;
 
         $meeting = Meeting::create([
-            ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content'])->all(),
+            ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content', 'e2e'])->all(),
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? 'sheet',
             'document_type' => $documentType->value,
             'priority' => $validated['priority'] ?? DocumentPriority::Medium->value,
             'created_by' => $request->user()->id,
             'content' => $content,
-            'content_text' => $parser->parse($content)['text'],
+            'content_text' => $contentText,
+            'is_e2e_encrypted' => $isE2e,
+            'e2e_wrapped_key' => $material['wrapped_key'] ?? null,
+            'e2e_kdf_salt' => $material['kdf_salt'] ?? null,
+            'e2e_kdf_iterations' => $material['kdf_iterations'] ?? null,
+            'e2e_version' => $material['version'] ?? 1,
             'content_updated_at' => now(),
         ]);
 
@@ -200,8 +221,15 @@ class MeetingController extends Controller
             ]);
         }
 
-        $tagger->sync($meeting, $content, $request->user()->id);
+        if (! $isE2e) {
+            $tagger->sync($meeting, $content, $request->user()->id);
+        }
+
         $audit->log('meeting.created', $meeting, 'Membuat notulen baru', meetingId: $meeting->id);
+
+        if ($isE2e) {
+            $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
+        }
 
         return redirect()->route('meetings.show', $meeting)
             ->with('success', 'Notulen berhasil dibuat.');
