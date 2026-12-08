@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-vue-next';
 
-export type UserRole = 'super_admin' | 'admin' | 'manager' | 'notulis' | 'member' | 'reader';
+export type UserRole = 'super_admin' | 'admin' | 'kepala_cabang' | 'manager' | 'spv' | 'notulis' | 'member' | 'reader';
 
 export interface Auth {
     user: User;
