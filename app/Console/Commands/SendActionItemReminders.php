@@ -59,7 +59,7 @@ class SendActionItemReminders extends Command
                             $sent++;
                         }
 
-                        if ($item->division?->head && $item->division->head->id !== $item->pic_id) {
+                        if ($item->division?->head && $item->division->head->id !== $item->pic_id && ! $item->is_encrypted) {
                             $item->division->head->notify(new ActionItemDueSoonNotification($item, 'overdue'));
                         }
 

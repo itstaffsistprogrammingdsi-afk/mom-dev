@@ -18,7 +18,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { actionPriorityLabels, actionStatusLabels, formatDate, formatDateTime } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Division, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { AlertTriangle, ListChecks, MessageSquare, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next';
+import { AlertTriangle, ListChecks, Lock, MessageSquare, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -175,7 +175,11 @@ function updateStatus(task: ActionItem, status: string | number) {
 }
 
 function canEdit(task: ActionItem) {
-    return props.canUpdate || task.pic?.id === page.props.auth.user.id;
+    return task.can_view_content !== false && (props.canUpdate || task.pic?.id === page.props.auth.user.id);
+}
+
+function taskTitle(task: ActionItem) {
+    return task.is_encrypted && task.can_view_content === false ? t('tasks.encryptedTitle') : task.title;
 }
 
 function overdueText(hours?: number | null): string {
@@ -413,13 +417,14 @@ function overdueText(hours?: number | null): string {
                                         type="checkbox"
                                         :value="task.id"
                                         class="size-4 rounded border-input accent-primary"
-                                        :aria-label="t('tasks.table.selectTask', { title: task.title })"
+                                        :aria-label="t('tasks.table.selectTask', { title: taskTitle(task) })"
                                     />
                                 </td>
                                 <td class="p-3">
                                     <div class="flex flex-wrap items-center gap-1.5">
-                                        <p class="font-medium leading-snug">{{ task.title }}</p>
+                                        <p class="font-medium leading-snug">{{ taskTitle(task) }}</p>
                                         <PriorityBadge :value="task.priority" />
+                                        <Lock v-if="task.is_encrypted" class="size-3.5 text-muted-foreground" aria-hidden="true" />
                                     </div>
                                     <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                                     <Button size="sm" variant="ghost" class="mt-1 h-7 px-2 text-xs" @click="openFeedback(task)">
@@ -501,7 +506,7 @@ function overdueText(hours?: number | null): string {
                                     </div>
                                 </td>
                                 <td class="p-3">
-                                    <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret'" :task="task" compact />
+                                    <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                                 </td>
                             </tr>
                         </tbody>
@@ -516,12 +521,13 @@ function overdueText(hours?: number | null): string {
                                 type="checkbox"
                                 :value="task.id"
                                 class="mt-1 size-4 shrink-0 rounded border-input accent-primary"
-                                :aria-label="t('tasks.table.selectTask', { title: task.title })"
+                                :aria-label="t('tasks.table.selectTask', { title: taskTitle(task) })"
                             />
                             <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-1.5">
-                                    <p class="font-medium leading-snug">{{ task.title }}</p>
+                                    <p class="font-medium leading-snug">{{ taskTitle(task) }}</p>
                                     <PriorityBadge :value="task.priority" />
+                                    <Lock v-if="task.is_encrypted" class="size-3.5 text-muted-foreground" aria-hidden="true" />
                                 </div>
                                 <p class="mt-0.5 text-xs text-muted-foreground">{{ task.division?.name ?? t('tasks.table.noDivision') }}</p>
                             </div>
@@ -580,7 +586,7 @@ function overdueText(hours?: number | null): string {
                                 <MessageSquare class="size-3.5" aria-hidden="true" />
                                 {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                             </Button>
-                            <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret'" :task="task" compact />
+                            <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                             <Select
                                 v-if="canEdit(task)"
                                 :model-value="task.status"
@@ -630,7 +636,7 @@ function overdueText(hours?: number | null): string {
                             class="rounded-md border border-border/80 bg-card p-3 text-sm"
                         >
                             <div class="flex items-start justify-between gap-2">
-                                <p class="font-medium leading-snug">{{ task.title }}</p>
+                                <p class="font-medium leading-snug">{{ taskTitle(task) }}</p>
                                 <Badge v-if="task.is_overdue" variant="danger" class="gap-1" :aria-label="t('tasks.stats.overdue')">
                                     <AlertTriangle class="size-3" aria-hidden="true" />
                                 </Badge>
@@ -666,7 +672,7 @@ function overdueText(hours?: number | null): string {
                                     <MessageSquare class="size-3.5" aria-hidden="true" />
                                     {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                                 </Button>
-                                <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret'" :task="task" compact />
+                                <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                             </div>
                             <Select
                                 v-if="canEdit(task)"

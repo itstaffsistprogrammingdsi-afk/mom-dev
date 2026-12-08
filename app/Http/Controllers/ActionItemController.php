@@ -17,6 +17,7 @@ use App\Services\AuditLogger;
 use App\Services\Notifications\MeetingRecipientResolver;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +41,14 @@ class ActionItemController extends Controller
             ->orderBy('due_date');
 
         $items = $query->paginate(20)->withQueryString();
+
+        $items->through(function (ActionItem $item) use ($user) {
+            if (! $item->isContentVisibleTo($user)) {
+                $item->makeHidden('feedback');
+            }
+
+            return $item;
+        });
 
         $done = ActionItemStatus::Done->value;
         $cancelled = ActionItemStatus::Cancelled->value;
@@ -78,6 +87,28 @@ class ActionItemController extends Controller
         $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $meeting, $request->user());
         $status = ActionItemStatus::from($validated['status'] ?? ActionItemStatus::New->value);
         $responseHours = (int) ($validated['response_hours'] ?? 24);
+
+        $encrypt = (bool) ($validated['encrypt'] ?? false);
+        unset($validated['encrypt']);
+
+        $content = [
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'notes' => $validated['notes'] ?? null,
+        ];
+
+        if ($encrypt) {
+            $validated['title'] = null;
+            $validated['description'] = null;
+            $validated['notes'] = null;
+            $validated['is_encrypted'] = true;
+            $validated['encrypted_payload'] = Crypt::encryptString(json_encode($content, JSON_THROW_ON_ERROR));
+        } else {
+            $validated['is_encrypted'] = false;
+        }
+
+        $validated['created_by'] = $request->user()->id;
+
         $item = $meeting->actionItems()->create([
             ...$validated,
             'status' => $status,
@@ -99,8 +130,38 @@ class ActionItemController extends Controller
     {
         $this->authorize('update', $actionItem->meeting);
 
+        $wasEncrypted = $actionItem->is_encrypted;
+
+        if ($wasEncrypted && ! $actionItem->isContentVisibleTo($request->user())) {
+            abort(403, 'Tugas terenkripsi hanya dapat diubah oleh PIC, pembuat, atau admin.');
+        }
+
         $previousPic = $actionItem->pic_id;
         $validated = $this->validatePayload($request);
+        $encrypt = (bool) ($validated['encrypt'] ?? $wasEncrypted);
+        unset($validated['encrypt']);
+
+        $content = [
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'notes' => $validated['notes'] ?? null,
+        ];
+
+        if ($encrypt) {
+            $validated['title'] = null;
+            $validated['description'] = null;
+            $validated['notes'] = null;
+            $validated['is_encrypted'] = true;
+            $validated['encrypted_payload'] = Crypt::encryptString(json_encode($content, JSON_THROW_ON_ERROR));
+
+            if ($actionItem->created_by === null) {
+                $validated['created_by'] = $request->user()->id;
+            }
+        } elseif ($wasEncrypted) {
+            $validated['is_encrypted'] = false;
+            $validated['encrypted_payload'] = null;
+        }
+
         $this->assertDivisionScope($request->user(), $validated, $actionItem->meeting);
         $this->assertPicCanViewMeeting($validated['pic_id'] ?? null, $actionItem->meeting, $request->user());
         $status = isset($validated['status'])
@@ -142,6 +203,10 @@ class ActionItemController extends Controller
     {
         $this->authorize('update', $actionItem->meeting);
 
+        if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
+            abort(403, 'Tugas terenkripsi hanya dapat dihapus oleh PIC, pembuat, atau admin.');
+        }
+
         $meetingId = $actionItem->meeting_id;
         $actionItem->delete();
 
@@ -166,6 +231,7 @@ class ActionItemController extends Controller
             'status' => ['nullable', Rule::enum(ActionItemStatus::class)],
             'priority' => ['sometimes', Rule::enum(ActionItemPriority::class)],
             'notes' => ['nullable', 'string'],
+            'encrypt' => ['sometimes', 'boolean'],
         ]);
     }
 
@@ -298,6 +364,10 @@ class ActionItemController extends Controller
     ): RedirectResponse {
         $this->authorize('view', $actionItem->meeting);
 
+        if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
+            abort(403, 'Tugas terenkripsi hanya dapat diperbarui oleh PIC, pembuat, atau admin.');
+        }
+
         $validated = $request->validate([
             'status' => ['required', Rule::enum(ActionItemStatus::class)],
             'response_hours' => ['nullable', 'integer', 'in:1,4,24,48'],
@@ -346,6 +416,10 @@ class ActionItemController extends Controller
     ): RedirectResponse {
         $this->authorize('view', $actionItem->meeting);
 
+        if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
+            abort(403, 'Tugas terenkripsi hanya dapat direspons oleh PIC, pembuat, atau admin.');
+        }
+
         $isMine = $actionItem->pic_id === $request->user()->id;
         $actionItem->loadMissing('meeting');
 
@@ -393,20 +467,27 @@ class ActionItemController extends Controller
             $actionItem->update(['first_responded_at' => now()]);
         }
 
-        $actionItem->loadMissing(['meeting', 'pic']);
+        $actionItem->loadMissing(['meeting', 'pic', 'creator']);
 
-        $recipientUsers = $recipients->resolve($actionItem->meeting, $request->user());
+        if ($actionItem->is_encrypted) {
+            $recipientUsers = collect([$actionItem->pic, $actionItem->creator])
+                ->filter()
+                ->unique('id');
+        } else {
+            $recipientUsers = $recipients->resolve($actionItem->meeting, $request->user());
 
-        if (
-            $actionItem->pic
-            && $actionItem->pic->id !== $request->user()->id
-            && Meeting::query()->visibleTo($actionItem->pic)->whereKey($actionItem->meeting_id)->exists()
-        ) {
-            $recipientUsers = $recipientUsers->push($actionItem->pic);
+            if (
+                $actionItem->pic
+                && $actionItem->pic->id !== $request->user()->id
+                && Meeting::query()->visibleTo($actionItem->pic)->whereKey($actionItem->meeting_id)->exists()
+            ) {
+                $recipientUsers = $recipientUsers->push($actionItem->pic);
+            }
         }
 
         $recipientUsers
             ->unique('id')
+            ->reject(fn (User $user) => $user->is($request->user()))
             ->each(fn (User $user) => $user->notify(new ActionItemResponseNotification($actionItem, $feedback, $request->user())));
 
         $audit->log(

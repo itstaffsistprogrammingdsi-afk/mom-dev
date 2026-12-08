@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\ActionItem;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -44,7 +45,7 @@ class ActionItemDueSoonNotification extends Notification implements ShouldQueueA
 
         return [
             'title' => 'Pengingat action item',
-            'message' => "Tugas \"{$this->actionItem->title}\" {$label}.",
+            'message' => "Tugas \"{$this->actionItem->titleFor($notifiable instanceof User ? $notifiable : null)}\" {$label}.",
             'url' => route('action-items.index'),
             'type' => 'action_item.reminder',
             'action_item_id' => $this->actionItem->id,
@@ -60,10 +61,12 @@ class ActionItemDueSoonNotification extends Notification implements ShouldQueueA
             default => 'akan jatuh tempo besok',
         };
 
+        $title = $this->actionItem->titleFor($notifiable instanceof User ? $notifiable : null);
+
         return (new MailMessage)
-            ->subject('Pengingat: '.$this->actionItem->title)
+            ->subject('Pengingat: '.$title)
             ->greeting('Halo '.$notifiable->name.',')
-            ->line("Tugas \"{$this->actionItem->title}\" {$label}.")
+            ->line("Tugas \"{$title}\" {$label}.")
             ->line('Tenggat: '.($this->actionItem->due_date?->format('d M Y') ?? '-'))
             ->action('Buka action item', route('action-items.index'));
     }

@@ -188,7 +188,7 @@ class MeetingExportService
 
             foreach ($meeting->actionItems as $item) {
                 $row = $taskTable->addRow();
-                $row->addCell(3000)->addText($this->esc($item->title), ['size' => 8]);
+                $row->addCell(3000)->addText($this->esc($item->titleFor(auth()->user())), ['size' => 8]);
                 $row->addCell(1600)->addText($this->esc($item->pic?->name ?? $item->pic_name ?? '-'), ['size' => 8]);
                 $row->addCell(1400)->addText($this->esc($item->division?->name ?? '-'), ['size' => 8]);
                 $row->addCell(1200)->addText($this->esc($item->due_date?->format('d M Y') ?? '-'), ['size' => 8]);
@@ -352,14 +352,14 @@ class MeetingExportService
             foreach ($meeting->actionItems as $item) {
                 $row = $taskTable->addRow();
                 $values = [
-                    $item->title,
-                    $item->description ?? '-',
-                    $item->title,
+                    $item->titleFor(auth()->user()),
+                    $item->descriptionFor(auth()->user()) ?? '-',
+                    $item->titleFor(auth()->user()),
                     $item->priority?->label() ?? '-',
                     $item->division?->name ?? '-',
                     $item->pic?->name ?? $item->pic_name ?? '-',
                     $item->due_date?->format('d M Y') ?? '-',
-                    $item->notes ?? $item->status?->label() ?? '-',
+                    $item->notesFor(auth()->user()) ?? $item->status?->label() ?? '-',
                 ];
 
                 foreach ($values as $index => $value) {

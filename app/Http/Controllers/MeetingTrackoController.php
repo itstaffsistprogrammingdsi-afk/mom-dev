@@ -299,7 +299,7 @@ class MeetingTrackoController extends Controller
     private function seedSyncItems(Meeting $meeting): void
     {
         $meeting->loadMissing([
-            'actionItems:id,meeting_id,title,status,pic_id,pic_name,division_id,due_date',
+            'actionItems:id,meeting_id,title,status,is_encrypted,pic_id,pic_name,division_id,due_date',
             'actionItems.pic:id,name',
             'actionItems.division:id,name',
             'attachments:id,meeting_id,kind,disk,path,url,original_name,mime_type,size',
@@ -310,14 +310,16 @@ class MeetingTrackoController extends Controller
             ->values();
 
         foreach ($actionItems as $actionItem) {
+            $encrypted = (bool) $actionItem->is_encrypted;
+
             MeetingTrackoTask::query()->updateOrCreate(
                 ['action_item_id' => $actionItem->id],
                 [
                     'meeting_id' => $meeting->id,
-                    'title' => $this->taskTitle($actionItem),
-                    'status' => 'pending',
+                    'title' => $encrypted ? ActionItem::MASKED_TITLE : $this->taskTitle($actionItem),
+                    'status' => $encrypted ? 'skipped' : 'pending',
                     'tracko_task_id' => null,
-                    'error' => null,
+                    'error' => $encrypted ? 'Tugas terenkripsi tidak dikirim ke Tracko.' : null,
                     'synced_at' => null,
                 ],
             );
@@ -389,6 +391,10 @@ class MeetingTrackoController extends Controller
 
     private function taskTitle(ActionItem $actionItem): string
     {
+        if ($actionItem->is_encrypted) {
+            return ActionItem::MASKED_TITLE;
+        }
+
         $owner = $actionItem->pic?->name ?? $actionItem->pic_name ?? $actionItem->division?->name;
         $parts = array_values(array_filter([
             $actionItem->title,
