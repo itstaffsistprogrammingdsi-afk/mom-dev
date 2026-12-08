@@ -314,7 +314,7 @@ function sanitizeColwidth(value: unknown): number[] | undefined {
 }
 
 function safeLinkHref(value: unknown): string | null {
-    if (typeof value !== 'string') {
+    if (typeof value !== 'string' || value.includes('\\')) {
         return null;
     }
 
@@ -338,7 +338,7 @@ function safeLinkHref(value: unknown): string | null {
 }
 
 function safeImageSrc(value: unknown): string | null {
-    if (typeof value !== 'string') {
+    if (typeof value !== 'string' || value.includes('\\')) {
         return null;
     }
 

@@ -247,6 +247,7 @@ class MeetingEncryptionTest extends TestCase
         $creator = User::factory()->create(['role' => 'notulis']);
         $meeting = $this->encryptedMeeting($creator);
         $newMaterial = $this->material();
+        $newMaterial['current_wrapped_key'] = $meeting->getRawOriginal('e2e_wrapped_key');
 
         $this->actingAs($creator)
             ->patch(route('meetings.encryption.password', $meeting), $newMaterial)
@@ -272,8 +273,11 @@ class MeetingEncryptionTest extends TestCase
             'status' => MeetingStatus::Draft->value,
         ]);
 
+        $material = $this->material();
+        $material['current_wrapped_key'] = base64_encode(random_bytes(60));
+
         $this->actingAs($creator)
-            ->patch(route('meetings.encryption.password', $meeting), $this->material())
+            ->patch(route('meetings.encryption.password', $meeting), $material)
             ->assertStatus(422);
     }
 
@@ -282,10 +286,53 @@ class MeetingEncryptionTest extends TestCase
         $creator = User::factory()->create(['role' => 'notulis']);
         $outsider = User::factory()->create(['role' => 'member']);
         $meeting = $this->encryptedMeeting($creator);
+        $material = $this->material();
+        $material['current_wrapped_key'] = $meeting->getRawOriginal('e2e_wrapped_key');
 
         $this->actingAs($outsider)
-            ->patch(route('meetings.encryption.password', $meeting), $this->material())
+            ->patch(route('meetings.encryption.password', $meeting), $material)
             ->assertForbidden();
+    }
+
+    public function test_another_editor_cannot_change_encryption_password(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $editor = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $material = $this->material();
+        $material['current_wrapped_key'] = $meeting->getRawOriginal('e2e_wrapped_key');
+
+        $this->actingAs($editor)
+            ->patch(route('meetings.encryption.password', $meeting), $material)
+            ->assertForbidden();
+    }
+
+    public function test_password_change_rejects_stale_wrapped_key(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $original = $meeting->getRawOriginal('e2e_wrapped_key');
+        $material = $this->material();
+        $material['current_wrapped_key'] = base64_encode(random_bytes(60));
+
+        $this->actingAs($creator)
+            ->patch(route('meetings.encryption.password', $meeting), $material)
+            ->assertSessionHasErrors('current_wrapped_key');
+
+        $this->assertSame($original, $meeting->fresh()->getRawOriginal('e2e_wrapped_key'));
+    }
+
+    public function test_password_change_rejects_invalid_key_material(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $meeting = $this->encryptedMeeting($creator);
+        $material = $this->material();
+        $material['current_wrapped_key'] = $meeting->getRawOriginal('e2e_wrapped_key');
+        $material['wrapped_key'] = 'short';
+
+        $this->actingAs($creator)
+            ->patch(route('meetings.encryption.password', $meeting), $material)
+            ->assertSessionHasErrors('wrapped_key');
     }
 
     public function test_unlock_is_recorded_in_audit(): void

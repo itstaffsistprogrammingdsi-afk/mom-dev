@@ -250,7 +250,11 @@ function openUnlock() {
     unlockOpen.value = true;
 }
 
+let hydrateRequestId = 0;
+
 async function hydrateEncryptedContent() {
+    const requestId = ++hydrateRequestId;
+
     if (!cryptoAvailable) {
         unlockError.value = t('encryption.browserUnsupported');
 
@@ -278,9 +282,20 @@ async function hydrateEncryptedContent() {
     }
 
     try {
-        decryptedContent.value = sanitizeE2eContent(await decryptContent(dek, wrapper.value));
+        const content = sanitizeE2eContent(await decryptContent(dek, wrapper.value));
+
+        if (requestId !== hydrateRequestId) {
+            return;
+        }
+
+        decryptedContent.value = content;
         void notifyEncryptionUnlocked(props.meeting.id);
     } catch {
+        if (requestId !== hydrateRequestId) {
+            return;
+        }
+
+        clearDek(user.value.id, props.meeting.id);
         unlockError.value = t('encryption.invalidData');
     }
 }
@@ -290,6 +305,16 @@ function handleUnlocked(content: JSONContent) {
     unlockOpen.value = false;
     unlockError.value = '';
 }
+
+watch(wrapper, () => {
+    if (!isEncrypted.value) {
+        return;
+    }
+
+    decryptedContent.value = null;
+    unlockError.value = '';
+    void hydrateEncryptedContent();
+});
 
 function handleDocumentWideEscape(event: KeyboardEvent) {
     if (event.key === 'Escape' && documentWide.value) {
@@ -2015,7 +2040,7 @@ function restoreVersion(version: Version) {
                                                 {{ t('meetings.show.responses', { n: task.feedback?.length ?? 0 }) }}
                                             </Button>
                                             <TrackoAssignButton
-                                                v-if="canManage && props.meeting.confidentiality !== 'secret' && !task.is_encrypted"
+                                                v-if="canManage && !isEncrypted && props.meeting.confidentiality !== 'secret' && !task.is_encrypted"
                                                 :task="task"
                                             />
                                             <template v-if="canEditTask(task)">

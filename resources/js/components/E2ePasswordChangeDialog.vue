@@ -32,6 +32,7 @@ const submitting = ref(false);
 const hasCachedKey = ref(false);
 
 const form = useForm({
+    current_wrapped_key: '',
     wrapped_key: '',
     kdf_salt: '',
     kdf_iterations: 310000,
@@ -52,6 +53,7 @@ watch(
         confirm.value = '';
         error.value = '';
         hasCachedKey.value = getDek(page.props.auth.user.id, props.meetingId) !== null;
+        form.current_wrapped_key = props.encryption.wrapped_key;
         form.clearErrors();
     },
 );

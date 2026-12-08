@@ -329,7 +329,7 @@ class MeetingController extends Controller
             'signatures' => $signatures,
             'can' => [
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
-                'changeEncryptionPassword' => $meeting->isE2eEncrypted() && $request->user()->can('update', $meeting),
+                'changeEncryptionPassword' => $request->user()->can('changeEncryptionPassword', $meeting),
             ],
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),

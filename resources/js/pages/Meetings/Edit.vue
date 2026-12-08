@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, encryptContent, isE2eWrapper, isCryptoAvailable, notifyEncryptionUnlocked } from '@/lib/e2e';
-import { getDek } from '@/lib/e2e-key-store';
+import { clearDek, getDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
@@ -267,6 +267,7 @@ async function hydrateFromCache() {
         applyDecryptedContent(sanitizeE2eContent(await decryptContent(dek, wrapper.value)));
         void notifyEncryptionUnlocked(props.meeting.id);
     } catch {
+        clearDek(user.value.id, props.meeting.id);
         unlockError.value = t('encryption.invalidData');
         unlockOpen.value = true;
     }

@@ -103,6 +103,26 @@ test('sanitizer keeps safe links and drops external images', () => {
     assert.equal(nodes.some((node) => node.type === 'script'), false);
 });
 
+test('sanitizer rejects backslash path bypass for links and images', () => {
+    const sanitized = sanitizeE2eContent({
+        type: 'doc',
+        content: [
+            {
+                type: 'paragraph',
+                content: [{
+                    type: 'text',
+                    text: 'Klik',
+                    marks: [{ type: 'link', attrs: { href: '/\\evil.example/phish' } }],
+                }],
+            },
+            { type: 'image', attrs: { src: '/\\evil.example/track.png', alt: 'x' } },
+        ],
+    });
+
+    assert.equal(sanitized.content?.[0]?.content?.[0]?.marks, undefined);
+    assert.equal(sanitized.content?.some((node) => node.type === 'image'), false);
+});
+
 test('sanitizer preserves table widths and mention attributes', () => {
     const sanitized = sanitizeE2eContent({
         type: 'doc',

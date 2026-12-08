@@ -94,6 +94,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('meetings.share');
 
     Route::patch('notulen/{meeting}/password-dokumen', [MeetingEncryptionController::class, 'updatePassword'])
+        ->middleware('throttle:10,1')
         ->name('meetings.encryption.password');
     Route::post('notulen/{meeting}/enkripsi-dibuka', [MeetingEncryptionController::class, 'unlocked'])
         ->middleware('throttle:30,1')

@@ -111,6 +111,12 @@ class MeetingPolicy
             || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
     }
 
+    public function changeEncryptionPassword(User $user, Meeting $meeting): bool
+    {
+        return $this->update($user, $meeting)
+            && ($user->isAdmin() || $meeting->created_by === $user->id);
+    }
+
     public function changeConfidentiality(User $user, Meeting $meeting): bool
     {
         return $this->view($user, $meeting)

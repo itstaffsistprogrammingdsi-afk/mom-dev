@@ -110,6 +110,64 @@ try {
     await page.locator('[role="dialog"]').waitFor({ state: 'visible' });
     assert((await page.getByText(/Lampirkan salinan PDF|Attach a PDF copy/i).count()) === 0, 'PDF share option must be hidden.');
     console.log('restricted actions hidden: ok');
+    await page.keyboard.press('Escape');
+
+    const secondMarker = `RESTORE-${Date.now()}`;
+
+    await page.getByRole('button', { name: /Finalize minutes|Finalkan notulen/i }).first().click();
+    const finalizeDialog = page.locator('[role="dialog"]');
+    await finalizeDialog.waitFor({ state: 'visible' });
+    await finalizeDialog.getByRole('button', { name: /Finalize minutes|Finalkan notulen/i }).click();
+    await page.waitForResponse(
+        (response) => response.url().includes(`/notulen/${meetingId}/finalkan`) && response.request().method() === 'POST',
+        { timeout: 20000 },
+    );
+    await page.waitForLoadState('networkidle');
+
+    await page.goto(`${base}/notulen/${meetingId}/sunting`, { waitUntil: 'networkidle' });
+    await page.locator('[role="dialog"]').waitFor({ state: 'visible' });
+    await unlock(newPassword);
+    await page.waitForSelector('.ProseMirror');
+    await page.waitForTimeout(1200);
+    await page.locator('.ProseMirror').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type(` ${secondMarker}`);
+    await page.locator('button[type="submit"]').first().click();
+    await page.waitForResponse(
+        (response) => response.url() === `${base}/notulen/${meetingId}` && response.request().method() === 'PATCH',
+        { timeout: 20000 },
+    );
+    await page.waitForURL(new RegExp(`/notulen/${meetingId}$`), { timeout: 20000 });
+    await page.waitForLoadState('networkidle');
+    await page.waitForSelector('.ProseMirror');
+    assert((await page.locator('.ProseMirror').innerText()).includes(secondMarker), 'Second marker not saved before restore.');
+
+    const restoreButtons = page.getByRole('button', { name: /Pulihkan|Restore/i });
+    assert((await restoreButtons.count()) >= 2, 'Expected at least two versions to restore.');
+    await restoreButtons.nth(1).click();
+    const restoreDialog = page.locator('[role="dialog"]');
+    await restoreDialog.waitFor({ state: 'visible' });
+    await restoreDialog.getByRole('button', { name: /Pulihkan versi|Restore version/i }).click();
+    await page.waitForResponse(
+        (response) => response.url().includes('/pulihkan') && response.request().method() === 'POST',
+        { timeout: 20000 },
+    );
+    await page.waitForLoadState('networkidle');
+
+    await page.waitForFunction(
+        ({ firstMarker, secondMarker }) => {
+            const content = document.querySelector('.ProseMirror')?.textContent ?? '';
+
+            return content.includes(firstMarker) && !content.includes(secondMarker);
+        },
+        { firstMarker: marker, secondMarker },
+        { timeout: 20000 },
+    );
+
+    const restoredText = await page.locator('.ProseMirror').innerText();
+    assert(restoredText.includes(marker), 'Restored content must contain the finalized marker.');
+    assert(!restoredText.includes(secondMarker), 'Restored content must not keep the pre-restore stale plaintext.');
+    console.log('restore re-decrypts content: ok');
 
     console.log('smoke encryption: PASS');
 } finally {

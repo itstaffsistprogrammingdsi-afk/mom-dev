@@ -8,6 +8,7 @@ use App\Services\E2ePayloadValidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class MeetingEncryptionController extends Controller
 {
@@ -17,16 +18,23 @@ class MeetingEncryptionController extends Controller
         E2ePayloadValidator $validator,
         AuditLogger $audit,
     ): RedirectResponse {
-        $this->authorize('update', $meeting);
+        $this->authorize('changeEncryptionPassword', $meeting);
 
         abort_unless($meeting->isE2eEncrypted(), 422, 'Dokumen ini tidak terenkripsi.');
 
         $validated = $request->validate([
+            'current_wrapped_key' => ['required', 'string'],
             'wrapped_key' => ['required', 'string'],
             'kdf_salt' => ['required', 'string'],
             'kdf_iterations' => ['required', 'integer', 'between:100000,1000000'],
             'version' => ['required', 'integer', 'in:1'],
         ]);
+
+        if (! hash_equals((string) $meeting->e2e_wrapped_key, $validated['current_wrapped_key'])) {
+            throw ValidationException::withMessages([
+                'current_wrapped_key' => 'Password dokumen sudah berubah. Muat ulang halaman lalu coba lagi.',
+            ]);
+        }
 
         $material = $validator->validateKeyMaterial($validated, '');
 
