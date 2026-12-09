@@ -562,7 +562,25 @@
     },
     "tasks": {
         "title": "Tindak lanjut",
-        "description": "Pantau tugas dari seluruh dokumen yang dapat Anda akses.",
+        "description": "Pantau tugas yang menjadi tanggung jawab Anda.",
+        "scope": {
+            "aria": "Cakupan tindak lanjut",
+            "mine": "Tugas saya",
+            "all": "Semua tugas",
+            "mineDescription": "Tugas yang PIC-nya Anda. Pilih Semua tugas untuk melihat tugas dari seluruh dokumen yang dapat Anda akses.",
+            "allDescription": "Semua tugas dari dokumen yang dapat Anda akses, termasuk tugas yang PIC-nya orang lain.",
+            "mineEmptyTitle": "Belum ada tugas untuk Anda",
+            "mineEmptyBody": "Tugas yang PIC-nya akun Anda akan muncul di sini. Jika PIC masih berupa nama teks, tautkan ke akun pengguna lewat Semua tugas.",
+            "viewAll": "Lihat semua tugas",
+            "unlinkedNotice": "{n} tugas punya PIC berupa nama teks dan belum tertaut ke akun. Tugas tersebut belum masuk ke Tugas saya. Minta pembuat dokumen menautkan PIC ke akun lewat Semua tugas."
+        },
+        "linkPic": {
+            "title": "Tautkan PIC ke akun",
+            "description": "PIC saat ini hanya berupa nama teks: {name}. Pilih akun pengguna agar tugas masuk ke Tugas saya dan notifikasi berjalan.",
+            "user": "Akun pengguna",
+            "placeholder": "Pilih pengguna",
+            "submit": "Tautkan PIC"
+        },
         "encryptLabel": "Enkripsi tugas ini",
         "encryptHint": "Judul, deskripsi, dan catatan hanya dapat dibuka oleh PIC, pembuat tugas, dan admin. Tugas terenkripsi tidak dapat dikirim ke Tracko.",
         "encryptedTitle": "Tugas terenkripsi",
@@ -573,7 +591,7 @@
         "stats": {
             "total": "Total tugas",
             "open": "Terbuka",
-            "overdue": "Terlambat",
+            "overdue": "Tenggat lewat",
             "done": "Selesai"
         },
         "searchPlaceholder": "Cari judul tugas",
@@ -584,7 +602,7 @@
         "due": "Tenggat",
         "pic": "PIC",
         "owner": "Owner",
-        "response": "Respons",
+        "response": "Respons PIC",
         "status": "Status",
         "notulen": "Notulen",
         "selectAll": "Pilih semua tugas",
@@ -620,20 +638,22 @@
             "selectTask": "Pilih {title}",
             "task": "Tugas",
             "minutes": "Notulen",
-            "responseTime": "Response time",
-            "noResponse": "Belum ada",
-            "responseDue": "Batas",
+            "responseTime": "Respons PIC",
+            "noResponse": "PIC belum respons",
+            "responseDue": "Batas PIC",
             "statusAria": "Status tugas",
             "noDivision": "Tanpa divisi",
             "noOwner": "Belum ada owner",
-            "responses": "{n} respons"
+            "responses": "{n} balasan",
+            "picUnlinked": "PIC belum tertaut",
+            "linkPic": "Tautkan PIC"
         },
         "card": {
             "picOwner": "PIC / owner",
             "due": "Tenggat",
-            "responseTime": "Response time",
-            "noResponse": "Belum ada",
-            "responseDue": "Batas"
+            "responseTime": "Respons PIC",
+            "noResponse": "PIC belum respons",
+            "responseDue": "Batas PIC"
         },
         "showing": "Menampilkan {from}–{to} dari {total} tugas",
         "overdueBadge": "Terlambat {value}",
@@ -643,8 +663,8 @@
             "owner": "Owner",
             "owned": "Sudah ada",
             "unowned": "Belum ada",
-            "responseTime": "Response time",
-            "responseDue": "Batas respons",
+            "responseTime": "Waktu respons PIC",
+            "responseDue": "Batas respons PIC",
             "overdue": "Terlambat",
             "overdueWarning": "Batas respons sudah lewat {hours}. Segera berikan respons.",
             "historyTitle": "Riwayat respons",

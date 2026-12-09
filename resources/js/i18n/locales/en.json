@@ -562,7 +562,25 @@
     },
     "tasks": {
         "title": "Follow-ups",
-        "description": "Track tasks from every document you can access.",
+        "description": "Track tasks assigned to you.",
+        "scope": {
+            "aria": "Follow-up scope",
+            "mine": "My tasks",
+            "all": "All tasks",
+            "mineDescription": "Tasks where you are the PIC. Choose All tasks to see tasks from every document you can access.",
+            "allDescription": "All tasks from documents you can access, including tasks owned by other people.",
+            "mineEmptyTitle": "No tasks assigned to you",
+            "mineEmptyBody": "Tasks where your account is the PIC will appear here. If a PIC is still plain text, link it to a user account from All tasks.",
+            "viewAll": "View all tasks",
+            "unlinkedNotice": "{n} tasks have a plain-text PIC and are not linked to an account yet. They are not included in My tasks. Ask the document creator to link the PIC to an account from All tasks."
+        },
+        "linkPic": {
+            "title": "Link PIC to account",
+            "description": "The current PIC is plain text: {name}. Choose a user account so the task appears in My tasks and notifications work.",
+            "user": "User account",
+            "placeholder": "Choose a user",
+            "submit": "Link PIC"
+        },
         "encryptLabel": "Encrypt this task",
         "encryptHint": "Title, description, and notes can only be opened by the PIC, task creator, and admins. Encrypted tasks cannot be pushed to Tracko.",
         "encryptedTitle": "Encrypted task",
@@ -573,7 +591,7 @@
         "stats": {
             "total": "Total tasks",
             "open": "Open",
-            "overdue": "Overdue",
+            "overdue": "Past due",
             "done": "Done"
         },
         "searchPlaceholder": "Search task title",
@@ -584,7 +602,7 @@
         "due": "Due",
         "pic": "Owner",
         "owner": "Owner",
-        "response": "Response",
+        "response": "PIC response",
         "status": "Status",
         "notulen": "Minutes",
         "selectAll": "Select all tasks",
@@ -620,20 +638,22 @@
             "selectTask": "Select {title}",
             "task": "Task",
             "minutes": "Minutes",
-            "responseTime": "Response time",
-            "noResponse": "None yet",
-            "responseDue": "Due",
+            "responseTime": "PIC response",
+            "noResponse": "PIC hasn't responded",
+            "responseDue": "PIC due",
             "statusAria": "Task status",
             "noDivision": "No division",
             "noOwner": "No owner yet",
-            "responses": "{n} responses"
+            "responses": "{n} replies",
+            "picUnlinked": "PIC not linked",
+            "linkPic": "Link PIC"
         },
         "card": {
             "picOwner": "PIC / owner",
             "due": "Due",
-            "responseTime": "Response time",
-            "noResponse": "None yet",
-            "responseDue": "Due"
+            "responseTime": "PIC response",
+            "noResponse": "PIC hasn't responded",
+            "responseDue": "PIC due"
         },
         "showing": "Showing {from}–{to} of {total} tasks",
         "overdueBadge": "{value} overdue",
@@ -643,8 +663,8 @@
             "owner": "Owner",
             "owned": "Assigned",
             "unowned": "Unassigned",
-            "responseTime": "Response time",
-            "responseDue": "Response due",
+            "responseTime": "PIC response time",
+            "responseDue": "PIC response due",
             "overdue": "Overdue",
             "overdueWarning": "The response limit passed {hours} ago. Please respond soon.",
             "historyTitle": "Response history",

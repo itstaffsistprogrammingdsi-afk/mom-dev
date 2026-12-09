@@ -210,6 +210,7 @@ export interface ActionItem {
     source: string;
     completed_at: string | null;
     meeting?: { id: number; title: string; scheduled_at?: string | null; confidentiality?: string | null } | null;
+    pic_id?: number | null;
     pic?: { id: number; name: string; job_title?: string | null; role?: UserRole } | null;
     pic_name: string | null;
     division?: Division | null;

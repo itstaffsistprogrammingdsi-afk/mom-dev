@@ -10,6 +10,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import TrackoAssignButton from '@/components/TrackoAssignButton.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -17,8 +18,8 @@ import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { actionPriorityLabels, actionStatusLabels, formatDate, formatDateTime } from '@/lib/labels';
 import { type ActionItem, type BreadcrumbItem, type Division, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { AlertTriangle, ListChecks, Lock, MessageSquare, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { AlertTriangle, ListChecks, Lock, MessageSquare, RotateCcw, Search, SlidersHorizontal, UserPlus, X } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -36,6 +37,7 @@ const props = defineProps<{
     view?: 'list' | 'board';
     filters: Record<string, string | null>;
     stats: { total: number; open: number; overdue: number; done: number };
+    scopeCounts: { mine: number; all: number; unlinked: number };
     users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
     canUpdate: boolean;
@@ -54,6 +56,27 @@ const filters = reactive({
     overdue: props.filters.overdue ?? '',
     owner: props.filters.owner ?? '',
 });
+const scope = ref(props.filters.scope === 'mine' ? 'mine' : 'all');
+const scopeTabs = computed(() => [
+    {
+        value: 'all',
+        label: t('tasks.scope.all'),
+        count: props.scopeCounts.all,
+        description: t('tasks.scope.allDescription'),
+    },
+    {
+        value: 'mine',
+        label: t('tasks.scope.mine'),
+        count: props.scopeCounts.mine,
+        description: t('tasks.scope.mineDescription'),
+    },
+]);
+const activeScope = computed(() => scopeTabs.value.find((tab) => tab.value === scope.value) ?? scopeTabs.value[0]);
+const emptyCopy = computed(() =>
+    scope.value === 'mine'
+        ? { title: t('tasks.scope.mineEmptyTitle'), body: t('tasks.scope.mineEmptyBody') }
+        : { title: t('tasks.emptyTitle'), body: t('tasks.emptyBody') },
+);
 
 const feedbackTaskId = ref<number | null>(null);
 const isLoading = ref(false);
@@ -134,12 +157,21 @@ function applyFilters() {
     showFilters.value = false;
     selectedIds.value = [];
     isLoading.value = true;
-    router.get(route('action-items.index'), { ...filters, view: props.view ?? 'list' }, {
+    router.get(route('action-items.index'), { ...filters, scope: scope.value, view: props.view ?? 'list' }, {
         preserveState: true,
         replace: true,
-        only: ['items', 'board', 'view', 'filters', 'stats'],
+        only: ['items', 'board', 'view', 'filters', 'stats', 'scopeCounts'],
         onFinish: () => (isLoading.value = false),
     });
+}
+
+function setScope(value: string) {
+    if (scope.value === value) {
+        return;
+    }
+
+    scope.value = value;
+    applyFilters();
 }
 
 function resetFilters() {
@@ -150,10 +182,10 @@ function resetFilters() {
 
 function switchView(view: 'list' | 'board') {
     selectedIds.value = [];
-    router.get(route('action-items.index'), { ...filters, view }, {
+    router.get(route('action-items.index'), { ...filters, scope: scope.value, view }, {
         preserveState: true,
         replace: true,
-        only: ['items', 'board', 'view', 'filters', 'stats'],
+        only: ['items', 'board', 'view', 'filters', 'stats', 'scopeCounts'],
     });
 }
 
@@ -172,6 +204,31 @@ function updateStatus(task: ActionItem, status: string | number) {
     }
 
     router.patch(route('action-items.status', task.id), { status: String(status) }, { preserveScroll: true });
+}
+
+const linkPicOpen = ref(false);
+const linkPicTask = ref<ActionItem | null>(null);
+const linkPicForm = useForm({ pic_id: '' });
+
+function openLinkPic(task: ActionItem) {
+    linkPicTask.value = task;
+    linkPicForm.reset();
+    linkPicForm.clearErrors();
+    linkPicOpen.value = true;
+}
+
+function submitLinkPic() {
+    if (!linkPicTask.value) {
+        return;
+    }
+
+    linkPicForm.patch(route('action-items.pic', linkPicTask.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            linkPicOpen.value = false;
+            linkPicForm.reset();
+        },
+    });
 }
 
 function canEdit(task: ActionItem) {
@@ -202,7 +259,7 @@ function overdueText(hours?: number | null): string {
 
     <AppLayout :breadcrumbs="breadcrumbs">
         <div class="flex flex-col gap-section p-page pb-24 lg:p-page-lg">
-            <PageHeader :title="t('tasks.title')" :description="t('tasks.description')">
+            <PageHeader :title="t('tasks.title')" :description="activeScope.description">
                 <template #actions>
                     <div class="inline-flex rounded-lg border border-border bg-surface p-1">
                         <Button
@@ -224,6 +281,36 @@ function overdueText(hours?: number | null): string {
                     </div>
                 </template>
             </PageHeader>
+
+            <div class="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1" role="tablist" :aria-label="t('tasks.scope.aria')">
+                <button
+                    v-for="tab in scopeTabs"
+                    :key="tab.value"
+                    type="button"
+                    role="tab"
+                    :aria-selected="scope === tab.value"
+                    class="inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-sm font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:px-3"
+                    :class="
+                        scope === tab.value
+                            ? 'bg-secondary text-secondary-foreground'
+                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    "
+                    @click="setScope(tab.value)"
+                >
+                    {{ tab.label }}
+                    <span class="rounded-md bg-background/60 px-1.5 py-0.5 text-[11px] tabular-nums">{{ tab.count }}</span>
+                </button>
+            </div>
+
+            <div
+                v-if="props.scopeCounts.unlinked > 0"
+                class="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3.5 text-sm text-warning-strong sm:flex-row sm:items-center sm:justify-between"
+            >
+                <p>{{ t('tasks.scope.unlinkedNotice', { n: props.scopeCounts.unlinked }) }}</p>
+                <Button v-if="scope !== 'all'" size="sm" variant="outline" @click="setScope('all')">
+                    {{ t('tasks.scope.viewAll') }}
+                </Button>
+            </div>
 
             <StatStrip
                 :items="[
@@ -360,11 +447,12 @@ function overdueText(hours?: number | null): string {
             <EmptyState
                 v-if="(props.view ?? 'list') !== 'board' && props.items.data.length === 0"
                 :icon="ListChecks"
-                :title="t('tasks.emptyTitle')"
-                :description="t('tasks.emptyBody')"
+                :title="emptyCopy.title"
+                :description="emptyCopy.body"
             >
                 <div class="flex flex-wrap justify-center gap-2">
                     <Button variant="outline" @click="resetFilters">{{ t('tasks.emptyReset') }}</Button>
+                    <Button v-if="scope === 'mine'" variant="outline" @click="setScope('all')">{{ t('tasks.scope.viewAll') }}</Button>
                     <Button as-child>
                         <Link :href="route('meetings.index')">{{ t('tasks.emptyOpen') }}</Link>
                     </Button>
@@ -442,7 +530,20 @@ function overdueText(hours?: number | null): string {
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         <span>{{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}</span>
                                         <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
+                                        <Badge v-if="!task.pic_id && task.pic_name" variant="warning">
+                                            {{ t('tasks.table.picUnlinked') }}
+                                        </Badge>
                                     </div>
+                                    <Button
+                                        v-if="!task.pic_id && task.pic_name && props.canUpdate"
+                                        size="sm"
+                                        variant="outline"
+                                        class="mt-1 h-7 px-2 text-xs"
+                                        @click="openLinkPic(task)"
+                                    >
+                                        <UserPlus class="size-3.5" aria-hidden="true" />
+                                        {{ t('tasks.table.linkPic') }}
+                                    </Button>
                                 </td>
                                 <td class="p-3">
                                     <div class="space-y-1">
@@ -545,7 +646,20 @@ function overdueText(hours?: number | null): string {
                                         {{ task.pic?.name ?? task.pic_name ?? task.division?.name ?? t('tasks.table.noOwner') }}
                                     </p>
                                     <RoleBadge v-if="task.pic" :job-title="task.pic.job_title" :role="task.pic.role" />
+                                    <Badge v-if="!task.pic_id && task.pic_name" variant="warning">
+                                        {{ t('tasks.table.picUnlinked') }}
+                                    </Badge>
                                 </div>
+                                <Button
+                                    v-if="!task.pic_id && task.pic_name && props.canUpdate"
+                                    size="sm"
+                                    variant="outline"
+                                    class="mt-1 h-7 px-2 text-xs"
+                                    @click="openLinkPic(task)"
+                                >
+                                    <UserPlus class="size-3.5" aria-hidden="true" />
+                                    {{ t('tasks.table.linkPic') }}
+                                </Button>
                             </div>
                             <div>
                                 <p class="text-muted-foreground">{{ t('tasks.card.due') }}</p>
@@ -713,5 +827,37 @@ function overdueText(hours?: number | null): string {
                 }
             "
         />
+
+        <Dialog v-model:open="linkPicOpen">
+            <DialogContent class="sm:max-w-md">
+                <form class="space-y-4" @submit.prevent="submitLinkPic">
+                    <DialogHeader>
+                        <DialogTitle>{{ t('tasks.linkPic.title') }}</DialogTitle>
+                        <DialogDescription>
+                            {{ t('tasks.linkPic.description', { name: linkPicTask?.pic_name ?? '-' }) }}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div class="space-y-1.5">
+                        <Label for="link-pic-user">{{ t('tasks.linkPic.user') }}</Label>
+                        <Select id="link-pic-user" v-model="linkPicForm.pic_id">
+                            <option value="">{{ t('tasks.linkPic.placeholder') }}</option>
+                            <option v-for="user in props.users" :key="user.id" :value="String(user.id)">
+                                {{ user.name }}{{ user.job_title ? ` · ${user.job_title}` : '' }}
+                            </option>
+                        </Select>
+                        <p v-if="linkPicForm.errors.pic_id" class="text-xs font-medium text-destructive">{{ linkPicForm.errors.pic_id }}</p>
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" @click="linkPicOpen = false">{{ t('common.cancel') }}</Button>
+                        <Button type="submit" :loading="linkPicForm.processing" :disabled="!linkPicForm.pic_id">
+                            <UserPlus class="size-4" />
+                            {{ t('tasks.linkPic.submit') }}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     </AppLayout>
 </template>

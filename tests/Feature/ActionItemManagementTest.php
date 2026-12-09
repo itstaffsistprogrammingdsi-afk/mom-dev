@@ -7,6 +7,7 @@ use App\Enums\MeetingStatus;
 use App\Models\ActionItem;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Notifications\ActionItemAssignedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -276,5 +277,108 @@ class ActionItemManagementTest extends TestCase
                 ->has('items.data', 1)
                 ->where('items.data.0.id', $low->id)
             );
+    }
+
+    public function test_index_scope_mine_only_lists_tasks_assigned_to_user(): void
+    {
+        $viewer = User::factory()->create(['role' => 'member']);
+        $other = User::factory()->create(['role' => 'member']);
+        $meeting = Meeting::factory()->create([
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $mine = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => $viewer->id,
+            'pic_name' => $viewer->name,
+            'status' => 'new',
+        ]);
+        ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => $other->id,
+            'pic_name' => $other->name,
+            'status' => 'new',
+        ]);
+        ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => null,
+            'pic_name' => 'Wafiq',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($viewer)
+            ->get(route('action-items.index', ['scope' => 'mine']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ActionItems/Index')
+                ->has('items.data', 1)
+                ->where('items.data.0.id', $mine->id)
+                ->where('filters.scope', 'mine')
+                ->where('scopeCounts.mine', 1)
+                ->where('scopeCounts.all', 3)
+                ->where('scopeCounts.unlinked', 1)
+            );
+
+        $this->actingAs($viewer)
+            ->get(route('action-items.index', ['scope' => 'all']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('items.data', 3)
+                ->where('filters.scope', 'all')
+            );
+    }
+
+    public function test_authorized_user_can_link_plain_text_pic_to_account(): void
+    {
+        Notification::fake();
+
+        $owner = User::factory()->create(['role' => 'notulis']);
+        $pic = User::factory()->create(['role' => 'member']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $owner->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $item = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => null,
+            'pic_name' => 'Wafiq',
+            'status' => 'new',
+        ]);
+
+        $this->actingAs($owner)
+            ->patch(route('action-items.pic', $item), ['pic_id' => $pic->id])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $item->refresh();
+
+        $this->assertSame($pic->id, $item->pic_id);
+        $this->assertSame($pic->name, $item->pic_name);
+        Notification::assertSentTo($pic, ActionItemAssignedNotification::class);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'action_item.pic_linked',
+            'auditable_id' => $item->id,
+        ]);
+    }
+
+    public function test_member_cannot_link_pic_without_edit_access(): void
+    {
+        $owner = User::factory()->create(['role' => 'notulis']);
+        $member = User::factory()->create(['role' => 'member']);
+        $pic = User::factory()->create(['role' => 'member']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $owner->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $item = ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => null,
+            'pic_name' => 'Wafiq',
+        ]);
+
+        $this->actingAs($member)
+            ->patch(route('action-items.pic', $item), ['pic_id' => $pic->id])
+            ->assertForbidden();
     }
 }

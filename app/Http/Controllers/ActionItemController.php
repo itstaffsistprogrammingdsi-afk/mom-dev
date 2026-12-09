@@ -30,17 +30,21 @@ class ActionItemController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'status', 'priority', 'pic', 'division', 'overdue', 'owner']);
+        $filters = $request->only(['scope', 'search', 'status', 'priority', 'pic', 'division', 'overdue', 'owner']);
+        $scope = in_array($filters['scope'] ?? null, ['mine', 'all'], true) ? $filters['scope'] : 'all';
+        $filters['scope'] = $scope;
 
-        $query = ActionItem::query()
-            ->visibleTo($user)
+        $base = ActionItem::query()->visibleTo($user);
+        $scoped = (clone $base)->when($scope === 'mine', fn ($query) => $query->where('pic_id', $user->id));
+
+        $items = (clone $scoped)
             ->filter($filters)
             ->with(['meeting:id,title,scheduled_at,confidentiality', 'pic:id,name,job_title,role', 'division:id,name', 'feedback.user:id,name', 'statusChangedBy:id,name'])
             ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END")
             ->orderByRaw('due_date IS NULL')
-            ->orderBy('due_date');
-
-        $items = $query->paginate(20)->withQueryString();
+            ->orderBy('due_date')
+            ->paginate(20)
+            ->withQueryString();
 
         $items->through(function (ActionItem $item) use ($user) {
             if (! $item->isContentVisibleTo($user)) {
@@ -52,13 +56,18 @@ class ActionItemController extends Controller
 
         $done = ActionItemStatus::Done->value;
         $cancelled = ActionItemStatus::Cancelled->value;
-        $stats = ActionItem::query()
-            ->visibleTo($user)
+        $stats = (clone $scoped)
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw('COUNT(*) FILTER (WHERE status NOT IN (?, ?)) AS open', [$done, $cancelled])
             ->selectRaw('COUNT(*) FILTER (WHERE status NOT IN (?, ?) AND due_date < ?) AS overdue', [$done, $cancelled, today()->toDateString()])
             ->selectRaw('COUNT(*) FILTER (WHERE status = ?) AS done', [$done])
             ->first();
+
+        $scopeCounts = [
+            'mine' => (clone $base)->where('pic_id', $user->id)->count(),
+            'all' => (clone $base)->count(),
+            'unlinked' => (clone $base)->whereNull('pic_id')->whereNotNull('pic_name')->count(),
+        ];
 
         return Inertia::render('ActionItems/Index', [
             'items' => $items,
@@ -69,6 +78,7 @@ class ActionItemController extends Controller
                 'overdue' => (int) ($stats?->overdue ?? 0),
                 'done' => (int) ($stats?->done ?? 0),
             ],
+            'scopeCounts' => $scopeCounts,
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
             'canUpdate' => $user->canWriteMinutes(),
@@ -197,6 +207,48 @@ class ActionItemController extends Controller
         }
 
         return back()->with('success', 'Action item diperbarui.');
+    }
+
+    public function linkPic(Request $request, ActionItem $actionItem, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('update', $actionItem->meeting);
+
+        if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
+            abort(403, 'Tugas terenkripsi hanya dapat diubah oleh PIC, pembuat, atau admin.');
+        }
+
+        $validated = $request->validate([
+            'pic_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        $actionItem->loadMissing('meeting');
+        $this->assertPicCanViewMeeting((int) $validated['pic_id'], $actionItem->meeting, $request->user());
+
+        $pic = User::query()
+            ->whereKey($validated['pic_id'])
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $previousPic = $actionItem->pic_id;
+
+        $actionItem->update([
+            'pic_id' => $pic->id,
+            'pic_name' => $pic->name,
+        ]);
+
+        if ($actionItem->pic_id !== $previousPic) {
+            $this->notifyAssignee($actionItem);
+        }
+
+        $audit->log(
+            'action_item.pic_linked',
+            $actionItem,
+            'Menautkan PIC ke akun pengguna',
+            ['pic_id' => $pic->id],
+            $actionItem->meeting_id,
+        );
+
+        return back()->with('success', 'PIC berhasil ditautkan ke akun pengguna.');
     }
 
     public function destroy(Request $request, ActionItem $actionItem, AuditLogger $audit): RedirectResponse

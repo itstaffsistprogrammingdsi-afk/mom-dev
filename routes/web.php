@@ -152,6 +152,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notulen/{meeting}/tugas', [ActionItemController::class, 'store'])->name('action-items.store');
     Route::patch('tugas/{actionItem}', [ActionItemController::class, 'update'])->name('action-items.update');
     Route::delete('tugas/{actionItem}', [ActionItemController::class, 'destroy'])->name('action-items.destroy');
+    Route::patch('tugas/{actionItem}/pic', [ActionItemController::class, 'linkPic'])->name('action-items.pic');
     Route::patch('tugas/{actionItem}/status', [ActionItemController::class, 'updateStatus'])->name('action-items.status');
     Route::post('tugas/{actionItem}/feedback', [ActionItemController::class, 'storeFeedback'])->name('action-items.feedback.store');
     Route::get('tugas/{actionItem}/respons/{feedback}/foto', [ActionItemController::class, 'feedbackPhoto'])->name('action-items.feedback.photo');
