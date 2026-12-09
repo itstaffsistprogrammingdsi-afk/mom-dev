@@ -168,6 +168,8 @@ const props = defineProps<{
         update: boolean;
         finalize: boolean;
         generateAi?: boolean;
+        pushTracko?: boolean;
+        delete?: boolean;
         manage?: boolean;
         share?: boolean;
         signCreator?: boolean;
@@ -628,7 +630,7 @@ let trackoReloaded = false;
 
 const canPushTracko = computed(
     () =>
-        Boolean(props.can.finalize) &&
+        Boolean(props.can.pushTracko) &&
         !isEncrypted.value &&
         props.meeting.status !== 'locked' &&
         props.meeting.confidentiality !== 'secret' &&

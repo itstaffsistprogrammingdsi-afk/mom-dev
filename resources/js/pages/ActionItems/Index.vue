@@ -17,6 +17,7 @@ import { Select } from '@/components/ui/select';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { actionPriorityLabels, actionStatusLabels, formatDate, formatDateTime } from '@/lib/labels';
+import { can } from '@/lib/permissions';
 import { type ActionItem, type BreadcrumbItem, type Division, type SharedData } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { AlertTriangle, ListChecks, Lock, MessageSquare, RotateCcw, Search, SlidersHorizontal, UserPlus, X } from 'lucide-vue-next';
@@ -45,6 +46,7 @@ const props = defineProps<{
 
 const page = usePage<SharedData>();
 const { t } = useI18n();
+const canAssign = computed(() => can(page.props.auth.user?.permissions, 'tasks.assign_all') || can(page.props.auth.user?.permissions, 'tasks.assign_division'));
 const breadcrumbs = computed<BreadcrumbItem[]>(() => [{ title: t('nav.tasks'), href: '/tugas' }]);
 
 const filters = reactive({
@@ -391,7 +393,7 @@ function overdueText(hours?: number | null): string {
                             </Select>
                         </div>
 
-                        <div class="space-y-1.5">
+                        <div v-if="canAssign" class="space-y-1.5">
                             <Label for="task-pic">{{ t('tasks.pic') }}</Label>
                             <Select id="task-pic" v-model="filters.pic">
                                 <option value="">{{ t('tasks.filters.picAll') }}</option>
@@ -401,7 +403,7 @@ function overdueText(hours?: number | null): string {
                             </Select>
                         </div>
 
-                        <div class="space-y-1.5">
+                        <div v-if="canAssign" class="space-y-1.5">
                             <Label for="task-division">{{ t('tasks.filters.division') }}</Label>
                             <Select id="task-division" v-model="filters.division">
                                 <option value="">{{ t('tasks.filters.divisionAll') }}</option>
@@ -607,7 +609,7 @@ function overdueText(hours?: number | null): string {
                                     </div>
                                 </td>
                                 <td class="p-3">
-                                    <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
+                                    <TrackoAssignButton v-if="canAssign && props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                                 </td>
                             </tr>
                         </tbody>
@@ -700,7 +702,7 @@ function overdueText(hours?: number | null): string {
                                 <MessageSquare class="size-3.5" aria-hidden="true" />
                                 {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                             </Button>
-                            <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
+                            <TrackoAssignButton v-if="canAssign && props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                             <Select
                                 v-if="canEdit(task)"
                                 :model-value="task.status"
@@ -786,7 +788,7 @@ function overdueText(hours?: number | null): string {
                                     <MessageSquare class="size-3.5" aria-hidden="true" />
                                     {{ t('tasks.table.responses', { n: task.feedback?.length ?? 0 }) }}
                                 </Button>
-                                <TrackoAssignButton v-if="props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
+                            <TrackoAssignButton v-if="canAssign && props.canUpdate && task.meeting?.confidentiality !== 'secret' && !task.is_encrypted" :task="task" compact />
                             </div>
                             <Select
                                 v-if="canEdit(task)"

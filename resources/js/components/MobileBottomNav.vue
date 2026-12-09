@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MobileMoreSheet from '@/components/MobileMoreSheet.vue';
 import type { SharedData } from '@/types';
+import { can } from '@/lib/permissions';
 import { Link, usePage } from '@inertiajs/vue3';
 import { FileText, LayoutGrid, ListChecks, Menu, StickyNote } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
@@ -11,12 +12,13 @@ const { t } = useI18n();
 
 const moreOpen = ref(false);
 const unread = computed(() => page.props.notifications?.unread ?? 0);
+const permissions = computed(() => page.props.auth.user?.permissions);
 
 const items = computed(() => [
     { key: 'dashboard', title: t('nav.dashboard'), url: '/dashboard', icon: LayoutGrid },
     { key: 'documents', title: t('nav.documents'), url: '/notulen', icon: FileText },
     { key: 'tasks', title: t('nav.tasks'), url: '/tugas', icon: ListChecks },
-    { key: 'quickNotes', title: t('nav.shortQuickNotes'), url: '/quick-notes', icon: StickyNote },
+    ...(can(permissions.value, 'quick_notes.create') ? [{ key: 'quickNotes', title: t('nav.shortQuickNotes'), url: '/quick-notes', icon: StickyNote }] : []),
 ]);
 
 const morePaths = ['/terkait-saya', '/topik', '/notifikasi', '/settings', '/admin'];

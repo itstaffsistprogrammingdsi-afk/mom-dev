@@ -3,6 +3,7 @@ import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { type NavItem, type SharedData } from '@/types';
+import { can } from '@/lib/permissions';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Bell,
@@ -25,11 +26,12 @@ import AppLogo from './AppLogo.vue';
 
 const page = usePage<SharedData>();
 const { t } = useI18n();
+const permissions = computed(() => page.props.auth.user?.permissions);
 
 const mainNavItems = computed<NavItem[]>(() => [
     { title: t('nav.dashboard'), url: '/dashboard', icon: LayoutGrid },
     { title: t('nav.documents'), url: '/notulen', icon: FileText },
-    { title: t('nav.quickNotes'), url: '/quick-notes', icon: StickyNote },
+    ...(can(permissions.value, 'quick_notes.create') ? [{ title: t('nav.quickNotes'), url: '/quick-notes', icon: StickyNote }] : []),
     { title: t('nav.related'), url: '/terkait-saya', icon: Inbox },
     { title: t('nav.tasks'), url: '/tugas', icon: ListChecks },
     { title: t('nav.topics'), url: '/topik', icon: Hash },
@@ -42,16 +44,18 @@ const mainNavItems = computed<NavItem[]>(() => [
 ]);
 
 const adminNavItems = computed<NavItem[]>(() => [
-    { title: t('nav.branches'), url: '/admin/cabang', icon: MapPin },
-    { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
-    { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
-    { title: t('nav.roles'), url: '/admin/peran', icon: ShieldCheck },
-    { title: t('nav.manageTopics'), url: '/admin/topik', icon: Hash },
-    { title: t('nav.templates'), url: '/admin/template', icon: FileStack },
-    { title: t('nav.audit'), url: '/admin/audit', icon: ScrollText },
+    ...(page.props.auth.user?.is_super_admin ? [{ title: t('nav.branches'), url: '/admin/cabang', icon: MapPin }] : []),
+    ...(can(permissions.value, 'admin.manage') ? [
+        { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
+        { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
+        { title: t('nav.manageTopics'), url: '/admin/topik', icon: Hash },
+        { title: t('nav.templates'), url: '/admin/template', icon: FileStack },
+    ] : []),
+    ...(can(permissions.value, 'admin.roles') ? [{ title: t('nav.roles'), url: '/admin/peran', icon: ShieldCheck }] : []),
+    ...(can(permissions.value, 'admin.audit') ? [{ title: t('nav.audit'), url: '/admin/audit', icon: ScrollText }] : []),
 ]);
 
-const isAdmin = computed(() => page.props.auth.user?.is_admin === true);
+const isAdmin = computed(() => adminNavItems.value.length > 0);
 </script>
 
 <template>
