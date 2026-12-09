@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,7 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
+        'role_id',
         'division_id',
         'branch_id',
         'tracko_user_id',
@@ -64,6 +66,22 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::saving(function (User $user) {
+            $roleIdDirty = $user->isDirty('role_id');
+            $roleDirty = $user->isDirty('role');
+
+            if ($roleIdDirty && $user->role_id !== null) {
+                $role = Role::query()->find($user->role_id);
+
+                if ($role !== null) {
+                    $user->role = $role->base_role;
+                }
+            } elseif ($roleDirty && $user->role !== null) {
+                $user->role_id = Role::forBase($user->role)->id;
+            } elseif ($user->role_id === null) {
+                $user->role = $user->role ?? UserRole::Member;
+                $user->role_id = Role::forBase($user->role)->id;
+            }
+
             if ($user->division_id) {
                 $branchId = Division::query()->whereKey($user->division_id)->value('branch_id');
 
@@ -72,6 +90,11 @@ class User extends Authenticatable
                 }
             }
         });
+    }
+
+    public function roleModel(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role_id');
     }
 
     public function branch(): BelongsTo
@@ -219,16 +242,37 @@ class User extends Authenticatable
             || $target->headedDivisions()->whereIn('id', $this->managedDivisionIds())->exists();
     }
 
+    public function hasPermission(string $permission): bool
+    {
+        if (in_array($permission, Permission::baselineValues(), true)) {
+            return true;
+        }
+
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
+        $role = $this->role_id !== null
+            ? $this->roleModel
+            : Role::forBase($this->role);
+
+        return $role?->hasPermission($permission) ?? false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function permissionList(): array
+    {
+        return array_values(array_filter(
+            Permission::values(),
+            fn (string $permission) => $this->hasPermission($permission),
+        ));
+    }
+
     public function canWriteMinutes(): bool
     {
-        return in_array($this->role, [
-            UserRole::SuperAdmin,
-            UserRole::Admin,
-            UserRole::KepalaCabang,
-            UserRole::Manager,
-            UserRole::Spv,
-            UserRole::Notulis,
-        ], true);
+        return $this->hasPermission(Permission::MeetingsCreate->value);
     }
 
     public function wantsEmailNotifications(?string $category = null): bool
