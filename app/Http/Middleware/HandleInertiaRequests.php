@@ -22,6 +22,7 @@ class HandleInertiaRequests extends Middleware
     {
         $user = $request->user();
         $user?->loadMissing('division:id,name');
+        $user?->loadMissing('roleModel:id,name,permissions');
 
         return array_merge(parent::share($request), [
             'name' => config('app.name'),
@@ -32,6 +33,9 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'role' => $user->role?->value ?? 'member',
                     'role_label' => $user->role?->label() ?? 'Anggota',
+                    'role_id' => $user->role_id,
+                    'role_name' => $user->roleModel?->name ?? $user->role?->label() ?? 'Anggota',
+                    'permissions' => $user->permissionList(),
                     'is_super_admin' => $user->isSuperAdmin(),
                     'is_admin' => $user->isAdmin(),
                     'is_manager' => $user->isManager(),

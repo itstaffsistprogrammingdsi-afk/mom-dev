@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { roleLabels } from '@/lib/labels';
-import { type BreadcrumbItem, type Division, type SharedData, type UserRole } from '@/types';
+import { type BreadcrumbItem, type Division, type RoleOption, type SharedData, type UserRole } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Pencil, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
@@ -22,6 +22,7 @@ interface AdminUser {
     name: string;
     email: string;
     role: UserRole;
+    role_id: number | null;
     job_title: string | null;
     is_active: boolean;
     tracko_user_id: string | null;
@@ -48,7 +49,7 @@ const props = defineProps<{
     users: Paginated<AdminUser>;
     divisions: Division[];
     branches: { id: number; name: string; is_active: boolean }[];
-    roles: { value: string; label: string }[];
+    roles: RoleOption[];
     filters: { search?: string; branch?: string };
     tracko: { configured: boolean; linked: number; total: number };
 }>();
@@ -64,6 +65,7 @@ const createForm = useForm({
     email: '',
     password: '',
     role: 'member',
+    role_id: undefined as number | undefined,
     branch_id: '',
     division_id: '',
     job_title: '',
@@ -100,6 +102,7 @@ function editUser(user: AdminUser) {
     createForm.email = user.email;
     createForm.password = '';
     createForm.role = user.role;
+    createForm.role_id = user.role_id ?? undefined;
     createForm.branch_id = user.branch_id ? String(user.branch_id) : '';
     createForm.division_id = user.division_id ? String(user.division_id) : '';
     createForm.job_title = user.job_title ?? '';
@@ -145,9 +148,10 @@ function syncTracko() {
     router.post(route('admin.users.tracko-sync'), {}, { preserveScroll: true, onFinish: () => (syncing.value = false) });
 }
 
-function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id' | 'is_active', value: string | number | boolean | null) {
+function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_id' | 'is_active', value: string | number | boolean | null) {
     const payload = {
         role: user.role,
+        role_id: user.role_id,
         branch_id: field === 'branch_id' ? value : user.branch_id,
         division_id: field === 'branch_id' ? null : user.division_id,
         job_title: user.job_title,
@@ -222,11 +226,13 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                         </div>
                         <div class="space-y-1.5">
                             <Label for="new-user-role">{{ t('admin.users.role') }}</Label>
-                            <Select id="new-user-role" v-model="createForm.role">
-                                <option v-for="role in props.roles" :key="role.value" :value="role.value">
-                                    {{ roleLabels[role.value] ?? role.label }}
+                            <Select id="new-user-role" v-model="createForm.role_id">
+                                <option v-for="role in props.roles" :key="role.id" :value="role.id">
+                                    {{ roleLabels[role.base_role] ?? role.name }}
                                 </option>
                             </Select>
+                            <input type="hidden" name="role" :value="createForm.role" />
+                            <InputError :message="createForm.errors.role_id ?? createForm.errors.role" />
                             <InputError :message="createForm.errors.role" />
                         </div>
                         <div class="space-y-1.5">
@@ -347,10 +353,10 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                                     :model-value="user.role"
                                     class="h-8 text-xs"
                                     :aria-label="t('admin.users.roleAria', { name: user.name })"
-                                    @update:model-value="updateUser(user, 'role', String($event))"
+                                 @update:model-value="updateUser(user, 'role_id', Number($event))"
                                 >
-                                    <option v-for="role in props.roles" :key="role.value" :value="role.value">
-                                        {{ roleLabels[role.value] ?? role.label }}
+                                    <option v-for="role in props.roles" :key="role.id" :value="role.id">
+                                        {{ roleLabels[role.base_role] ?? role.name }}
                                     </option>
                                 </Select>
                             </td>
@@ -462,10 +468,10 @@ function updateUser(user: AdminUser, field: 'role' | 'division_id' | 'branch_id'
                                 :model-value="user.role"
                                 class="h-9 text-xs"
                                 :aria-label="t('admin.users.roleAria', { name: user.name })"
-                                @update:model-value="updateUser(user, 'role', String($event))"
-                            >
-                                <option v-for="role in props.roles" :key="role.value" :value="role.value">
-                                    {{ roleLabels[role.value] ?? role.label }}
+                                 @update:model-value="updateUser(user, 'role_id', Number($event))"
+                                >
+                                <option v-for="role in props.roles" :key="role.id" :value="role.id">
+                                    {{ roleLabels[role.base_role] ?? role.name }}
                                 </option>
                             </Select>
                         </div>

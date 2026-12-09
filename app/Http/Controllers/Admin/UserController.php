@@ -25,7 +25,7 @@ class UserController extends Controller
     public function index(Request $request): Response
     {
         $users = User::query()
-            ->with(['division:id,name', 'branch:id,name'])
+            ->with(['division:id,name', 'branch:id,name', 'roleModel:id,name,base_role'])
             ->when(! $request->user()->isSuperAdmin(), fn ($query) => $query->where('role', '!=', UserRole::SuperAdmin->value))
             ->when($request->integer('branch'), fn ($query, $branch) => $query->where('branch_id', $branch))
             ->when($request->string('search')->toString(), fn ($query, $search) => $query->where(
