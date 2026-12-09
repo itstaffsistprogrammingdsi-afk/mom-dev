@@ -6,6 +6,7 @@ use App\Enums\ActionItemFeedbackStatus;
 use App\Enums\ActionItemPriority;
 use App\Enums\ActionItemStatus;
 use App\Enums\Confidentiality;
+use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\ActionItemFeedback;
 use App\Models\Division;
@@ -81,13 +82,14 @@ class ActionItemController extends Controller
             'scopeCounts' => $scopeCounts,
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->orderBy('name')->get(['id', 'name']),
-            'canUpdate' => $user->canWriteMinutes(),
+            'canUpdate' => $user->hasPermission(Permission::ActionItemsManage->value),
         ]);
     }
 
     public function store(Request $request, Meeting $meeting, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $meeting);
+        abort_unless($request->user()->hasPermission(Permission::ActionItemsManage->value), 403);
 
         $meeting->loadMissing('division.branch');
         abort_if($meeting->division?->branch !== null && ! $meeting->division->branch->is_active, 403, 'Cabang nonaktif tidak dapat menambah tugas baru.');
@@ -139,6 +141,7 @@ class ActionItemController extends Controller
     public function update(Request $request, ActionItem $actionItem, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $actionItem->meeting);
+        abort_unless($request->user()->hasPermission(Permission::ActionItemsManage->value), 403);
 
         $wasEncrypted = $actionItem->is_encrypted;
 
@@ -212,6 +215,7 @@ class ActionItemController extends Controller
     public function linkPic(Request $request, ActionItem $actionItem, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $actionItem->meeting);
+        abort_unless($request->user()->hasPermission(Permission::ActionItemsManage->value), 403);
 
         if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
             abort(403, 'Tugas terenkripsi hanya dapat diubah oleh PIC, pembuat, atau admin.');
@@ -254,6 +258,7 @@ class ActionItemController extends Controller
     public function destroy(Request $request, ActionItem $actionItem, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $actionItem->meeting);
+        abort_unless($request->user()->hasPermission(Permission::ActionItemsManage->value), 403);
 
         if ($actionItem->is_encrypted && ! $actionItem->isContentVisibleTo($request->user())) {
             abort(403, 'Tugas terenkripsi hanya dapat dihapus oleh PIC, pembuat, atau admin.');
@@ -385,6 +390,10 @@ class ActionItemController extends Controller
 
     private function canManageActionItem(User $user, ActionItem $actionItem): bool
     {
+        if (! $user->hasPermission(Permission::ActionItemsManage->value)) {
+            return false;
+        }
+
         if ($user->isAdmin()) {
             return true;
         }

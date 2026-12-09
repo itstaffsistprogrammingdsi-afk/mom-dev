@@ -224,6 +224,11 @@ class User extends Authenticatable
             return true;
         }
 
+        if (! $this->hasPermission(Permission::TasksAssignAll->value)
+            && ! $this->hasPermission(Permission::TasksAssignDivision->value)) {
+            return false;
+        }
+
         if ($this->isKepalaCabang()) {
             return $this->branch_id !== null
                 && (int) $target->branch_id === (int) $this->branch_id;

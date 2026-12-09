@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\Confidentiality;
 use App\Enums\MeetingEditRequestStatus;
+use App\Enums\Permission;
 use App\Models\Meeting;
 use App\Models\User;
 
@@ -21,15 +22,11 @@ class MeetingPolicy
 
     public function create(User $user): bool
     {
-        if ($user->isAdmin()) {
-            return $user->canWriteMinutes();
-        }
-
         if ($user->branch_id !== null && ! $user->branch()->where('is_active', true)->exists()) {
             return false;
         }
 
-        return $user->canWriteMinutes();
+        return $user->hasPermission(Permission::MeetingsCreate->value);
     }
 
     public function update(User $user, Meeting $meeting): bool
@@ -38,43 +35,50 @@ class MeetingPolicy
             return false;
         }
 
-        if ($user->isAdmin()) {
-            return true;
-        }
-
         if ($meeting->isFinal()) {
-            return false;
+            return $user->hasPermission(Permission::MeetingsUpdateFinal->value);
         }
 
         if ($this->hasApprovedEditAccess($user, $meeting)) {
             return true;
         }
 
+        if ($user->isAdmin()) {
+            return $user->hasPermission(Permission::MeetingsCreate->value)
+                || $user->hasPermission(Permission::MeetingsUpdateManaged->value);
+        }
+
         if ($user->isManager()) {
-            return $meeting->created_by === $user->id || $this->managesDivision($user, $meeting);
+            return $meeting->created_by === $user->id
+                ? $user->hasPermission(Permission::MeetingsCreate->value)
+                : ($user->hasPermission(Permission::MeetingsUpdateManaged->value) && $this->managesDivision($user, $meeting));
         }
 
         if ($user->isKepalaCabang()) {
-            return $meeting->created_by === $user->id || $this->managesBranch($user, $meeting);
+            return $meeting->created_by === $user->id
+                ? $user->hasPermission(Permission::MeetingsCreate->value)
+                : ($user->hasPermission(Permission::MeetingsUpdateManaged->value) && $this->managesBranch($user, $meeting));
         }
 
         if ($user->isSpv()) {
-            return $meeting->created_by === $user->id
-                || ($meeting->division_id !== null && (int) $meeting->division_id === (int) $user->division_id);
+            return $user->hasPermission(Permission::MeetingsCreate->value)
+                && ($meeting->created_by === $user->id
+                    || ($meeting->division_id !== null && (int) $meeting->division_id === (int) $user->division_id));
         }
 
-        return $meeting->created_by === $user->id || $user->canWriteMinutes();
+        return $user->hasPermission(Permission::MeetingsCreate->value);
     }
 
     public function finalize(User $user, Meeting $meeting): bool
     {
         return ! $meeting->isLocked()
             && $this->view($user, $meeting)
+            && $user->hasPermission(Permission::MeetingsFinalize->value)
             && ($user->isAdmin()
                 || $meeting->created_by === $user->id
                 || $this->managesDivision($user, $meeting)
                 || $this->managesBranch($user, $meeting)
-                || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes()));
+                || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->hasPermission(Permission::MeetingsCreate->value)));
     }
 
     public function pushToTracko(User $user, Meeting $meeting): bool
@@ -87,12 +91,13 @@ class MeetingPolicy
             return false;
         }
 
-        return $user->isAdmin()
-            || $meeting->created_by === $user->id
-            || $this->managesDivision($user, $meeting)
-            || $this->managesBranch($user, $meeting)
-            || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
-            || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
+        return $user->hasPermission(Permission::MeetingsPushTracko->value)
+            && ($user->isAdmin()
+                || $meeting->created_by === $user->id
+                || $this->managesDivision($user, $meeting)
+                || $this->managesBranch($user, $meeting)
+                || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
+                || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->hasPermission(Permission::MeetingsCreate->value)));
     }
 
     public function requestEdit(User $user, Meeting $meeting): bool
@@ -114,7 +119,7 @@ class MeetingPolicy
 
     public function share(User $user, Meeting $meeting): bool
     {
-        if (! $this->view($user, $meeting)) {
+        if (! $this->view($user, $meeting) || ! $user->hasPermission(Permission::MeetingsShare->value)) {
             return false;
         }
 
@@ -130,7 +135,7 @@ class MeetingPolicy
             || $this->managesDivision($user, $meeting)
             || $this->managesBranch($user, $meeting)
             || ($user->isSpv() && ($meeting->created_by === $user->id || (int) $meeting->division_id === (int) $user->division_id))
-            || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->canWriteMinutes());
+            || (! $user->isManager() && ! $user->isKepalaCabang() && ! $user->isSpv() && $user->hasPermission(Permission::MeetingsCreate->value));
     }
 
     public function changeEncryptionPassword(User $user, Meeting $meeting): bool
@@ -142,10 +147,11 @@ class MeetingPolicy
     public function changeConfidentiality(User $user, Meeting $meeting): bool
     {
         return $this->view($user, $meeting)
-            && ($user->isAdmin()
-                || $meeting->created_by === $user->id
-                || $this->managesDivision($user, $meeting)
-                || $this->managesBranch($user, $meeting));
+            && ($meeting->created_by === $user->id
+                || ($user->hasPermission(Permission::MeetingsChangeConfidentiality->value)
+                    && ($user->isAdmin()
+                        || $this->managesDivision($user, $meeting)
+                        || $this->managesBranch($user, $meeting))));
     }
 
     public function signCreator(User $user, Meeting $meeting): bool
@@ -162,17 +168,21 @@ class MeetingPolicy
 
     public function lock(User $user, Meeting $meeting): bool
     {
-        return $user->isAdmin() && $meeting->isFinal();
+        return $user->isAdmin()
+            && $user->hasPermission(Permission::MeetingsLock->value)
+            && $meeting->isFinal();
     }
 
     public function unlock(User $user, Meeting $meeting): bool
     {
-        return $user->isAdmin() && $meeting->isLocked();
+        return $user->isAdmin()
+            && $user->hasPermission(Permission::MeetingsLock->value)
+            && $meeting->isLocked();
     }
 
     public function delete(User $user, Meeting $meeting): bool
     {
-        return $user->isAdmin();
+        return $user->hasPermission(Permission::MeetingsDelete->value);
     }
 
     private function hasApprovedEditAccess(User $user, Meeting $meeting): bool

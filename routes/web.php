@@ -182,30 +182,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('cabang/{branch}', [AdminBranchController::class, 'update'])->name('branches.update');
         Route::delete('cabang/{branch}', [AdminBranchController::class, 'destroy'])->name('branches.destroy');
 
-        Route::get('divisi', [AdminDivisionController::class, 'index'])->name('divisions.index');
-        Route::post('divisi', [AdminDivisionController::class, 'store'])->name('divisions.store');
-        Route::patch('divisi/{division}', [AdminDivisionController::class, 'update'])->name('divisions.update');
-        Route::delete('divisi/{division}', [AdminDivisionController::class, 'destroy'])->name('divisions.destroy');
-
         Route::get('peran', [AdminRoleController::class, 'index'])->name('roles.index');
 
-        Route::get('topik', [AdminTopicController::class, 'index'])->name('topics.index');
-        Route::post('topik', [AdminTopicController::class, 'store'])->name('topics.store');
-        Route::patch('topik/{topic}/status', [AdminTopicController::class, 'toggleStatus'])->name('topics.toggle');
+        Route::middleware('permission:admin.manage')->group(function () {
+            Route::get('divisi', [AdminDivisionController::class, 'index'])->name('divisions.index');
+            Route::post('divisi', [AdminDivisionController::class, 'store'])->name('divisions.store');
+            Route::patch('divisi/{division}', [AdminDivisionController::class, 'update'])->name('divisions.update');
+            Route::delete('divisi/{division}', [AdminDivisionController::class, 'destroy'])->name('divisions.destroy');
 
-        Route::get('template', [AdminTemplateController::class, 'index'])->name('templates.index');
-        Route::post('template', [AdminTemplateController::class, 'store'])->name('templates.store');
-        Route::get('template/{template}/sunting', [AdminTemplateController::class, 'edit'])->name('templates.edit');
-        Route::patch('template/{template}', [AdminTemplateController::class, 'update'])->name('templates.update');
-        Route::patch('template/{template}/status', [AdminTemplateController::class, 'toggleStatus'])->name('templates.toggle');
+            Route::get('topik', [AdminTopicController::class, 'index'])->name('topics.index');
+            Route::post('topik', [AdminTopicController::class, 'store'])->name('topics.store');
+            Route::patch('topik/{topic}/status', [AdminTopicController::class, 'toggleStatus'])->name('topics.toggle');
 
-        Route::get('pengguna', [AdminUserController::class, 'index'])->name('users.index');
-        Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');
-        Route::post('pengguna/tracko-sync', [AdminUserController::class, 'syncTracko'])->name('users.tracko-sync');
-        Route::patch('pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
-        Route::delete('pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+            Route::get('template', [AdminTemplateController::class, 'index'])->name('templates.index');
+            Route::post('template', [AdminTemplateController::class, 'store'])->name('templates.store');
+            Route::get('template/{template}/sunting', [AdminTemplateController::class, 'edit'])->name('templates.edit');
+            Route::patch('template/{template}', [AdminTemplateController::class, 'update'])->name('templates.update');
+            Route::patch('template/{template}/status', [AdminTemplateController::class, 'toggleStatus'])->name('templates.toggle');
 
-        Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+            Route::get('pengguna', [AdminUserController::class, 'index'])->name('users.index');
+            Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');
+            Route::post('pengguna/tracko-sync', [AdminUserController::class, 'syncTracko'])->name('users.tracko-sync');
+            Route::patch('pengguna/{user}', [AdminUserController::class, 'update'])->name('users.update');
+            Route::delete('pengguna/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+        });
+
+        Route::middleware('permission:admin.audit')->group(function () {
+            Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+        });
     });
 });
 

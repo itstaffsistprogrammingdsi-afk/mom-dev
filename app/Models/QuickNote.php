@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Confidentiality;
+use App\Enums\Permission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -90,7 +91,7 @@ class QuickNote extends Model
             return $query;
         }
 
-        if ($user->isAdmin()) {
+        if ($user->hasPermission(Permission::QuickNotesManageAll->value)) {
             return $query->where(function (Builder $query) use ($user) {
                 $query->where('confidentiality', '!=', Confidentiality::Secret->value)
                     ->orWhere('user_id', $user->id)

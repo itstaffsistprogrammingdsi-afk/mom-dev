@@ -7,6 +7,7 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
+use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\Division;
 use App\Models\Meeting;
@@ -301,10 +302,13 @@ class MeetingController extends Controller
                 'update' => $canManage,
                 'finalize' => $user->can('finalize', $meeting),
                 'generateAi' => $canManage
+                    && $user->hasPermission(Permission::MeetingsAi->value)
                     && ! $meeting->isE2eEncrypted()
                     && ($meeting->confidentiality !== Confidentiality::Secret || config('ai.allow_secret')),
                 'manage' => $canManage,
                 'share' => $user->can('share', $meeting),
+                'delete' => $user->can('delete', $meeting),
+                'pushTracko' => $user->can('pushToTracko', $meeting),
                 'signCreator' => $user->can('signCreator', $meeting),
                 'signApprover' => $user->can('signApprover', $meeting),
                 'changeConfidentiality' => $user->can('changeConfidentiality', $meeting),
