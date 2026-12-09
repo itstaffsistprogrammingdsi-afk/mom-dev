@@ -5,6 +5,7 @@ namespace App\Services\Tracko;
 use App\Enums\UserRole;
 use App\Models\Branch;
 use App\Models\Division;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +88,7 @@ class TrackoUserLinker
                 'email' => $email,
                 'password' => $passwordHash,
                 'role' => UserRole::Member->value,
+                'role_id' => Role::forBase(UserRole::Member)->id,
                 'job_title' => $this->jobTitle($candidate['roles'] ?? []),
                 'branch_id' => $divisionBranchId,
                 'division_id' => $divisionId,

@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Division;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Tracko\TrackoClient;
@@ -56,18 +57,22 @@ class UserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::min(8)],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => ['nullable', Rule::enum(UserRole::class), 'required_without:role_id'],
+            'role_id' => ['nullable', 'integer', 'exists:roles,id', 'required_without:role'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'job_title' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ]);
 
+        $role = $this->resolveRole($validated);
         $this->normalizeBranchAssignment($validated);
-        $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
+        $this->authorizeRoleChange($request->user(), $role->base_role);
 
         $user = User::create([
             ...$validated,
+            'role' => $role->base_role,
+            'role_id' => $role->id,
             'email_verified_at' => now(),
         ]);
 
@@ -82,24 +87,30 @@ class UserController extends Controller
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', 'string', Password::min(8)],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => ['nullable', Rule::enum(UserRole::class), 'required_without:role_id'],
+            'role_id' => ['nullable', 'integer', 'exists:roles,id', 'required_without:role'],
             'branch_id' => ['nullable', 'exists:branches,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'job_title' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
         ]);
 
+        $role = $this->resolveRole($validated);
         $this->normalizeBranchAssignment($validated, $user);
 
         abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
-        $this->authorizeRoleChange($request->user(), UserRole::from($validated['role']));
+        $this->authorizeRoleChange($request->user(), $role->base_role);
 
         if (blank($validated['password'] ?? null)) {
             unset($validated['password']);
         }
 
         $wasSuperAdmin = $user->isSuperAdmin();
-        $user->update($validated);
+        $user->update([
+            ...$validated,
+            'role' => $role->base_role,
+            'role_id' => $role->id,
+        ]);
 
         if ($wasSuperAdmin && ! $user->isSuperAdmin() && $this->superAdminCount() === 0) {
             $user->update(['role' => UserRole::SuperAdmin]);
@@ -197,7 +208,9 @@ class UserController extends Controller
             $validated['branch_id'] = $division->branch_id;
         }
 
-        $role = UserRole::from($validated['role']);
+        $role = isset($validated['role_id'])
+            ? Role::query()->findOrFail($validated['role_id'])->base_role
+            : UserRole::from($validated['role']);
 
         if ($role === UserRole::KepalaCabang && blank($validated['branch_id'] ?? null)) {
             throw ValidationException::withMessages([
@@ -225,15 +238,34 @@ class UserController extends Controller
      */
     private function availableRoles(User $actor): array
     {
-        return collect(UserRole::cases())
-            ->when(! $actor->isSuperAdmin(), fn ($roles) => $roles->reject(
-                fn (UserRole $role) => $role === UserRole::SuperAdmin
+        return Role::query()
+            ->orderByDesc('is_system')
+            ->orderBy('name')
+            ->when(! $actor->isSuperAdmin(), fn ($roles) => $roles->where(
+                'base_role',
+                '!=',
+                UserRole::SuperAdmin->value,
             ))
-            ->map(fn (UserRole $role) => [
-                'value' => $role->value,
-                'label' => $role->label(),
+            ->get()
+            ->map(fn (Role $role) => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'value' => $role->base_role->value,
+                'label' => $role->name,
+                'base_role' => $role->base_role->value,
+                'is_system' => $role->is_system,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function resolveRole(array $validated): Role
+    {
+        return isset($validated['role_id'])
+            ? Role::query()->findOrFail($validated['role_id'])
+            : Role::forBase(UserRole::from($validated['role']));
     }
 }
