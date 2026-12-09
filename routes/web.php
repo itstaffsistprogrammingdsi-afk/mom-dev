@@ -184,6 +184,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::get('peran', [AdminRoleController::class, 'index'])->name('roles.index');
 
+        Route::middleware('permission:admin.roles')->group(function () {
+            Route::post('peran', [AdminRoleController::class, 'store'])->name('roles.store');
+            Route::patch('peran/{role}', [AdminRoleController::class, 'update'])->name('roles.update');
+            Route::delete('peran/{role}', [AdminRoleController::class, 'destroy'])->name('roles.destroy');
+        });
+
         Route::middleware('permission:admin.manage')->group(function () {
             Route::get('divisi', [AdminDivisionController::class, 'index'])->name('divisions.index');
             Route::post('divisi', [AdminDivisionController::class, 'store'])->name('divisions.store');
