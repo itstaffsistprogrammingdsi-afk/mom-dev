@@ -41,7 +41,7 @@ return new class extends Migration
             $baseRole = $role->base_role ?? null;
             $enum = $baseRole instanceof UserRole
                 ? $baseRole
-                : UserRole::tryFrom((string) $baseRole);
+                : UserRole::tryFrom(trim((string) $baseRole));
 
             if ($enum === null) {
                 $enum = UserRole::tryFrom((string) ($role->slug ?? '')) ?? UserRole::Member;

@@ -37,12 +37,20 @@ class Role extends Model
     protected function baseRole(): Attribute
     {
         return Attribute::make(
-            get: fn ($value) => $value instanceof UserRole
-                ? $value
-                : (UserRole::tryFrom((string) $value) ?? UserRole::Member),
-            set: fn ($value) => $value instanceof UserRole
-                ? $value->value
-                : (UserRole::tryFrom((string) $value)?->value ?? UserRole::Member->value),
+            get: function ($value) {
+                if ($value instanceof UserRole) {
+                    return $value;
+                }
+
+                return UserRole::tryFrom(trim((string) $value))
+                    ?? UserRole::tryFrom((string) ($this->attributes['slug'] ?? ''))
+                    ?? UserRole::Member;
+            },
+            set: function ($value) {
+                $normalized = $value instanceof UserRole ? $value->value : trim((string) $value);
+
+                return UserRole::tryFrom($normalized)?->value ?? UserRole::Member->value;
+            },
         );
     }
 

@@ -185,14 +185,26 @@ class AdminRoleManagementTest extends TestCase
         $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
 
         DB::table('roles')->insert([
-            'name' => 'Peran Warisan',
-            'slug' => 'peran-warisan',
-            'description' => 'Data lama dengan base role tidak valid.',
-            'base_role' => 'nilai-tidak-valid',
-            'permissions' => json_encode([Permission::MeetingsView->value]),
-            'is_system' => false,
-            'created_at' => now(),
-            'updated_at' => now(),
+            [
+                'name' => 'Peran Warisan',
+                'slug' => 'peran-warisan',
+                'description' => 'Data lama dengan base role tidak valid.',
+                'base_role' => 'nilai-tidak-valid',
+                'permissions' => json_encode([Permission::MeetingsView->value]),
+                'is_system' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'Peran Spasi',
+                'slug' => 'peran-spasi',
+                'description' => 'Base role dengan spasi.',
+                'base_role' => ' reader ',
+                'permissions' => json_encode([Permission::MeetingsView->value]),
+                'is_system' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
         ]);
 
         $this->actingAs($superAdmin)
@@ -200,9 +212,13 @@ class AdminRoleManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('roles', function ($roles) {
-                    $role = collect($roles)->firstWhere('slug', 'peran-warisan');
+                    $legacy = collect($roles)->firstWhere('slug', 'peran-warisan');
+                    $spaced = collect($roles)->firstWhere('slug', 'peran-spasi');
 
-                    return $role !== null && $role['base_role'] === UserRole::Member->value;
+                    return $legacy !== null
+                        && $legacy['base_role'] === UserRole::Member->value
+                        && $spaced !== null
+                        && $spaced['base_role'] === UserRole::Reader->value;
                 })
             );
 
