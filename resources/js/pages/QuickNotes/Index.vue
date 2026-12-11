@@ -10,8 +10,9 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { formatDateTime } from '@/lib/labels';
-import type { BreadcrumbItem, Division, QuickNote } from '@/types';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { can } from '@/lib/permissions';
+import type { BreadcrumbItem, Division, QuickNote, SharedData } from '@/types';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { Clock3, MessageSquare, Plus, Search, StickyNote, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -25,6 +26,8 @@ interface Paginated<T> {
 }
 
 const { t } = useI18n();
+const page = usePage<SharedData>();
+const canCreate = computed(() => can(page.props.auth.user?.permissions, 'quick_notes.create'));
 
 const props = defineProps<{
     notes: Paginated<QuickNote>;
@@ -121,7 +124,7 @@ function overdueMentions(note: QuickNote) {
             <PageHeader :title="t('quickNotes.index.title')" :description="t('quickNotes.index.description')">
                 <template #actions>
                     <div class="hidden items-center gap-2 md:flex">
-                        <Button as-child>
+                        <Button v-if="canCreate" as-child>
                             <Link :href="route('quick-notes.create')">
                                 <Plus class="size-4" />
                                 {{ t('quickNotes.index.new') }}
@@ -243,7 +246,7 @@ function overdueMentions(note: QuickNote) {
             </div>
 
             <EmptyState v-else-if="props.notes.data.length === 0" :icon="StickyNote" :title="emptyCopy.title" :description="emptyCopy.body">
-                <Button as-child class="mt-3">
+                <Button v-if="canCreate" as-child class="mt-3">
                     <Link :href="route('quick-notes.create')">
                         <Plus class="size-4" />
                         {{ t('quickNotes.index.empty.create') }}

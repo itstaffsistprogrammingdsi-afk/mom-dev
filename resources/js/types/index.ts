@@ -52,6 +52,9 @@ export interface User {
     email: string;
     role: UserRole;
     role_label: string;
+    role_id: number | null;
+    role_name: string;
+    permissions: string[];
     is_super_admin: boolean;
     is_admin: boolean;
     is_manager: boolean;
@@ -63,6 +66,29 @@ export interface User {
     email_verified_at: string | null;
     created_at: string;
     updated_at: string;
+}
+
+export interface RoleOption {
+    id: number;
+    name: string;
+    value: UserRole;
+    label: string;
+    base_role: UserRole;
+    is_system: boolean;
+}
+
+export interface RoleDefinition extends RoleOption {
+    slug: string;
+    description: string | null;
+    permissions: string[];
+    users_count: number;
+}
+
+export interface PermissionOption {
+    value: string;
+    label: string;
+    group: string;
+    baseline: boolean;
 }
 
 export interface E2eWrapper {

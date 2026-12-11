@@ -47,6 +47,6 @@ class AuditLog extends Model
 
     public function meeting(): BelongsTo
     {
-        return $this->belongsTo(Meeting::class);
+        return $this->belongsTo(Meeting::class)->withTrashed();
     }
 }

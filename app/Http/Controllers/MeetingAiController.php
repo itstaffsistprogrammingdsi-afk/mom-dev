@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AiSummaryStatus;
 use App\Enums\Confidentiality;
+use App\Enums\Permission;
 use App\Jobs\GenerateMeetingSummary;
 use App\Models\AiSummary;
 use App\Models\Meeting;
@@ -21,6 +22,7 @@ class MeetingAiController extends Controller
     public function generate(Request $request, Meeting $meeting, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
@@ -141,6 +143,7 @@ class MeetingAiController extends Controller
     public function approve(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
@@ -158,6 +161,7 @@ class MeetingAiController extends Controller
     public function reject(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
@@ -175,6 +179,7 @@ class MeetingAiController extends Controller
     public function update(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
     {
         $this->authorize('update', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
@@ -210,6 +215,7 @@ class MeetingAiController extends Controller
         AiSummaryApplier $applier,
     ): RedirectResponse {
         $this->authorize('update', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 

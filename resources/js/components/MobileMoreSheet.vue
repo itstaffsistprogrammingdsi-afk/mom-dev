@@ -5,7 +5,22 @@ import { getInitials } from '@/composables/useInitials';
 import { setLocale, supportedLocales, type Locale } from '@/i18n';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { Bell, Building2, FileStack, Hash, Inbox, Languages, MapPin, Monitor, Moon, ScrollText, Settings, ShieldCheck, Sun, Users } from 'lucide-vue-next';
+import {
+    Bell,
+    Building2,
+    FileStack,
+    Hash,
+    Inbox,
+    Languages,
+    MapPin,
+    Monitor,
+    Moon,
+    ScrollText,
+    Settings,
+    ShieldCheck,
+    Sun,
+    Users,
+} from 'lucide-vue-next';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -39,7 +54,7 @@ const adminItems = computed(() => [
     { title: t('nav.roles'), url: route('admin.roles.index'), icon: ShieldCheck },
     { title: t('nav.manageTopics'), url: route('admin.topics.index'), icon: Hash },
     { title: t('nav.templates'), url: route('admin.templates.index'), icon: FileStack },
-    { title: t('nav.audit'), url: route('admin.audit.index'), icon: ScrollText },
+    { title: t('nav.audit'), url: route('admin.system-logs.index'), icon: ScrollText },
 ]);
 
 const themes = computed(() => [

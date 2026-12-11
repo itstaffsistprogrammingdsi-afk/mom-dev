@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\Permission;
 use App\Models\QuickNote;
 use App\Models\User;
 
@@ -19,13 +20,13 @@ class QuickNotePolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->hasPermission(Permission::QuickNotesCreate->value);
     }
 
     public function update(User $user, QuickNote $quickNote): bool
     {
         return $this->view($user, $quickNote)
-            && ($user->isAdmin() || $quickNote->user_id === $user->id);
+            && ($user->hasPermission(Permission::QuickNotesManageAll->value) || $quickNote->user_id === $user->id);
     }
 
     public function delete(User $user, QuickNote $quickNote): bool

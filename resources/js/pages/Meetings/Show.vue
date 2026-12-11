@@ -16,7 +16,7 @@ import TrackoMeetingDialog from '@/components/TrackoMeetingDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,7 +24,6 @@ import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek, setDek, takePendingDek } from '@/lib/e2e-key-store';
-import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
     attendanceLabels,
     confidentialityLabels,
@@ -34,6 +33,7 @@ import {
     formatDateTime,
     meetingTypeLabels,
 } from '@/lib/labels';
+import { sanitizeE2eContent } from '@/lib/tiptap';
 import { isNativePlatform, shareDocument } from '@/mobile/native';
 import {
     type ActionItem,
@@ -168,6 +168,8 @@ const props = defineProps<{
         update: boolean;
         finalize: boolean;
         generateAi?: boolean;
+        pushTracko?: boolean;
+        delete?: boolean;
         manage?: boolean;
         share?: boolean;
         signCreator?: boolean;
@@ -413,10 +415,7 @@ const shareUserResults = computed(() => {
 
     return (props.users ?? [])
         .filter((candidate) => candidate.email && !selected.has(candidate.email.toLowerCase()))
-        .filter(
-            (candidate) =>
-                candidate.name.toLowerCase().includes(query) || (candidate.email ?? '').toLowerCase().includes(query),
-        )
+        .filter((candidate) => candidate.name.toLowerCase().includes(query) || (candidate.email ?? '').toLowerCase().includes(query))
         .slice(0, 6);
 });
 
@@ -628,7 +627,7 @@ let trackoReloaded = false;
 
 const canPushTracko = computed(
     () =>
-        Boolean(props.can.finalize) &&
+        Boolean(props.can.pushTracko) &&
         !isEncrypted.value &&
         props.meeting.status !== 'locked' &&
         props.meeting.confidentiality !== 'secret' &&
@@ -658,10 +657,7 @@ const canRetryTracko = computed(
 const trackoProcessing = computed(() => ['queued', 'processing'].includes(trackoStatus.value));
 
 const trackoBannerVisible = computed(
-    () =>
-        !isEncrypted.value &&
-        Boolean(props.meeting.tracko_card_id) &&
-        ['queued', 'processing', 'partial', 'failed'].includes(trackoStatus.value),
+    () => !isEncrypted.value && Boolean(props.meeting.tracko_card_id) && ['queued', 'processing', 'partial', 'failed'].includes(trackoStatus.value),
 );
 
 const trackoStatusLabel = computed(() => {
@@ -1013,10 +1009,14 @@ function finalize() {
 }
 
 function lockMeeting() {
-    router.post(route('meetings.lock', props.meeting.id), {}, {
-        preserveScroll: true,
-        onSuccess: () => clearDek(user.value.id, props.meeting.id),
-    });
+    router.post(
+        route('meetings.lock', props.meeting.id),
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => clearDek(user.value.id, props.meeting.id),
+        },
+    );
 }
 
 function unlockMeeting() {
@@ -1285,6 +1285,18 @@ function deleteAttachment(attachment: Attachment) {
     );
 }
 
+function deleteMeeting() {
+    askConfirm(
+        {
+            title: t('meetings.show.deleteDocumentTitle'),
+            description: t('meetings.show.deleteDocumentBody', { title: props.meeting.title }),
+            label: t('meetings.show.deleteDocumentLabel'),
+            tone: 'danger',
+        },
+        () => router.delete(route('meetings.destroy', props.meeting.id)),
+    );
+}
+
 function restoreVersion(version: Version) {
     askConfirm(
         {
@@ -1386,6 +1398,13 @@ function restoreVersion(version: Version) {
                                     <Lock class="size-4" />
                                     {{ props.meeting.status === 'final' ? t('meetings.show.lock') : t('meetings.show.unlock') }}
                                 </DropdownMenuItem>
+                                <template v-if="props.can.delete">
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem class="text-destructive focus:text-destructive" @click="deleteMeeting">
+                                        <Trash2 class="size-4" />
+                                        {{ t('meetings.show.deleteDocumentLabel') }}
+                                    </DropdownMenuItem>
+                                </template>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
@@ -1462,7 +1481,11 @@ function restoreVersion(version: Version) {
                             {{ t('meetings.detail.finalize') }}
                         </Button>
                         <DropdownMenu
-                            v-if="(props.meeting.status === 'final' && props.can.lock) || (props.meeting.status === 'locked' && props.can.unlock)"
+                            v-if="
+                                props.can.delete ||
+                                (props.meeting.status === 'final' && props.can.lock) ||
+                                (props.meeting.status === 'locked' && props.can.unlock)
+                            "
                         >
                             <DropdownMenuTrigger as-child>
                                 <Button variant="ghost" size="icon" :aria-label="t('meetings.show.moreActions')">
@@ -1470,13 +1493,24 @@ function restoreVersion(version: Version) {
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" class="w-48">
-                                <DropdownMenuItem v-if="props.meeting.status === 'final'" @click="lockMeeting">
+                                <DropdownMenuItem v-if="props.meeting.status === 'final' && props.can.lock" @click="lockMeeting">
                                     <Lock class="size-4" />
                                     {{ t('meetings.show.lock') }}
                                 </DropdownMenuItem>
-                                <DropdownMenuItem v-else @click="unlockMeeting">
+                                <DropdownMenuItem v-if="props.meeting.status === 'locked' && props.can.unlock" @click="unlockMeeting">
                                     <Unlock class="size-4" />
                                     {{ t('meetings.show.unlock') }}
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator
+                                    v-if="
+                                        props.can.delete &&
+                                        ((props.meeting.status === 'final' && props.can.lock) ||
+                                            (props.meeting.status === 'locked' && props.can.unlock))
+                                    "
+                                />
+                                <DropdownMenuItem v-if="props.can.delete" class="text-destructive focus:text-destructive" @click="deleteMeeting">
+                                    <Trash2 class="size-4" />
+                                    {{ t('meetings.show.deleteDocumentLabel') }}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -1693,10 +1727,7 @@ function restoreVersion(version: Version) {
                                         <p class="mt-1 text-xs text-muted-foreground">
                                             {{ t('meetings.editRequest.requestedAt', { date: formatDateTime(request.created_at) }) }}
                                         </p>
-                                        <p
-                                            v-if="request.message"
-                                            class="mt-2 rounded-md bg-muted/40 p-2 text-xs leading-5 text-foreground"
-                                        >
+                                        <p v-if="request.message" class="mt-2 rounded-md bg-muted/40 p-2 text-xs leading-5 text-foreground">
                                             {{ request.message }}
                                         </p>
                                         <p v-if="request.reviewer" class="mt-1 text-xs text-muted-foreground">
@@ -2732,11 +2763,7 @@ function restoreVersion(version: Version) {
                         </div>
 
                         <p id="share-recipients-hint" class="text-xs text-muted-foreground">
-                            {{
-                                requiresSharePassword
-                                    ? t('meetings.show.recipientsHintSecret')
-                                    : t('meetings.show.recipientsHint')
-                            }}
+                            {{ requiresSharePassword ? t('meetings.show.recipientsHintSecret') : t('meetings.show.recipientsHint') }}
                         </p>
 
                         <div v-if="!requiresSharePassword" class="flex flex-col gap-2 sm:flex-row">

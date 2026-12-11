@@ -7,6 +7,7 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
+use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\Division;
 use App\Models\Meeting;
@@ -301,10 +302,13 @@ class MeetingController extends Controller
                 'update' => $canManage,
                 'finalize' => $user->can('finalize', $meeting),
                 'generateAi' => $canManage
+                    && $user->hasPermission(Permission::MeetingsAi->value)
                     && ! $meeting->isE2eEncrypted()
                     && ($meeting->confidentiality !== Confidentiality::Secret || config('ai.allow_secret')),
                 'manage' => $canManage,
                 'share' => $user->can('share', $meeting),
+                'delete' => $user->can('delete', $meeting),
+                'pushTracko' => $user->can('pushToTracko', $meeting),
                 'signCreator' => $user->can('signCreator', $meeting),
                 'signApprover' => $user->can('signApprover', $meeting),
                 'changeConfidentiality' => $user->can('changeConfidentiality', $meeting),
@@ -537,6 +541,42 @@ class MeetingController extends Controller
 
         return redirect()->route('meetings.show', $meeting)
             ->with('success', 'Perubahan notulen disimpan.');
+    }
+
+    public function destroy(Meeting $meeting, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('delete', $meeting);
+
+        $meeting->loadCount(['participants', 'decisions', 'actionItems', 'attachments']);
+
+        $snapshot = [
+            'meeting_title' => $meeting->title,
+            'document_type' => $meeting->document_type?->value,
+            'status' => $meeting->status?->value,
+            'confidentiality' => $meeting->confidentiality?->value,
+            'created_by' => $meeting->created_by,
+            'division_id' => $meeting->division_id,
+            'participants' => $meeting->participants_count,
+            'decisions' => $meeting->decisions_count,
+            'action_items' => $meeting->action_items_count,
+            'attachments' => $meeting->attachments_count,
+            'deleted_at' => now()->toIso8601String(),
+        ];
+
+        DB::transaction(function () use ($meeting, $audit, $snapshot) {
+            $audit->log(
+                'meeting.deleted',
+                $meeting,
+                'Menghapus dokumen: '.$meeting->title,
+                $snapshot,
+                $meeting->id,
+            );
+
+            $meeting->delete();
+        });
+
+        return redirect()->route('meetings.index')
+            ->with('success', 'Dokumen dihapus dan tercatat di log sistem.');
     }
 
     public function finalize(
