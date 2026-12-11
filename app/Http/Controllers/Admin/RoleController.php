@@ -20,9 +20,10 @@ class RoleController extends Controller
         return Inertia::render('Admin/Roles/Index', [
             'roles' => Role::query()
                 ->withCount('users')
-                ->orderByDesc('is_system')
                 ->orderBy('name')
                 ->get()
+                ->sortByDesc(fn (Role $role) => (bool) $role->is_system)
+                ->values()
                 ->map(fn (Role $role) => [
                     'id' => $role->id,
                     'name' => $role->name,

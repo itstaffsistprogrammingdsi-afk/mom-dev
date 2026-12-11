@@ -238,15 +238,18 @@ class UserController extends Controller
      */
     private function availableRoles(User $actor): array
     {
-        return Role::query()
-            ->orderByDesc('is_system')
+        $roles = Role::query()
             ->orderBy('name')
-            ->when(! $actor->isSuperAdmin(), fn ($roles) => $roles->where(
-                'base_role',
-                '!=',
-                UserRole::SuperAdmin->value,
-            ))
-            ->get()
+            ->get();
+
+        if (! $actor->isSuperAdmin()) {
+            $roles = $roles->reject(fn (Role $role) => $role->slug === UserRole::SuperAdmin->value
+                || $role->base_role === UserRole::SuperAdmin);
+        }
+
+        return $roles
+            ->sortByDesc(fn (Role $role) => (bool) $role->is_system)
+            ->values()
             ->map(fn (Role $role) => [
                 'id' => $role->id,
                 'name' => $role->name,
