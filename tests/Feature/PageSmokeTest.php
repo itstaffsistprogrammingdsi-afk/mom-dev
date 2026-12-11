@@ -42,6 +42,7 @@ class PageSmokeTest extends TestCase
             '/admin/pengguna',
             '/admin/peran',
             '/admin/audit',
+            '/admin/log-sistem',
         ];
 
         foreach ($routes as $route) {

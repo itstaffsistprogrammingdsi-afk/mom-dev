@@ -2,8 +2,8 @@
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { type NavItem, type SharedData } from '@/types';
 import { can } from '@/lib/permissions';
+import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Bell,
@@ -45,14 +45,16 @@ const mainNavItems = computed<NavItem[]>(() => [
 
 const adminNavItems = computed<NavItem[]>(() => [
     ...(page.props.auth.user?.is_super_admin ? [{ title: t('nav.branches'), url: '/admin/cabang', icon: MapPin }] : []),
-    ...(can(permissions.value, 'admin.manage') ? [
-        { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
-        { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
-        { title: t('nav.manageTopics'), url: '/admin/topik', icon: Hash },
-        { title: t('nav.templates'), url: '/admin/template', icon: FileStack },
-    ] : []),
+    ...(can(permissions.value, 'admin.manage')
+        ? [
+              { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
+              { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
+              { title: t('nav.manageTopics'), url: '/admin/topik', icon: Hash },
+              { title: t('nav.templates'), url: '/admin/template', icon: FileStack },
+          ]
+        : []),
     ...(can(permissions.value, 'admin.roles') ? [{ title: t('nav.roles'), url: '/admin/peran', icon: ShieldCheck }] : []),
-    ...(can(permissions.value, 'admin.audit') ? [{ title: t('nav.audit'), url: '/admin/audit', icon: ScrollText }] : []),
+    ...(can(permissions.value, 'admin.audit') ? [{ title: t('nav.audit'), url: '/admin/log-sistem', icon: ScrollText }] : []),
 ]);
 
 const isAdmin = computed(() => adminNavItems.value.length > 0);

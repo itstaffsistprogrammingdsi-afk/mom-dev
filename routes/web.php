@@ -59,6 +59,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('notulen/{meeting}/sunting', [MeetingController::class, 'edit'])->name('meetings.edit');
     Route::patch('notulen/{meeting}/autosave', [MeetingController::class, 'autosave'])->name('meetings.autosave');
     Route::patch('notulen/{meeting}', [MeetingController::class, 'update'])->name('meetings.update');
+    Route::delete('notulen/{meeting}', [MeetingController::class, 'destroy'])->name('meetings.destroy');
     Route::post('notulen/{meeting}/finalkan', [MeetingController::class, 'finalize'])->name('meetings.finalize');
     Route::post('notulen/{meeting}/kunci', [MeetingController::class, 'lock'])->name('meetings.lock');
     Route::post('notulen/{meeting}/buka-kunci', [MeetingController::class, 'unlock'])->name('meetings.unlock');
@@ -215,6 +216,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         Route::middleware('permission:admin.audit')->group(function () {
             Route::get('audit', [AuditLogController::class, 'index'])->name('audit.index');
+            Route::get('log-sistem', [AuditLogController::class, 'index'])->name('system-logs.index');
         });
     });
 });

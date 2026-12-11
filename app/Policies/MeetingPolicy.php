@@ -182,7 +182,9 @@ class MeetingPolicy
 
     public function delete(User $user, Meeting $meeting): bool
     {
-        return $user->hasPermission(Permission::MeetingsDelete->value);
+        return $user->isAdmin()
+            && $user->hasPermission(Permission::MeetingsDelete->value)
+            && $this->view($user, $meeting);
     }
 
     private function hasApprovedEditAccess(User $user, Meeting $meeting): bool
