@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -177,5 +178,34 @@ class AdminRoleManagementTest extends TestCase
                 ->has('roles', 8)
                 ->has('permissions')
             );
+    }
+
+    public function test_admin_pages_handle_role_with_invalid_base_role(): void
+    {
+        $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
+
+        DB::table('roles')->insert([
+            'name' => 'Peran Warisan',
+            'slug' => 'peran-warisan',
+            'description' => 'Data lama dengan base role tidak valid.',
+            'base_role' => 'nilai-tidak-valid',
+            'permissions' => json_encode([Permission::MeetingsView->value]),
+            'is_system' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('roles', function ($roles) {
+                    $role = collect($roles)->firstWhere('slug', 'peran-warisan');
+
+                    return $role !== null && $role['base_role'] === UserRole::Member->value;
+                })
+            );
+
+        $this->actingAs($superAdmin)->get(route('admin.users.index'))->assertOk();
     }
 }
