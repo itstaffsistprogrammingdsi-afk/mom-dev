@@ -1,0 +1,15 @@
+[Unit]
+Description=Meet-Go queue worker
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/meet-go
+ExecStart=/usr/bin/php /var/www/meet-go/artisan queue:work --queue=ai,notifications,default --sleep=1 --tries=3 --timeout=180 --max-time=3600
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

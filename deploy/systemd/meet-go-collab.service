@@ -1,0 +1,15 @@
+[Unit]
+Description=Meet-Go collaboration server (Hocuspocus)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/meet-go
+ExecStart=/usr/bin/node /var/www/meet-go/collab/server.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=Meet-Go scheduler
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/meet-go
+ExecStart=/usr/bin/php /var/www/meet-go/artisan schedule:work
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
