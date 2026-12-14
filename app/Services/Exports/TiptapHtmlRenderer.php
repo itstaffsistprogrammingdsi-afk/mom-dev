@@ -204,7 +204,80 @@ class TiptapHtmlRenderer
             $body .= $this->node($row);
         }
 
-        return '<table>'.$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+        return '<table>'.$this->colgroup($header ?? ($rows[0] ?? null)).$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $row
+     */
+    private function colgroup(?array $row): string
+    {
+        $widths = $this->columnWidths($row);
+
+        if ($widths === []) {
+            return '';
+        }
+
+        $total = array_sum($widths);
+
+        if ($total <= 0) {
+            return '';
+        }
+
+        $html = '<colgroup>';
+
+        foreach ($widths as $width) {
+            $html .= '<col style="width:'.round($width / $total * 100, 4).'%">';
+        }
+
+        return $html.'</colgroup>';
+    }
+
+    /**
+     * Column widths saved by the sheet editor live on each cell's `colwidth` attribute.
+     * Tables created before the preset widths existed all carry 150px, so fall back
+     * to the sheet presets instead of rendering eight equally narrow columns.
+     *
+     * @param  array<string, mixed>|null  $row
+     * @return array<int, float>
+     */
+    private function columnWidths(?array $row): array
+    {
+        $cells = $row['content'] ?? null;
+
+        if (! is_array($cells) || $cells === []) {
+            return [];
+        }
+
+        $presets = [260, 280, 280, 180, 160, 210, 160, 260];
+        $widths = [];
+        $usesDefaultWidths = count($cells) === count($presets);
+
+        foreach ($cells as $cell) {
+            $width = is_array($cell) ? ($cell['attrs']['colwidth'][0] ?? null) : null;
+            $width = is_numeric($width) ? (float) $width : null;
+            $widths[] = $width;
+
+            if ($width !== null && $width !== 150.0) {
+                $usesDefaultWidths = false;
+            }
+        }
+
+        if ($usesDefaultWidths) {
+            return $presets;
+        }
+
+        $legacyPresets = [220.0, 200.0, 220.0, 160.0, 150.0, 180.0, 150.0, 200.0];
+
+        if (count($widths) === count($legacyPresets) && $widths === $legacyPresets) {
+            return $presets;
+        }
+
+        if (in_array(null, $widths, true)) {
+            return [];
+        }
+
+        return array_map(fn (float $width): float => $width, $widths);
     }
 
     /**

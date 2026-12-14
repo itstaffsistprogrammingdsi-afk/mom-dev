@@ -247,7 +247,7 @@
     }
 
     .meeting-editor .ProseMirror table:has(th:nth-child(8)) {
-        min-width: 1280px !important;
+        min-width: 1790px !important;
     }
 
     .meeting-editor .ProseMirror table {

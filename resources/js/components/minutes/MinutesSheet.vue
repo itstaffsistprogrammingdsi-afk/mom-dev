@@ -33,7 +33,8 @@ const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
 
-const columnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
+const columnPresets = [260, 280, 280, 180, 160, 210, 160, 260];
+const legacyColumnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
 
 const defaultHeaders = computed(() =>
     Array.from({ length: 8 }, (_, index) => ({
@@ -85,7 +86,10 @@ if (rows.value.length === 0) {
 }
 
 const rowsCount = computed(() => rows.value.length);
-const usesDefaultWidths = headers.every((header) => !Number.isFinite(header.width) || header.width === 150);
+const savedWidths = headers.map((header) => (Number.isFinite(header.width) ? header.width : 150));
+const usesDefaultWidths =
+    savedWidths.every((width) => width === 150) ||
+    (headers.length === legacyColumnPresets.length && savedWidths.every((width, index) => width === legacyColumnPresets[index]));
 const columnWidths = ref<number[]>(
     headers.map((header, index) => {
         const width = Number.isFinite(header.width) ? header.width : 150;
