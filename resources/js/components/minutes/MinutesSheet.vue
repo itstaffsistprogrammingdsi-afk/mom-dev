@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SheetDivisionCell from '@/components/minutes/SheetDivisionCell.vue';
 import SheetPicCell from '@/components/minutes/SheetPicCell.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -131,23 +132,6 @@ const columnWidths = ref<number[]>(
 );
 const tableMinWidth = computed(() => 40 + columnWidths.value.reduce((total, width) => total + width, 0));
 const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
-const divisionOptions = computed(() => {
-    const seen = new Set<string>();
-
-    return [...(props.divisions ?? [])]
-        .filter((division) => {
-            const key = division.name.trim().toLowerCase();
-
-            if (key === '' || seen.has(key)) {
-                return false;
-            }
-
-            seen.add(key);
-
-            return true;
-        })
-        .sort((a, b) => a.name.localeCompare(b.name));
-});
 const cellRefs = new Map<string, HTMLElement | FocusableCell>();
 const richEditors = new Map<string, RichCellHandle>();
 const activeCell = ref<ActiveCell | null>(null);
@@ -576,26 +560,16 @@ function columnLetter(index: number): string {
                                     {{ cellSingleLine(rowIndex, colIndex) }}
                                 </option>
                             </select>
-                            <select
+                            <SheetDivisionCell
                                 v-else-if="colIndex === 4"
-                                :value="cellSingleLine(rowIndex, colIndex)"
-                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                :ref="(el) => setCellRef(el as unknown as FocusableCell | null, rowIndex, colIndex)"
+                                :model-value="cellSingleLine(rowIndex, colIndex)"
+                                :divisions="props.divisions"
+                                :placeholder="t('minutes.divisionPlaceholder')"
                                 :aria-label="headers[colIndex]?.title ?? 'Divisi'"
                                 @focus="clearActiveCell"
-                                @change="updateCellValue(rowIndex, colIndex, ($event.target as HTMLSelectElement).value)"
-                            >
-                                <option value="">{{ t('minutes.divisionPlaceholder') }}</option>
-                                <option v-for="division in divisionOptions" :key="division.id" :value="division.name">{{ division.name }}</option>
-                                <option
-                                    v-if="
-                                        cellSingleLine(rowIndex, colIndex) &&
-                                        !divisionOptions.some((division) => division.name === cellSingleLine(rowIndex, colIndex))
-                                    "
-                                    :value="cellSingleLine(rowIndex, colIndex)"
-                                >
-                                    {{ cellSingleLine(rowIndex, colIndex) }}
-                                </option>
-                            </select>
+                                @update:model-value="updateCellValue(rowIndex, colIndex, $event)"
+                            />
                             <input
                                 v-else-if="colIndex === 6"
                                 :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
