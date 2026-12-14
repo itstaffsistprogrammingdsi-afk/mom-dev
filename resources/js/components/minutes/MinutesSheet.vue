@@ -274,7 +274,7 @@ function columnLetter(index: number): string {
                         <th
                             v-for="(_header, index) in headers"
                             :key="`letter-${index}`"
-                            class="relative border border-border bg-muted px-2 py-1 text-center text-[10px] font-medium text-muted-foreground"
+                            class="relative border border-border bg-muted px-2 py-1 text-center text-[11px] font-medium text-muted-foreground"
                         >
                             {{ columnLetter(index) }}
                             <span
@@ -285,14 +285,14 @@ function columnLetter(index: number): string {
                         </th>
                     </tr>
                     <tr>
-                        <th class="border border-border bg-muted px-1 py-2 text-center text-[10px] font-medium text-muted-foreground">1</th>
+                        <th class="border border-border bg-muted px-1 py-2 text-center text-[11px] font-medium text-muted-foreground">1</th>
                         <th
                             v-for="(header, index) in headers"
                             :key="`header-${index}`"
                             class="border border-border bg-warning-soft/70 p-2 text-left align-top"
                         >
-                            <p class="text-[11px] font-semibold leading-4 text-foreground">{{ header.title }}</p>
-                            <p v-if="header.guidance" class="mt-1 text-[10px] font-normal italic leading-4 text-muted-foreground">
+                            <p class="text-xs font-semibold leading-4 text-foreground">{{ header.title }}</p>
+                            <p v-if="header.guidance" class="mt-1 text-[11px] font-normal italic leading-4 text-muted-foreground">
                                 {{ header.guidance }}
                             </p>
                         </th>
@@ -300,14 +300,14 @@ function columnLetter(index: number): string {
                 </thead>
                 <tbody>
                     <tr v-for="(row, rowIndex) in rows" :key="`row-${rowIndex}`">
-                        <th class="border border-border bg-muted px-1 py-2 text-center text-[10px] font-medium text-muted-foreground">
+                        <th class="border border-border bg-muted px-1 py-2 text-center text-[11px] font-medium text-muted-foreground">
                             {{ rowIndex + 2 }}
                         </th>
                         <td v-for="(cell, colIndex) in row" :key="`cell-${rowIndex}-${colIndex}`" class="border border-border p-0 align-top">
                             <select
                                 v-if="colIndex === 3"
                                 v-model="rows[rowIndex][colIndex]"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="t('minutes.priorityAria')"
                                 @change="syncContent"
                             >
@@ -325,7 +325,7 @@ function columnLetter(index: number): string {
                                 :ref="(el) => setCellRef(el as HTMLInputElement | null, rowIndex, colIndex)"
                                 type="date"
                                 :value="rows[rowIndex][colIndex]"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'Deadline'"
                                 @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
                             />
@@ -336,7 +336,7 @@ function columnLetter(index: number): string {
                                 list="sheet-pic-options"
                                 :value="rows[rowIndex][colIndex]"
                                 placeholder="@nama"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'PIC'"
                                 @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
                                 @keydown="onCellKeydown($event, rowIndex, colIndex)"
@@ -346,7 +346,7 @@ function columnLetter(index: number): string {
                                 :ref="(el) => setCellRef(el as HTMLTextAreaElement | null, rowIndex, colIndex)"
                                 v-model="rows[rowIndex][colIndex]"
                                 rows="2"
-                                class="block min-h-16 w-full resize-none border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full resize-none border-0 bg-transparent p-2 text-sm leading-6 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 @input="syncContent"
                                 @keydown="onCellKeydown($event, rowIndex, colIndex)"
                             />
