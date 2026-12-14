@@ -337,6 +337,119 @@
         white-space: nowrap;
         user-select: none;
     }
+
+    .sheet-rich-content,
+    .sheet-cell-editor .ProseMirror {
+        color: hsl(var(--foreground));
+        font-size: 0.75rem;
+        line-height: 1.25rem;
+        overflow-wrap: anywhere;
+    }
+
+    .sheet-cell-editor .ProseMirror {
+        min-height: 4rem;
+        padding: 0.5rem;
+        outline: none;
+    }
+
+    .sheet-rich-content p,
+    .sheet-cell-editor .ProseMirror p {
+        margin: 0;
+    }
+
+    .sheet-rich-content p + p,
+    .sheet-rich-content p + ul,
+    .sheet-rich-content p + ol,
+    .sheet-rich-content ul + p,
+    .sheet-rich-content ol + p,
+    .sheet-cell-editor .ProseMirror p + p,
+    .sheet-cell-editor .ProseMirror p + ul,
+    .sheet-cell-editor .ProseMirror p + ol,
+    .sheet-cell-editor .ProseMirror ul + p,
+    .sheet-cell-editor .ProseMirror ol + p {
+        margin-top: 0.25rem;
+    }
+
+    .sheet-rich-content ul,
+    .sheet-rich-content ol,
+    .sheet-cell-editor .ProseMirror ul,
+    .sheet-cell-editor .ProseMirror ol {
+        margin: 0.125rem 0 0;
+        padding-left: 1.1rem;
+    }
+
+    .sheet-rich-content ul,
+    .sheet-cell-editor .ProseMirror ul {
+        list-style: disc;
+    }
+
+    .sheet-rich-content ol,
+    .sheet-cell-editor .ProseMirror ol {
+        list-style: decimal;
+    }
+
+    .sheet-rich-content li,
+    .sheet-cell-editor .ProseMirror li {
+        margin-top: 0.125rem;
+    }
+
+    .sheet-rich-content li > p,
+    .sheet-cell-editor .ProseMirror li > p {
+        margin: 0;
+    }
+
+    .sheet-rich-content strong,
+    .sheet-cell-editor .ProseMirror strong {
+        font-weight: 600;
+    }
+
+    .sheet-rich-content em,
+    .sheet-cell-editor .ProseMirror em {
+        font-style: italic;
+    }
+
+    .sheet-rich-content code,
+    .sheet-cell-editor .ProseMirror code {
+        border-radius: var(--radius-sm);
+        background: hsl(var(--muted));
+        padding: 0.05rem 0.25rem;
+        font-size: 0.9em;
+    }
+
+    .sheet-rich-content a,
+    .sheet-cell-editor .ProseMirror a {
+        color: hsl(var(--primary));
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+    .sheet-rich-content blockquote,
+    .sheet-cell-editor .ProseMirror blockquote {
+        border-left: 2px solid hsl(var(--primary) / 0.35);
+        padding-left: 0.5rem;
+        color: hsl(var(--muted-foreground));
+    }
+
+    .sheet-rich-content ul[data-type='taskList'],
+    .sheet-cell-editor .ProseMirror ul[data-type='taskList'] {
+        list-style: none;
+        padding-left: 0;
+    }
+
+    .sheet-rich-content ul[data-type='taskList'] li,
+    .sheet-cell-editor .ProseMirror ul[data-type='taskList'] li {
+        display: flex;
+        gap: 0.35rem;
+        align-items: flex-start;
+    }
+
+    .sheet-cell-editor .ProseMirror p.is-editor-empty:first-child::before {
+        content: attr(data-placeholder);
+        float: left;
+        height: 0;
+        color: hsl(var(--faint-foreground));
+        pointer-events: none;
+    }
 }
 
 .mention-suggestion {

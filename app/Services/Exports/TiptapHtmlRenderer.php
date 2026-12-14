@@ -4,6 +4,8 @@ namespace App\Services\Exports;
 
 class TiptapHtmlRenderer
 {
+    private const MEETING_COLUMN_WIDTHS = [210, 360, 210, 150, 140, 170, 140, 180];
+
     /**
      * @param  array<string, mixed>|null  $document
      */
@@ -183,6 +185,7 @@ class TiptapHtmlRenderer
 
         $header = null;
         $firstRow = $rows[0] ?? null;
+        $colgroup = $this->tableColgroup(is_array($firstRow) ? $firstRow : null);
 
         if (is_array($firstRow)) {
             $cells = $firstRow['content'] ?? [];
@@ -204,7 +207,54 @@ class TiptapHtmlRenderer
             $body .= $this->node($row);
         }
 
-        return '<table>'.$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+        return '<table>'.$colgroup.$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $row
+     */
+    private function tableColgroup(?array $row): string
+    {
+        if (! is_array($row)) {
+            return '';
+        }
+
+        $cells = $row['content'] ?? [];
+
+        if (! is_array($cells) || $cells === []) {
+            return '';
+        }
+
+        $widths = [];
+
+        foreach ($cells as $cell) {
+            $raw = is_array($cell) ? ($cell['attrs']['colwidth'] ?? null) : null;
+            $width = is_array($raw) ? (float) ($raw[0] ?? 0) : (is_numeric($raw) ? (float) $raw : 0.0);
+            $widths[] = $width > 0 ? $width : null;
+        }
+
+        if (count($widths) === 8 && ! array_filter($widths, fn (?float $width) => $width !== null)) {
+            $widths = self::MEETING_COLUMN_WIDTHS;
+        } elseif (! array_filter($widths, fn (?float $width) => $width !== null)) {
+            return '';
+        } else {
+            $widths = array_map(fn (?float $width) => $width ?? 150.0, $widths);
+        }
+
+        $total = array_sum($widths);
+
+        if ($total <= 0) {
+            return '';
+        }
+
+        $columns = '';
+
+        foreach ($widths as $width) {
+            $percent = round(($width / $total) * 100, 2);
+            $columns .= '<col style="width:'.$percent.'%">';
+        }
+
+        return '<colgroup>'.$columns.'</colgroup>';
     }
 
     /**

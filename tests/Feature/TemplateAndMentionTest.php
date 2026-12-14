@@ -130,5 +130,12 @@ class TemplateAndMentionTest extends TestCase
         $this->assertStringContainsString('Deadline', $json);
         $this->assertStringContainsString('Output', $json);
         $this->assertStringContainsString('"type":"table"', $json);
+
+        $table = collect($content['content'])->firstWhere('type', 'table');
+        $headers = $table['content'][0]['content'];
+        $widths = array_map(fn (array $cell) => $cell['attrs']['colwidth'][0], $headers);
+
+        $this->assertSame(360, $widths[1]);
+        $this->assertSame(max($widths), $widths[1]);
     }
 }

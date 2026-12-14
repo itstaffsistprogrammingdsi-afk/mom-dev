@@ -1,14 +1,28 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import {
+    blocksToPlainText,
+    defaultSheetFormatState,
+    emptyParagraph,
+    hasCellContent,
+    isRichSheetColumn,
+    normalizeCellBlocks,
+    plainTextToBlocks,
+    renderCellHtml,
+    type SheetCellBlocks,
+    type SheetFormatState,
+} from '@/lib/sheetRichText';
 import type { JSONContent } from '@tiptap/core';
-import { Minus, Plus } from 'lucide-vue-next';
-import { computed, nextTick, ref } from 'vue';
+import { Bold, Italic, List, ListOrdered, ListTodo, Minus, Plus, Redo2, Undo2 } from 'lucide-vue-next';
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+const SheetRichTextCell = defineAsyncComponent(() => import('@/components/minutes/SheetRichTextCell.vue'));
 
 interface TableCellNode {
     type?: string;
     attrs?: Record<string, unknown> & { colwidth?: number[] };
-    content?: { type?: string; text?: string; content?: { text?: string }[] }[];
+    content?: JSONContent[];
 }
 
 interface TableRowNode {
@@ -22,6 +36,24 @@ interface TableNode {
     attrs?: Record<string, unknown>;
 }
 
+interface RichCellHandle {
+    toggleBold: () => void;
+    toggleItalic: () => void;
+    toggleBulletList: () => void;
+    toggleOrderedList: () => void;
+    toggleTaskList: () => void;
+    undo: () => void;
+    redo: () => void;
+    focus: () => void;
+}
+
+type FormatCommand = 'toggleBold' | 'toggleItalic' | 'toggleBulletList' | 'toggleOrderedList' | 'toggleTaskList' | 'undo' | 'redo';
+
+interface ActiveCell {
+    row: number;
+    col: number;
+}
+
 const { t } = useI18n();
 
 const props = defineProps<{
@@ -33,7 +65,8 @@ const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
 
-const columnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
+const legacyColumnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
+const columnPresets = [210, 360, 210, 150, 140, 170, 140, 180];
 
 const defaultHeaders = computed(() =>
     Array.from({ length: 8 }, (_, index) => ({
@@ -42,22 +75,6 @@ const defaultHeaders = computed(() =>
         width: columnPresets[index] ?? 150,
     })),
 );
-
-function textFromNode(node: TableCellNode | undefined): string {
-    if (!node?.content) {
-        return '';
-    }
-
-    return node.content
-        .map((paragraph) => {
-            if (typeof paragraph.text === 'string') {
-                return paragraph.text;
-            }
-
-            return (paragraph.content ?? []).map((child) => child.text ?? '').join('');
-        })
-        .join('\n');
-}
 
 function findTable(content: JSONContent): TableNode | undefined {
     return (content.content ?? []).find((node) => node.type === 'table') as TableNode | undefined;
@@ -69,35 +86,46 @@ const headerCells = existingHeaderRow?.content ?? [];
 const headers =
     headerCells.length > 0
         ? headerCells.map((cell) => {
-              const paragraphs = cell.content ?? [];
-              const title = textFromNode({ content: paragraphs.slice(0, 1) });
-              const guidance = textFromNode({ content: paragraphs.slice(1) });
+              const paragraphs = normalizeCellBlocks(cell.content);
+              const title = blocksToPlainText([paragraphs[0]]).trim();
+              const guidance = blocksToPlainText(paragraphs.slice(1)).trim();
               const width = Number(cell.attrs?.colwidth?.[0] ?? 150);
 
               return { title, guidance, width };
           })
         : defaultHeaders.value;
 
-const rows = ref<string[][]>((table?.content ?? []).slice(1).map((row) => (row.content ?? []).map((cell) => textFromNode(cell))));
+const rows = ref<SheetCellBlocks[][]>(
+    (table?.content ?? []).slice(1).map((row) => {
+        const cells = row.content ?? [];
+
+        return headers.map((_header, index) => normalizeCellBlocks(cells[index]?.content));
+    }),
+);
 
 if (rows.value.length === 0) {
-    rows.value = Array.from({ length: 5 }, () => headers.map(() => ''));
+    rows.value = Array.from({ length: 5 }, () => headers.map(() => [emptyParagraph()]));
 }
 
 const rowsCount = computed(() => rows.value.length);
-const usesDefaultWidths = headers.every((header) => !Number.isFinite(header.width) || header.width === 150);
+const hasLegacyWidths =
+    headers.length === 8 &&
+    headers.every((header, index) => !Number.isFinite(header.width) || header.width === 150 || header.width === legacyColumnPresets[index]);
 const columnWidths = ref<number[]>(
     headers.map((header, index) => {
         const width = Number.isFinite(header.width) ? header.width : 150;
 
-        return usesDefaultWidths && headers.length === 8 ? (columnPresets[index] ?? width) : width;
+        return headers.length === 8 && hasLegacyWidths ? (columnPresets[index] ?? width) : width;
     }),
 );
 const tableMinWidth = computed(() => 40 + columnWidths.value.reduce((total, width) => total + width, 0));
 const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
-const cellRefs = new Map<string, HTMLTextAreaElement | HTMLInputElement>();
+const cellRefs = new Map<string, HTMLElement>();
+const richEditors = new Map<string, RichCellHandle>();
+const activeCell = ref<ActiveCell | null>(null);
+const formatState = ref<SheetFormatState>(defaultSheetFormatState());
 
-function setCellRef(el: HTMLTextAreaElement | HTMLInputElement | null, rowIndex: number, colIndex: number) {
+function setCellRef(el: HTMLElement | null, rowIndex: number, colIndex: number) {
     if (el) {
         cellRefs.set(`${rowIndex}:${colIndex}`, el);
     } else {
@@ -105,13 +133,120 @@ function setCellRef(el: HTMLTextAreaElement | HTMLInputElement | null, rowIndex:
     }
 }
 
+function setRichEditorRef(rowIndex: number, colIndex: number, el: RichCellHandle | null) {
+    const key = `${rowIndex}:${colIndex}`;
+
+    if (el) {
+        richEditors.set(key, el as unknown as RichCellHandle);
+    } else {
+        richEditors.delete(key);
+    }
+}
+
 function focusCell(rowIndex: number, colIndex: number) {
     cellRefs.get(`${rowIndex}:${colIndex}`)?.focus();
 }
 
-function updateCell(rowIndex: number, colIndex: number, value: string) {
-    rows.value[rowIndex][colIndex] = value;
+function isActiveCell(rowIndex: number, colIndex: number): boolean {
+    return activeCell.value?.row === rowIndex && activeCell.value?.col === colIndex;
+}
+
+function activateRichCell(rowIndex: number, colIndex: number) {
+    if (isActiveCell(rowIndex, colIndex)) {
+        return;
+    }
+
+    activeCell.value = { row: rowIndex, col: colIndex };
+    formatState.value = defaultSheetFormatState();
+}
+
+function clearActiveCell() {
+    if (!activeCell.value) {
+        return;
+    }
+
+    activeCell.value = null;
+    formatState.value = defaultSheetFormatState();
+}
+
+function activeRichEditor(): RichCellHandle | null {
+    if (!activeCell.value) {
+        return null;
+    }
+
+    return richEditors.get(`${activeCell.value.row}:${activeCell.value.col}`) ?? null;
+}
+
+function runFormatCommand(command: FormatCommand) {
+    activeRichEditor()?.[command]();
+}
+
+function onCellFormatState(state: SheetFormatState) {
+    formatState.value = state;
+}
+
+function moveCell(rowIndex: number, colIndex: number, direction: 1 | -1) {
+    const columnCount = headers.length;
+
+    if (columnCount === 0) {
+        return;
+    }
+
+    const nextIndex = rowIndex * columnCount + colIndex + direction;
+    const totalCells = rows.value.length * columnCount;
+
+    if (nextIndex < 0 || nextIndex >= totalCells) {
+        return;
+    }
+
+    const nextRow = Math.floor(nextIndex / columnCount);
+    const nextCol = nextIndex % columnCount;
+
+    if (isRichSheetColumn(nextCol)) {
+        activateRichCell(nextRow, nextCol);
+
+        return;
+    }
+
+    clearActiveCell();
+    nextTick(() => focusCell(nextRow, nextCol));
+}
+
+function onInactiveRichKeydown(event: KeyboardEvent, rowIndex: number, colIndex: number) {
+    if (event.key === 'Tab') {
+        event.preventDefault();
+        moveCell(rowIndex, colIndex, event.shiftKey ? -1 : 1);
+
+        return;
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activateRichCell(rowIndex, colIndex);
+    }
+}
+
+function cellBlocks(rowIndex: number, colIndex: number): SheetCellBlocks {
+    return rows.value[rowIndex]?.[colIndex] ?? [emptyParagraph()];
+}
+
+function cellText(rowIndex: number, colIndex: number): string {
+    return blocksToPlainText(cellBlocks(rowIndex, colIndex));
+}
+
+function cellSingleLine(rowIndex: number, colIndex: number): string {
+    return cellText(rowIndex, colIndex)
+        .replace(/\s*\n+\s*/g, ' ')
+        .trim();
+}
+
+function updateCellBlocks(rowIndex: number, colIndex: number, blocks: SheetCellBlocks) {
+    rows.value[rowIndex][colIndex] = normalizeCellBlocks(blocks);
     syncContent();
+}
+
+function updateCellValue(rowIndex: number, colIndex: number, value: string) {
+    updateCellBlocks(rowIndex, colIndex, plainTextToBlocks(value));
 }
 
 const picOptions = computed(() => (props.users ?? []).filter((user) => user.name.trim() !== ''));
@@ -130,24 +265,16 @@ function onCellKeydown(event: KeyboardEvent, rowIndex: number, colIndex: number)
     nextTick(() => focusCell(rowIndex + 1, colIndex));
 }
 
-function cellParagraphs(value: string) {
-    const lines = value.split(/\r?\n/);
-
-    return lines.map((line) => ({
-        type: 'paragraph',
-        content: line ? [{ type: 'text', text: line }] : [],
-    }));
-}
-
 function headerRowNode(): TableRowNode {
     if (existingHeaderRow) {
-        return existingHeaderRow;
+        return JSON.parse(JSON.stringify(existingHeaderRow)) as TableRowNode;
     }
 
     return {
         type: 'tableRow',
         content: defaultHeaders.value.map((header) => ({
             type: 'tableHeader',
+            attrs: { colwidth: [header.width] },
             content: [
                 { type: 'paragraph', content: [{ type: 'text', text: header.title }] },
                 ...(header.guidance
@@ -164,7 +291,7 @@ function headerRowNode(): TableRowNode {
 }
 
 function syncContent() {
-    const content = JSON.parse(JSON.stringify(props.modelValue)) as JSONContent & { content?: TableNode[] };
+    const content = JSON.parse(JSON.stringify(props.modelValue)) as JSONContent & { content?: JSONContent[] };
     const header = headerRowNode();
     header.content = header.content?.map((cell, index) => ({
         ...cell,
@@ -173,10 +300,10 @@ function syncContent() {
 
     const dataRows: TableRowNode[] = rows.value.map((row) => ({
         type: 'tableRow',
-        content: row.map((value, index) => ({
+        content: row.map((blocks, index) => ({
             type: 'tableCell',
             attrs: { colwidth: [columnWidths.value[index] ?? 150] },
-            content: cellParagraphs(value),
+            content: normalizeCellBlocks(blocks),
         })),
     }));
 
@@ -188,9 +315,9 @@ function syncContent() {
     const tableIndex = (content.content ?? []).findIndex((node) => node.type === 'table');
 
     if (tableIndex >= 0) {
-        content.content![tableIndex] = tableNode;
+        content.content![tableIndex] = tableNode as unknown as JSONContent;
     } else {
-        content.content = [...(content.content ?? []), tableNode];
+        content.content = [...(content.content ?? []), tableNode as unknown as JSONContent];
     }
 
     emit('update:modelValue', content);
@@ -223,7 +350,7 @@ function onResizeEnd() {
 }
 
 function addRow() {
-    rows.value = [...rows.value, headers.map(() => '')];
+    rows.value = [...rows.value, headers.map(() => [emptyParagraph()])];
     syncContent();
 }
 
@@ -233,6 +360,7 @@ function removeRow() {
     }
 
     rows.value = rows.value.slice(0, -1);
+    clearActiveCell();
     syncContent();
 }
 
@@ -256,6 +384,105 @@ function columnLetter(index: number): string {
                     {{ t('minutes.removeRow') }}
                 </Button>
             </div>
+        </div>
+
+        <div
+            class="flex flex-wrap items-center gap-1 border-b border-border bg-card px-3 py-1.5"
+            role="toolbar"
+            :aria-label="t('minutes.sheetFormatAria')"
+        >
+            <span class="mr-1 text-[11px] font-medium text-muted-foreground">{{ t('minutes.sheetFormatLabel') }}</span>
+            <Button
+                type="button"
+                :variant="formatState.bold ? 'secondary' : 'ghost'"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.bold')"
+                :aria-pressed="formatState.bold"
+                :disabled="!activeCell"
+                @mousedown.prevent
+                @click="runFormatCommand('toggleBold')"
+            >
+                <Bold />
+            </Button>
+            <Button
+                type="button"
+                :variant="formatState.italic ? 'secondary' : 'ghost'"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.italic')"
+                :aria-pressed="formatState.italic"
+                :disabled="!activeCell"
+                @mousedown.prevent
+                @click="runFormatCommand('toggleItalic')"
+            >
+                <Italic />
+            </Button>
+            <Button
+                type="button"
+                :variant="formatState.bulletList ? 'secondary' : 'ghost'"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.bulletList')"
+                :aria-pressed="formatState.bulletList"
+                :disabled="!activeCell"
+                @mousedown.prevent
+                @click="runFormatCommand('toggleBulletList')"
+            >
+                <List />
+            </Button>
+            <Button
+                type="button"
+                :variant="formatState.orderedList ? 'secondary' : 'ghost'"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.orderedList')"
+                :aria-pressed="formatState.orderedList"
+                :disabled="!activeCell"
+                @mousedown.prevent
+                @click="runFormatCommand('toggleOrderedList')"
+            >
+                <ListOrdered />
+            </Button>
+            <Button
+                type="button"
+                :variant="formatState.taskList ? 'secondary' : 'ghost'"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.taskList')"
+                :aria-pressed="formatState.taskList"
+                :disabled="!activeCell"
+                @mousedown.prevent
+                @click="runFormatCommand('toggleTaskList')"
+            >
+                <ListTodo />
+            </Button>
+            <span class="mx-1 h-5 w-px bg-border" aria-hidden="true"></span>
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.undo')"
+                :disabled="!activeCell || !formatState.canUndo"
+                @mousedown.prevent
+                @click="runFormatCommand('undo')"
+            >
+                <Undo2 />
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="size-8"
+                :aria-label="t('editor.toolbar.redo')"
+                :disabled="!activeCell || !formatState.canRedo"
+                @mousedown.prevent
+                @click="runFormatCommand('redo')"
+            >
+                <Redo2 />
+            </Button>
+            <span class="ml-auto hidden text-[11px] text-muted-foreground md:inline">{{ t('minutes.sheetFormatHint') }}</span>
         </div>
 
         <div class="overflow-auto">
@@ -302,48 +529,80 @@ function columnLetter(index: number): string {
                         <td v-for="(cell, colIndex) in row" :key="`cell-${rowIndex}-${colIndex}`" class="border border-border p-0 align-top">
                             <select
                                 v-if="colIndex === 3"
-                                v-model="rows[rowIndex][colIndex]"
+                                :value="cellSingleLine(rowIndex, colIndex)"
                                 class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="t('minutes.priorityAria')"
-                                @change="syncContent"
+                                @focus="clearActiveCell"
+                                @change="updateCellValue(rowIndex, colIndex, ($event.target as HTMLSelectElement).value)"
                             >
                                 <option value="">—</option>
                                 <option v-for="option in priorityOptions" :key="option" :value="option">{{ option }}</option>
                                 <option
-                                    v-if="rows[rowIndex][colIndex] && !priorityOptions.includes(rows[rowIndex][colIndex])"
-                                    :value="rows[rowIndex][colIndex]"
+                                    v-if="cellSingleLine(rowIndex, colIndex) && !priorityOptions.includes(cellSingleLine(rowIndex, colIndex))"
+                                    :value="cellSingleLine(rowIndex, colIndex)"
                                 >
-                                    {{ rows[rowIndex][colIndex] }}
+                                    {{ cellSingleLine(rowIndex, colIndex) }}
                                 </option>
                             </select>
                             <input
                                 v-else-if="colIndex === 6"
-                                :ref="(el) => setCellRef(el as HTMLInputElement | null, rowIndex, colIndex)"
+                                :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
                                 type="date"
-                                :value="rows[rowIndex][colIndex]"
+                                :value="cellSingleLine(rowIndex, colIndex)"
                                 class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'Deadline'"
-                                @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
+                                @focus="clearActiveCell"
+                                @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
                             />
                             <input
                                 v-else-if="colIndex === 5"
-                                :ref="(el) => setCellRef(el as HTMLInputElement | null, rowIndex, colIndex)"
+                                :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
                                 type="text"
                                 list="sheet-pic-options"
-                                :value="rows[rowIndex][colIndex]"
+                                :value="cellSingleLine(rowIndex, colIndex)"
                                 placeholder="@nama"
                                 class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'PIC'"
-                                @input="updateCell(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
+                                @focus="clearActiveCell"
+                                @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
                                 @keydown="onCellKeydown($event, rowIndex, colIndex)"
                             />
+                            <SheetRichTextCell
+                                v-else-if="isRichSheetColumn(colIndex) && isActiveCell(rowIndex, colIndex)"
+                                :ref="(el) => setRichEditorRef(rowIndex, colIndex, el as RichCellHandle | null)"
+                                :model-value="cell"
+                                :aria-label="headers[colIndex]?.title"
+                                :placeholder="t('minutes.cellPlaceholder', { column: headers[colIndex]?.title ?? '' })"
+                                @update:model-value="updateCellBlocks(rowIndex, colIndex, $event)"
+                                @state="onCellFormatState"
+                                @navigate="(direction) => moveCell(rowIndex, colIndex, direction)"
+                            />
+                            <div
+                                v-else-if="isRichSheetColumn(colIndex)"
+                                :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
+                                tabindex="0"
+                                role="textbox"
+                                aria-multiline="true"
+                                :aria-label="headers[colIndex]?.title"
+                                class="min-h-16 w-full cursor-text p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                @focus="activateRichCell(rowIndex, colIndex)"
+                                @click="activateRichCell(rowIndex, colIndex)"
+                                @keydown="onInactiveRichKeydown($event, rowIndex, colIndex)"
+                            >
+                                <div v-if="hasCellContent(cell)" class="sheet-rich-content" v-html="renderCellHtml(cell)"></div>
+                                <span v-else class="text-subtle-foreground">{{
+                                    t('minutes.cellPlaceholder', { column: headers[colIndex]?.title ?? '' })
+                                }}</span>
+                            </div>
                             <textarea
                                 v-else
-                                :ref="(el) => setCellRef(el as HTMLTextAreaElement | null, rowIndex, colIndex)"
-                                v-model="rows[rowIndex][colIndex]"
+                                :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
+                                :value="cellText(rowIndex, colIndex)"
                                 rows="2"
                                 class="block min-h-16 w-full resize-none border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
-                                @input="syncContent"
+                                :aria-label="headers[colIndex]?.title"
+                                @focus="clearActiveCell"
+                                @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLTextAreaElement).value)"
                                 @keydown="onCellKeydown($event, rowIndex, colIndex)"
                             />
                         </td>

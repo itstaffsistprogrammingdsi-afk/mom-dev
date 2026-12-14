@@ -223,24 +223,78 @@ class AiSummaryService
 
     private function cellText(array $cell, bool $firstParagraphOnly = false): string
     {
-        $paragraphs = $cell['content'] ?? [];
+        $blocks = $cell['content'] ?? [];
 
         if ($firstParagraphOnly) {
-            $paragraphs = array_slice($paragraphs, 0, 1);
+            $blocks = array_slice($blocks, 0, 1);
         }
 
-        return collect($paragraphs)
-            ->map(function (array $paragraph) {
-                if (isset($paragraph['text']) && is_string($paragraph['text'])) {
-                    return $paragraph['text'];
-                }
-
-                return collect($paragraph['content'] ?? [])
-                    ->map(fn ($child) => is_array($child) ? ($child['text'] ?? '') : '')
-                    ->implode('');
-            })
+        return collect($blocks)
+            ->map(fn ($block) => $this->blockText($block))
             ->filter(fn (string $line) => trim($line) !== '')
             ->implode("\n");
+    }
+
+    private function blockText(mixed $node): string
+    {
+        if (! is_array($node)) {
+            return '';
+        }
+
+        $type = $node['type'] ?? null;
+
+        if (isset($node['text']) && is_string($node['text'])) {
+            return $node['text'];
+        }
+
+        if ($type === 'hardBreak') {
+            return "\n";
+        }
+
+        if (in_array($type, ['mention', 'topicMention'], true)) {
+            $label = trim((string) ($node['attrs']['label'] ?? ''));
+
+            if ($label === '') {
+                return '';
+            }
+
+            return ($type === 'topicMention' || ($node['attrs']['type'] ?? null) === 'topic' ? '#' : '@').$label;
+        }
+
+        if (in_array($type, ['bulletList', 'orderedList', 'taskList'], true)) {
+            return collect($node['content'] ?? [])
+                ->values()
+                ->map(function ($item, int $index) use ($type) {
+                    if (! is_array($item)) {
+                        return '';
+                    }
+
+                    $text = trim($this->blockText($item));
+
+                    if ($text === '') {
+                        return '';
+                    }
+
+                    if ($type === 'orderedList') {
+                        $prefix = ($index + 1).'. ';
+                    } elseif ($type === 'taskList') {
+                        $prefix = ($item['attrs']['checked'] ?? false) ? '☑ ' : '☐ ';
+                    } else {
+                        $prefix = '• ';
+                    }
+
+                    return $prefix.$text;
+                })
+                ->filter(fn (string $line) => $line !== '')
+                ->implode("\n");
+        }
+
+        $separator = in_array($type, ['paragraph', 'heading', 'codeBlock'], true) ? '' : "\n";
+
+        return collect($node['content'] ?? [])
+            ->map(fn ($child) => $this->blockText($child))
+            ->filter(fn (string $line) => $line !== '')
+            ->implode($separator);
     }
 
     /**

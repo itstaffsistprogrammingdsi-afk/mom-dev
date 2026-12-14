@@ -71,6 +71,52 @@ class TrackoDescriptionBuilderTest extends TestCase
         $this->assertStringNotContainsString('<a ', $html);
     }
 
+    public function test_table_cell_lists_and_marks_are_kept_in_tracko_description(): void
+    {
+        $meeting = new Meeting([
+            'title' => 'Rapat',
+            'content' => [
+                'type' => 'doc',
+                'content' => [[
+                    'type' => 'table',
+                    'content' => [[
+                        'type' => 'tableRow',
+                        'content' => [[
+                            'type' => 'tableCell',
+                            'content' => [
+                                [
+                                    'type' => 'paragraph',
+                                    'content' => [[
+                                        'type' => 'text',
+                                        'marks' => [['type' => 'bold']],
+                                        'text' => 'Penting',
+                                    ]],
+                                ],
+                                [
+                                    'type' => 'bulletList',
+                                    'content' => [[
+                                        'type' => 'listItem',
+                                        'content' => [[
+                                            'type' => 'paragraph',
+                                            'content' => [['type' => 'text', 'text' => 'Poin pertama']],
+                                        ]],
+                                    ]],
+                                ],
+                            ],
+                        ]],
+                    ]],
+                ]],
+            ],
+        ]);
+        $meeting->forceFill(['id' => 42]);
+        $meeting->setRelation('division', null);
+
+        $html = (new TrackoDescriptionBuilder)->build($meeting);
+
+        $this->assertStringContainsString('<strong>Penting</strong>', $html);
+        $this->assertStringContainsString('• Poin pertama', $html);
+    }
+
     public function test_text_is_escaped(): void
     {
         $meeting = new Meeting([

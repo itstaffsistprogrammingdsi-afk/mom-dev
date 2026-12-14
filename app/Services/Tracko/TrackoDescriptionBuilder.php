@@ -232,7 +232,7 @@ class TrackoDescriptionBuilder
                     continue;
                 }
 
-                $value = $this->inline($this->inlineContent($cell));
+                $value = $this->tableCellInline($cell);
                 $cells[] = ($cell['type'] ?? null) === 'tableHeader' ? '<strong>'.$value.'</strong>' : $value;
             }
 
@@ -242,6 +242,74 @@ class TrackoDescriptionBuilder
         }
 
         return $blocks;
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function tableCellInline(array $node): string
+    {
+        $parts = [];
+
+        foreach (is_array($node['content'] ?? null) ? $node['content'] : [] as $child) {
+            if (! is_array($child)) {
+                continue;
+            }
+
+            $type = $child['type'] ?? null;
+
+            if ($type === 'paragraph' || $type === 'heading') {
+                $content = is_array($child['content'] ?? null) ? $child['content'] : [];
+
+                if ($content !== []) {
+                    $parts[] = $type === 'heading' ? '<strong>'.$this->inline($content).'</strong>' : $this->inline($content);
+                }
+
+                continue;
+            }
+
+            if ($type === 'bulletList' || $type === 'orderedList' || $type === 'taskList') {
+                $items = [];
+
+                foreach (is_array($child['content'] ?? null) ? $child['content'] : [] as $index => $item) {
+                    if (! is_array($item)) {
+                        continue;
+                    }
+
+                    $text = $this->tableCellInline($item);
+
+                    if ($text === '' || $text === '<br>') {
+                        continue;
+                    }
+
+                    if ($type === 'orderedList') {
+                        $prefix = ($index + 1).'. ';
+                    } elseif ($type === 'taskList') {
+                        $prefix = ($item['attrs']['checked'] ?? false) ? '☑ ' : '☐ ';
+                    } else {
+                        $prefix = '• ';
+                    }
+
+                    $items[] = $prefix.$text;
+                }
+
+                if ($items !== []) {
+                    $parts[] = implode('<br>', $items);
+                }
+
+                continue;
+            }
+
+            $content = is_array($child['content'] ?? null) ? $child['content'] : [];
+
+            if ($content !== []) {
+                $parts[] = $this->inline($content);
+            }
+        }
+
+        $html = implode('<br>', array_filter($parts, fn (string $part) => $part !== '' && $part !== '<br>'));
+
+        return $html === '' ? '<br>' : $html;
     }
 
     /**

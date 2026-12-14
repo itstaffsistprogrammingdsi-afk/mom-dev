@@ -572,10 +572,15 @@ class TemplateContentFactory
             ['Deadline', 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.'],
             ['Output', 'Dapat berupa aturan, laporan, dan sebagainya.'],
         ];
+        $widths = [210, 360, 210, 150, 140, 170, 140, 180];
 
         $headerRow = [
             'type' => 'tableRow',
-            'content' => array_map(fn (array $header) => $this->tableCell($header[0], true, $header[1]), $headers),
+            'content' => array_map(
+                fn (array $header, int $index) => $this->tableCell($header[0], true, $header[1], $widths[$index] ?? 150),
+                $headers,
+                array_keys($headers),
+            ),
         ];
 
         $emptyRow = [
@@ -649,7 +654,7 @@ class TemplateContentFactory
     /**
      * @return array<string, mixed>
      */
-    private function tableCell(string $text, bool $header = false, string $guidance = ''): array
+    private function tableCell(string $text, bool $header = false, string $guidance = '', ?int $width = null): array
     {
         $content = [$this->paragraph($text)];
 
@@ -664,10 +669,16 @@ class TemplateContentFactory
             ];
         }
 
-        return [
+        $node = [
             'type' => $header ? 'tableHeader' : 'tableCell',
             'content' => $content,
         ];
+
+        if ($width !== null) {
+            $node['attrs'] = ['colwidth' => [$width]];
+        }
+
+        return $node;
     }
 
     /**

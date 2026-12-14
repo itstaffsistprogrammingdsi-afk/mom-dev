@@ -339,7 +339,7 @@ class MeetingExportService
 
             $headerRow = $taskTable->addRow();
             $headings = ['Point Diskusi', 'Keterangan', 'Action Plan', 'Skala Prioritas', 'Divisi', 'PIC', 'Deadline', 'Output'];
-            $widths = [1200, 1400, 1400, 900, 1100, 1100, 900, 1000];
+            $widths = [1100, 1900, 1200, 850, 1000, 1000, 950, 1000];
 
             foreach ($headings as $index => $heading) {
                 $headerRow->addCell($widths[$index], ['bgColor' => 'FDF3D7'])->addText(

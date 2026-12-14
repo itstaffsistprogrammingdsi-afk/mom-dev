@@ -197,6 +197,7 @@
         .task-table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
             margin-top: 6px;
         }
 
@@ -364,6 +365,16 @@
     @if (! $hasTable && $meeting->actionItems->isNotEmpty())
         <div class="section-heading">ACTION ITEM</div>
         <table class="task-table">
+            <colgroup>
+                <col style="width: 12.22%;">
+                <col style="width: 21.11%;">
+                <col style="width: 13.33%;">
+                <col style="width: 9.44%;">
+                <col style="width: 11.11%;">
+                <col style="width: 11.11%;">
+                <col style="width: 10.56%;">
+                <col style="width: 11.12%;">
+            </colgroup>
             <thead>
                 <tr>
                     <th>Point Diskusi</th>

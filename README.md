@@ -215,7 +215,7 @@ FTS lebih mahal karena menghitung `ts_rank` untuk seluruh hasil, tetapi tetap ja
 
 - Tekan `Ctrl+K` (atau `Cmd+K`) untuk membuka command palette: cari notulen, topik, orang, dan navigasi dari satu tempat.
 - Preferensi notifikasi ada di **Pengaturan > Notifikasi**: aktif/nonaktifkan kanal in-app, salinan email, serta kategori notulen, action item, dan Quick Note. Peringatan sistem untuk admin tetap tampil di aplikasi.
-- `MeetingEditor` dimuat secara async di halaman buat/sunting dan mode dokumen; mode sheet tidak memuat editor Tiptap.
+- `MeetingEditor` dimuat secara async di halaman buat/sunting dan mode dokumen; editor teks sel di mode sheet juga dimuat async saat sel mulai disunting.
 
 ## Bahasa, Tema, dan PWA
 
