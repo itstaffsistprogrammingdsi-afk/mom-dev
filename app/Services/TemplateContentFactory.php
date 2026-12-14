@@ -572,7 +572,7 @@ class TemplateContentFactory
             ['Deadline', 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.'],
             ['Output', 'Dapat berupa aturan, laporan, dan sebagainya.'],
         ];
-        $widths = [210, 360, 210, 150, 140, 170, 140, 180];
+        $widths = [250, 360, 250, 170, 150, 190, 150, 270];
 
         $headerRow = [
             'type' => 'tableRow',

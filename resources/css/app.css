@@ -247,7 +247,7 @@
     }
 
     .meeting-editor .ProseMirror table:has(th:nth-child(8)) {
-        min-width: 1280px !important;
+        min-width: 1790px !important;
     }
 
     .meeting-editor .ProseMirror table {
@@ -341,13 +341,13 @@
     .sheet-rich-content,
     .sheet-cell-editor .ProseMirror {
         color: hsl(var(--foreground));
-        font-size: 0.75rem;
-        line-height: 1.25rem;
+        font-size: 0.875rem;
+        line-height: 1.5rem;
         overflow-wrap: anywhere;
     }
 
     .sheet-cell-editor .ProseMirror {
-        min-height: 4rem;
+        min-height: 5rem;
         padding: 0.5rem;
         outline: none;
     }

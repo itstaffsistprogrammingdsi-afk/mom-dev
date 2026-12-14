@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -24,10 +25,33 @@ class Role extends Model
     protected function casts(): array
     {
         return [
-            'base_role' => UserRole::class,
             'permissions' => 'array',
             'is_system' => 'boolean',
         ];
+    }
+
+    /**
+     * Keep legacy or manually edited rows usable when base_role is missing
+     * or no longer matches the UserRole enum.
+     */
+    protected function baseRole(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value) {
+                if ($value instanceof UserRole) {
+                    return $value;
+                }
+
+                return UserRole::tryFrom(trim((string) $value))
+                    ?? UserRole::tryFrom((string) ($this->attributes['slug'] ?? ''))
+                    ?? UserRole::Member;
+            },
+            set: function ($value) {
+                $normalized = $value instanceof UserRole ? $value->value : trim((string) $value);
+
+                return UserRole::tryFrom($normalized)?->value ?? UserRole::Member->value;
+            },
+        );
     }
 
     protected static function booted(): void

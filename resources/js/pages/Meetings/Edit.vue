@@ -28,7 +28,7 @@ import {
 } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { AlertCircle, CheckCircle2, CircleDashed, KeyRound, Loader2, LockKeyhole, UserRound, Users, Wifi } from 'lucide-vue-next';
+import { AlertCircle, CheckCircle2, CircleDashed, KeyRound, Loader2, LockKeyhole, Maximize2, Minimize2, UserRound, Users, Wifi } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -279,6 +279,31 @@ function handleUnlocked(content: JSONContent) {
     applyDecryptedContent(content);
 }
 
+const contentWide = ref(false);
+
+function toggleContentWide() {
+    contentWide.value = !contentWide.value;
+}
+
+function handleContentWideEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape' && contentWide.value) {
+        contentWide.value = false;
+    }
+}
+
+watch(contentWide, (open) => {
+    document.body.classList.toggle('overflow-hidden', open);
+});
+
+watch(
+    () => form.editor_mode,
+    (mode) => {
+        if (mode !== 'sheet') {
+            contentWide.value = false;
+        }
+    },
+);
+
 onMounted(() => {
     isOffline.value = !navigator.onLine;
 
@@ -289,6 +314,7 @@ onMounted(() => {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('keydown', handleContentWideEscape);
 
     if (isEncrypted.value) {
         void hydrateFromCache();
@@ -405,6 +431,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     window.removeEventListener('beforeunload', handleBeforeUnload);
+    window.removeEventListener('keydown', handleContentWideEscape);
+    document.body.classList.remove('overflow-hidden');
 });
 
 async function submit() {
@@ -484,7 +512,14 @@ async function submit() {
                 </template>
             </PageHeader>
 
-            <div class="grid gap-6 min-[1800px]:grid-cols-[minmax(0,1fr)_340px]">
+            <div
+                class="grid gap-6"
+                :class="
+                    form.editor_mode === 'sheet'
+                        ? 'min-[1800px]:grid-cols-1'
+                        : 'min-[1800px]:grid-cols-[minmax(0,1fr)_340px]'
+                "
+            >
                 <div class="min-w-0 space-y-6">
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
@@ -511,10 +546,28 @@ async function submit() {
                         </div>
                     </section>
 
-                    <section class="space-y-2">
+                    <section
+                        class="space-y-2"
+                        :class="contentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : ''"
+                    >
                         <div class="flex flex-wrap items-end justify-between gap-2">
                             <Label>{{ t('editor.content') }}</Label>
-                            <p class="text-xs text-muted-foreground">{{ t('editor.autosaveHint') }}</p>
+                            <div class="flex items-center gap-2">
+                                <p class="text-xs text-muted-foreground">{{ t('editor.autosaveHint') }}</p>
+                                <Button
+                                    v-if="form.editor_mode === 'sheet'"
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    :aria-pressed="contentWide"
+                                    :aria-label="contentWide ? 'Tutup tampilan lebar' : 'Tampilkan lebih lebar'"
+                                    @click="toggleContentWide"
+                                >
+                                    <Minimize2 v-if="contentWide" class="size-4" aria-hidden="true" />
+                                    <Maximize2 v-else class="size-4" aria-hidden="true" />
+                                    <span>{{ contentWide ? 'Tutup' : 'Lebar penuh' }}</span>
+                                </Button>
+                            </div>
                         </div>
                         <template v-if="!isEncrypted || decryptedContent">
                             <MinutesCanvas
@@ -562,7 +615,14 @@ async function submit() {
                     </section>
                 </div>
 
-                <aside class="min-w-0 space-y-6">
+                <aside
+                    class="min-w-0 space-y-6"
+                    :class="
+                        form.editor_mode === 'sheet'
+                            ? 'min-[1800px]:grid min-[1800px]:grid-cols-3 min-[1800px]:items-start min-[1800px]:gap-4 min-[1800px]:space-y-0'
+                            : ''
+                    "
+                >
                     <section class="rounded-lg border border-border bg-card p-5">
                         <h2 class="text-sm font-semibold">{{ t('editor.settings') }}</h2>
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4 space-y-1.5">

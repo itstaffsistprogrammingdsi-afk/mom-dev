@@ -65,8 +65,11 @@ const emit = defineEmits<{
     'update:modelValue': [value: JSONContent];
 }>();
 
-const legacyColumnPresets = [220, 200, 220, 160, 150, 180, 150, 200];
-const columnPresets = [210, 360, 210, 150, 140, 170, 140, 180];
+const columnPresets = [250, 360, 250, 170, 150, 190, 150, 270];
+const legacyColumnPresetSets = [
+    [220, 200, 220, 160, 150, 180, 150, 200],
+    [260, 280, 280, 180, 160, 210, 160, 260],
+];
 
 const defaultHeaders = computed(() =>
     Array.from({ length: 8 }, (_, index) => ({
@@ -108,14 +111,15 @@ if (rows.value.length === 0) {
 }
 
 const rowsCount = computed(() => rows.value.length);
-const hasLegacyWidths =
-    headers.length === 8 &&
-    headers.every((header, index) => !Number.isFinite(header.width) || header.width === 150 || header.width === legacyColumnPresets[index]);
+const savedWidths = headers.map((header) => (Number.isFinite(header.width) ? header.width : 150));
+const usesDefaultWidths =
+    savedWidths.every((width) => width === 150) ||
+    legacyColumnPresetSets.some((presets) => headers.length === presets.length && savedWidths.every((width, index) => width === presets[index]));
 const columnWidths = ref<number[]>(
     headers.map((header, index) => {
         const width = Number.isFinite(header.width) ? header.width : 150;
 
-        return headers.length === 8 && hasLegacyWidths ? (columnPresets[index] ?? width) : width;
+        return usesDefaultWidths && headers.length === columnPresets.length ? (columnPresets[index] ?? width) : width;
     }),
 );
 const tableMinWidth = computed(() => 40 + columnWidths.value.reduce((total, width) => total + width, 0));
@@ -497,7 +501,7 @@ function columnLetter(index: number): string {
                         <th
                             v-for="(_header, index) in headers"
                             :key="`letter-${index}`"
-                            class="relative border border-border bg-muted px-2 py-1 text-center text-[10px] font-medium text-muted-foreground"
+                            class="relative border border-border bg-muted px-2 py-1 text-center text-[11px] font-medium text-muted-foreground"
                         >
                             {{ columnLetter(index) }}
                             <span
@@ -508,14 +512,14 @@ function columnLetter(index: number): string {
                         </th>
                     </tr>
                     <tr>
-                        <th class="border border-border bg-muted px-1 py-2 text-center text-[10px] font-medium text-muted-foreground">1</th>
+                        <th class="border border-border bg-muted px-1 py-2 text-center text-[11px] font-medium text-muted-foreground">1</th>
                         <th
                             v-for="(header, index) in headers"
                             :key="`header-${index}`"
                             class="border border-border bg-warning-soft/70 p-2 text-left align-top"
                         >
-                            <p class="text-[11px] font-semibold leading-4 text-foreground">{{ header.title }}</p>
-                            <p v-if="header.guidance" class="mt-1 text-[10px] font-normal italic leading-4 text-muted-foreground">
+                            <p class="text-xs font-semibold leading-4 text-foreground">{{ header.title }}</p>
+                            <p v-if="header.guidance" class="mt-1 text-[11px] font-normal italic leading-4 text-muted-foreground">
                                 {{ header.guidance }}
                             </p>
                         </th>
@@ -523,14 +527,14 @@ function columnLetter(index: number): string {
                 </thead>
                 <tbody>
                     <tr v-for="(row, rowIndex) in rows" :key="`row-${rowIndex}`">
-                        <th class="border border-border bg-muted px-1 py-2 text-center text-[10px] font-medium text-muted-foreground">
+                        <th class="border border-border bg-muted px-1 py-2 text-center text-[11px] font-medium text-muted-foreground">
                             {{ rowIndex + 2 }}
                         </th>
                         <td v-for="(cell, colIndex) in row" :key="`cell-${rowIndex}-${colIndex}`" class="border border-border p-0 align-top">
                             <select
                                 v-if="colIndex === 3"
                                 :value="cellSingleLine(rowIndex, colIndex)"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="t('minutes.priorityAria')"
                                 @focus="clearActiveCell"
                                 @change="updateCellValue(rowIndex, colIndex, ($event.target as HTMLSelectElement).value)"
@@ -549,7 +553,7 @@ function columnLetter(index: number): string {
                                 :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
                                 type="date"
                                 :value="cellSingleLine(rowIndex, colIndex)"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'Deadline'"
                                 @focus="clearActiveCell"
                                 @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
@@ -561,7 +565,7 @@ function columnLetter(index: number): string {
                                 list="sheet-pic-options"
                                 :value="cellSingleLine(rowIndex, colIndex)"
                                 placeholder="@nama"
-                                class="block min-h-16 w-full border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title ?? 'PIC'"
                                 @focus="clearActiveCell"
                                 @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
@@ -584,7 +588,7 @@ function columnLetter(index: number): string {
                                 role="textbox"
                                 aria-multiline="true"
                                 :aria-label="headers[colIndex]?.title"
-                                class="min-h-16 w-full cursor-text p-2 text-xs leading-5 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="min-h-20 w-full cursor-text p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 @focus="activateRichCell(rowIndex, colIndex)"
                                 @click="activateRichCell(rowIndex, colIndex)"
                                 @keydown="onInactiveRichKeydown($event, rowIndex, colIndex)"
@@ -599,7 +603,7 @@ function columnLetter(index: number): string {
                                 :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
                                 :value="cellText(rowIndex, colIndex)"
                                 rows="2"
-                                class="block min-h-16 w-full resize-none border-0 bg-transparent p-2 text-xs leading-5 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                class="block min-h-20 w-full resize-none border-0 bg-transparent p-2 text-sm leading-6 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
                                 :aria-label="headers[colIndex]?.title"
                                 @focus="clearActiveCell"
                                 @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLTextAreaElement).value)"

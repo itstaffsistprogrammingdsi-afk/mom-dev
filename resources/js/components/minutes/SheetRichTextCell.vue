@@ -126,7 +126,7 @@ defineExpose({
 </script>
 
 <template>
-    <div class="sheet-cell-editor min-h-16 focus-within:bg-primary/5" @keydown="onKeydown">
+    <div class="sheet-cell-editor min-h-20 focus-within:bg-primary/5" @keydown="onKeydown">
         <EditorContent :editor="editor" />
     </div>
 </template>

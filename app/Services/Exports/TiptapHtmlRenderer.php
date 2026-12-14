@@ -4,8 +4,6 @@ namespace App\Services\Exports;
 
 class TiptapHtmlRenderer
 {
-    private const MEETING_COLUMN_WIDTHS = [210, 360, 210, 150, 140, 170, 140, 180];
-
     /**
      * @param  array<string, mixed>|null  $document
      */
@@ -185,7 +183,6 @@ class TiptapHtmlRenderer
 
         $header = null;
         $firstRow = $rows[0] ?? null;
-        $colgroup = $this->tableColgroup(is_array($firstRow) ? $firstRow : null);
 
         if (is_array($firstRow)) {
             $cells = $firstRow['content'] ?? [];
@@ -207,38 +204,18 @@ class TiptapHtmlRenderer
             $body .= $this->node($row);
         }
 
-        return '<table>'.$colgroup.$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
+        return '<table>'.$this->colgroup($header ?? ($rows[0] ?? null)).$html.($body !== '' ? '<tbody>'.$body.'</tbody>' : '').'</table>';
     }
 
     /**
      * @param  array<string, mixed>|null  $row
      */
-    private function tableColgroup(?array $row): string
+    private function colgroup(?array $row): string
     {
-        if (! is_array($row)) {
+        $widths = $this->columnWidths($row);
+
+        if ($widths === []) {
             return '';
-        }
-
-        $cells = $row['content'] ?? [];
-
-        if (! is_array($cells) || $cells === []) {
-            return '';
-        }
-
-        $widths = [];
-
-        foreach ($cells as $cell) {
-            $raw = is_array($cell) ? ($cell['attrs']['colwidth'] ?? null) : null;
-            $width = is_array($raw) ? (float) ($raw[0] ?? 0) : (is_numeric($raw) ? (float) $raw : 0.0);
-            $widths[] = $width > 0 ? $width : null;
-        }
-
-        if (count($widths) === 8 && ! array_filter($widths, fn (?float $width) => $width !== null)) {
-            $widths = self::MEETING_COLUMN_WIDTHS;
-        } elseif (! array_filter($widths, fn (?float $width) => $width !== null)) {
-            return '';
-        } else {
-            $widths = array_map(fn (?float $width) => $width ?? 150.0, $widths);
         }
 
         $total = array_sum($widths);
@@ -247,14 +224,65 @@ class TiptapHtmlRenderer
             return '';
         }
 
-        $columns = '';
+        $html = '<colgroup>';
 
         foreach ($widths as $width) {
-            $percent = round(($width / $total) * 100, 2);
-            $columns .= '<col style="width:'.$percent.'%">';
+            $html .= '<col style="width:'.round($width / $total * 100, 4).'%">';
         }
 
-        return '<colgroup>'.$columns.'</colgroup>';
+        return $html.'</colgroup>';
+    }
+
+    /**
+     * Column widths saved by the sheet editor live on each cell's `colwidth` attribute.
+     * Tables created before the preset widths existed all carry 150px, so fall back
+     * to the sheet presets instead of rendering eight equally narrow columns.
+     *
+     * @param  array<string, mixed>|null  $row
+     * @return array<int, float>
+     */
+    private function columnWidths(?array $row): array
+    {
+        $cells = $row['content'] ?? null;
+
+        if (! is_array($cells) || $cells === []) {
+            return [];
+        }
+
+        $presets = [250.0, 360.0, 250.0, 170.0, 150.0, 190.0, 150.0, 270.0];
+        $widths = [];
+        $usesDefaultWidths = count($cells) === count($presets);
+
+        foreach ($cells as $cell) {
+            $width = is_array($cell) ? ($cell['attrs']['colwidth'][0] ?? null) : null;
+            $width = is_numeric($width) ? (float) $width : null;
+            $widths[] = $width;
+
+            if ($width !== null && $width !== 150.0) {
+                $usesDefaultWidths = false;
+            }
+        }
+
+        if ($usesDefaultWidths) {
+            return $presets;
+        }
+
+        $legacyPresetSets = [
+            [220.0, 200.0, 220.0, 160.0, 150.0, 180.0, 150.0, 200.0],
+            [260.0, 280.0, 280.0, 180.0, 160.0, 210.0, 160.0, 260.0],
+        ];
+
+        foreach ($legacyPresetSets as $legacyPresets) {
+            if (count($widths) === count($legacyPresets) && $widths === $legacyPresets) {
+                return $presets;
+            }
+        }
+
+        if (in_array(null, $widths, true)) {
+            return [];
+        }
+
+        return array_map(fn (float $width): float => $width, $widths);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -177,5 +178,50 @@ class AdminRoleManagementTest extends TestCase
                 ->has('roles', 8)
                 ->has('permissions')
             );
+    }
+
+    public function test_admin_pages_handle_role_with_invalid_base_role(): void
+    {
+        $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
+
+        DB::table('roles')->insert([
+            [
+                'name' => 'Peran Warisan',
+                'slug' => 'peran-warisan',
+                'description' => 'Data lama dengan base role tidak valid.',
+                'base_role' => 'nilai-tidak-valid',
+                'permissions' => json_encode([Permission::MeetingsView->value]),
+                'is_system' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'Peran Spasi',
+                'slug' => 'peran-spasi',
+                'description' => 'Base role dengan spasi.',
+                'base_role' => ' reader ',
+                'permissions' => json_encode([Permission::MeetingsView->value]),
+                'is_system' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.roles.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('roles', function ($roles) {
+                    $legacy = collect($roles)->firstWhere('slug', 'peran-warisan');
+                    $spaced = collect($roles)->firstWhere('slug', 'peran-spasi');
+
+                    return $legacy !== null
+                        && $legacy['base_role'] === UserRole::Member->value
+                        && $spaced !== null
+                        && $spaced['base_role'] === UserRole::Reader->value;
+                })
+            );
+
+        $this->actingAs($superAdmin)->get(route('admin.users.index'))->assertOk();
     }
 }
