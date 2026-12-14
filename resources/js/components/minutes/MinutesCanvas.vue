@@ -26,7 +26,7 @@ const props = withDefaults(
         creatorName: string;
         approverName: string;
         signatures?: MeetingSignatures;
-        users?: { id: number; name: string; division_id?: number | null }[];
+        users?: { id: number; name: string; division_id?: number | null; job_title?: string | null }[];
         divisions?: Division[];
         topics?: { id: number; name: string }[];
         collabUrl?: string | null;
@@ -244,7 +244,7 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                     {{ t('minutes.result') }}
                 </div>
 
-                <MinutesSheet v-model="content" :users="props.users" />
+                <MinutesSheet v-model="content" :users="props.users" :divisions="props.divisions" />
 
                 <div class="p-3 sm:p-4">
                     <SignatureBlock

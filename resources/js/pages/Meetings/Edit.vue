@@ -7,11 +7,12 @@ import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
 import TagChip from '@/components/TagChip.vue';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { decryptContent, encryptContent, isE2eWrapper, isCryptoAvailable, notifyEncryptionUnlocked } from '@/lib/e2e';
+import { decryptContent, encryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
 import { sanitizeE2eContent } from '@/lib/tiptap';
@@ -28,7 +29,21 @@ import {
 } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { AlertCircle, CheckCircle2, CircleDashed, KeyRound, Loader2, LockKeyhole, Maximize2, Minimize2, UserRound, Users, Wifi } from 'lucide-vue-next';
+import {
+    AlertCircle,
+    CheckCircle2,
+    ChevronDown,
+    CircleDashed,
+    KeyRound,
+    Loader2,
+    LockKeyhole,
+    Maximize2,
+    Minimize2,
+    Settings2,
+    UserRound,
+    Users,
+    Wifi,
+} from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -135,6 +150,29 @@ const autosaveTone = computed(() => {
     }
 
     return 'text-muted-foreground';
+});
+
+const settingsOpen = ref(typeof window === 'undefined' || window.localStorage.getItem('meeting-edit:settings') !== 'closed');
+const settingsSummary = computed(() => {
+    const parts: string[] = [];
+
+    if (form.notetaker_name.trim() !== '') {
+        parts.push(form.notetaker_name.trim());
+    }
+
+    if (confidentialityLabels[form.confidentiality]) {
+        parts.push(confidentialityLabels[form.confidentiality]);
+    }
+
+    if (actionPriorityLabels[form.priority]) {
+        parts.push(actionPriorityLabels[form.priority]);
+    }
+
+    return parts.join(' · ');
+});
+
+watch(settingsOpen, (open) => {
+    window.localStorage.setItem('meeting-edit:settings', open ? 'open' : 'closed');
 });
 
 const collabActive = computed(() => Boolean(props.collab));
@@ -514,13 +552,78 @@ async function submit() {
 
             <div
                 class="grid gap-6"
-                :class="
-                    form.editor_mode === 'sheet'
-                        ? 'min-[1800px]:grid-cols-1'
-                        : 'min-[1800px]:grid-cols-[minmax(0,1fr)_340px]'
-                "
+                :class="form.editor_mode === 'sheet' ? 'min-[1800px]:grid-cols-1' : 'min-[1800px]:grid-cols-[minmax(0,1fr)_340px]'"
             >
                 <div class="min-w-0 space-y-6">
+                    <Collapsible v-model:open="settingsOpen" class="rounded-lg border border-border bg-card">
+                        <CollapsibleTrigger
+                            type="button"
+                            class="flex w-full items-start justify-between gap-3 rounded-lg p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:p-6"
+                            :title="t('editor.settingsToggle')"
+                        >
+                            <div class="min-w-0">
+                                <h2 class="flex items-center gap-2 text-sm font-semibold">
+                                    <Settings2 class="size-4 text-muted-foreground" aria-hidden="true" />
+                                    {{ t('editor.settings') }}
+                                </h2>
+                                <p v-if="!settingsOpen && settingsSummary" class="mt-1 truncate text-xs text-muted-foreground">
+                                    {{ settingsSummary }}
+                                </p>
+                                <p v-else class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('editor.settingsHint') }}</p>
+                            </div>
+                            <ChevronDown
+                                class="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-fast"
+                                :class="settingsOpen ? 'rotate-180' : ''"
+                                aria-hidden="true"
+                            />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                            <div class="grid gap-4 border-t border-border/60 px-5 pb-5 pt-4 sm:grid-cols-2 md:px-6 md:pb-6 xl:grid-cols-3">
+                                <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5 sm:col-span-2 xl:col-span-1">
+                                    <Label for="notetaker_name" class="flex items-center gap-2">
+                                        <UserRound class="size-4 text-muted-foreground" />
+                                        {{ t('editor.notetaker') }}
+                                    </Label>
+                                    <Input
+                                        id="notetaker_name"
+                                        v-model="form.notetaker_name"
+                                        list="edit-notetaker-options"
+                                        :placeholder="t('editor.notetakerPlaceholder')"
+                                        :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                        aria-describedby="edit-notetaker-hint edit-notetaker-error"
+                                    />
+                                    <datalist id="edit-notetaker-options">
+                                        <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
+                                    </datalist>
+                                    <p id="edit-notetaker-hint" class="text-xs text-muted-foreground">{{ t('editor.notetakerHint') }}</p>
+                                    <p
+                                        v-if="form.errors.notetaker_name"
+                                        id="edit-notetaker-error"
+                                        role="alert"
+                                        class="text-xs font-medium text-destructive"
+                                    >
+                                        {{ form.errors.notetaker_name }}
+                                    </p>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
+                                    <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">
+                                        <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
+                                    </Select>
+                                    <p v-if="!props.can.changeConfidentiality" class="text-xs text-muted-foreground">
+                                        {{ t('editor.confidentialityHint') }}
+                                    </p>
+                                </div>
+                                <div class="space-y-1.5">
+                                    <Label for="priority">{{ t('editor.priority') }}</Label>
+                                    <Select id="priority" v-model="form.priority">
+                                        <option v-for="(label, value) in actionPriorityLabels" :key="value" :value="value">{{ label }}</option>
+                                    </Select>
+                                </div>
+                            </div>
+                        </CollapsibleContent>
+                    </Collapsible>
+
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
                         <div class="space-y-1.5">
                             <Label for="title">{{ t('editor.titleField') }}</Label>
@@ -546,10 +649,7 @@ async function submit() {
                         </div>
                     </section>
 
-                    <section
-                        class="space-y-2"
-                        :class="contentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : ''"
-                    >
+                    <section class="space-y-2" :class="contentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : ''">
                         <div class="flex flex-wrap items-end justify-between gap-2">
                             <Label>{{ t('editor.content') }}</Label>
                             <div class="flex items-center gap-2">
@@ -623,46 +723,6 @@ async function submit() {
                             : ''
                     "
                 >
-                    <section class="rounded-lg border border-border bg-card p-5">
-                        <h2 class="text-sm font-semibold">{{ t('editor.settings') }}</h2>
-                        <div v-if="props.meeting.document_type === 'meeting'" class="mt-4 space-y-1.5">
-                            <Label for="notetaker_name" class="flex items-center gap-2">
-                                <UserRound class="size-4 text-muted-foreground" />
-                                {{ t('editor.notetaker') }}
-                            </Label>
-                            <Input
-                                id="notetaker_name"
-                                v-model="form.notetaker_name"
-                                list="edit-notetaker-options"
-                                :placeholder="t('editor.notetakerPlaceholder')"
-                                :aria-invalid="Boolean(form.errors.notetaker_name)"
-                                aria-describedby="edit-notetaker-hint edit-notetaker-error"
-                            />
-                            <datalist id="edit-notetaker-options">
-                                <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
-                            </datalist>
-                            <p id="edit-notetaker-hint" class="text-xs text-muted-foreground">{{ t('editor.notetakerHint') }}</p>
-                            <p v-if="form.errors.notetaker_name" id="edit-notetaker-error" role="alert" class="text-xs font-medium text-destructive">
-                                {{ form.errors.notetaker_name }}
-                            </p>
-                        </div>
-                        <div class="mt-4 space-y-1.5">
-                            <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
-                            <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">
-                                <option v-for="(label, value) in confidentialityLabels" :key="value" :value="value">{{ label }}</option>
-                            </Select>
-                            <p v-if="!props.can.changeConfidentiality" class="text-xs text-muted-foreground">
-                                {{ t('editor.confidentialityHint') }}
-                            </p>
-                        </div>
-                        <div class="mt-4 space-y-1.5">
-                            <Label for="priority">{{ t('editor.priority') }}</Label>
-                            <Select id="priority" v-model="form.priority">
-                                <option v-for="(label, value) in actionPriorityLabels" :key="value" :value="value">{{ label }}</option>
-                            </Select>
-                        </div>
-                    </section>
-
                     <section v-if="isEncrypted && props.can.changeEncryptionPassword" class="rounded-lg border border-border bg-card p-5">
                         <h2 class="flex items-center gap-2 text-sm font-semibold">
                             <KeyRound class="size-4 text-muted-foreground" />

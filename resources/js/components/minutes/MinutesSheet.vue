@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SheetPicCell from '@/components/minutes/SheetPicCell.vue';
 import { Button } from '@/components/ui/button';
 import {
     blocksToPlainText,
@@ -12,6 +13,7 @@ import {
     type SheetCellBlocks,
     type SheetFormatState,
 } from '@/lib/sheetRichText';
+import type { Division } from '@/types';
 import type { JSONContent } from '@tiptap/core';
 import { Bold, Italic, List, ListOrdered, ListTodo, Minus, Plus, Redo2, Undo2 } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue';
@@ -54,11 +56,16 @@ interface ActiveCell {
     col: number;
 }
 
+interface FocusableCell {
+    focus: () => void;
+}
+
 const { t } = useI18n();
 
 const props = defineProps<{
     modelValue: JSONContent;
     users?: { id: number; name: string; job_title?: string | null }[];
+    divisions?: Division[];
 }>();
 
 const emit = defineEmits<{
@@ -124,12 +131,29 @@ const columnWidths = ref<number[]>(
 );
 const tableMinWidth = computed(() => 40 + columnWidths.value.reduce((total, width) => total + width, 0));
 const priorityOptions = ['High Priority', 'Medium Priority', 'Low Priority'];
-const cellRefs = new Map<string, HTMLElement>();
+const divisionOptions = computed(() => {
+    const seen = new Set<string>();
+
+    return [...(props.divisions ?? [])]
+        .filter((division) => {
+            const key = division.name.trim().toLowerCase();
+
+            if (key === '' || seen.has(key)) {
+                return false;
+            }
+
+            seen.add(key);
+
+            return true;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+});
+const cellRefs = new Map<string, HTMLElement | FocusableCell>();
 const richEditors = new Map<string, RichCellHandle>();
 const activeCell = ref<ActiveCell | null>(null);
 const formatState = ref<SheetFormatState>(defaultSheetFormatState());
 
-function setCellRef(el: HTMLElement | null, rowIndex: number, colIndex: number) {
+function setCellRef(el: HTMLElement | FocusableCell | null, rowIndex: number, colIndex: number) {
     if (el) {
         cellRefs.set(`${rowIndex}:${colIndex}`, el);
     } else {
@@ -148,7 +172,13 @@ function setRichEditorRef(rowIndex: number, colIndex: number, el: RichCellHandle
 }
 
 function focusCell(rowIndex: number, colIndex: number) {
-    cellRefs.get(`${rowIndex}:${colIndex}`)?.focus();
+    const target = cellRefs.get(`${rowIndex}:${colIndex}`);
+
+    if (target instanceof HTMLElement) {
+        target.focus();
+    } else {
+        target?.focus();
+    }
 }
 
 function isActiveCell(rowIndex: number, colIndex: number): boolean {
@@ -252,8 +282,6 @@ function updateCellBlocks(rowIndex: number, colIndex: number, blocks: SheetCellB
 function updateCellValue(rowIndex: number, colIndex: number, value: string) {
     updateCellBlocks(rowIndex, colIndex, plainTextToBlocks(value));
 }
-
-const picOptions = computed(() => (props.users ?? []).filter((user) => user.name.trim() !== ''));
 
 function onCellKeydown(event: KeyboardEvent, rowIndex: number, colIndex: number) {
     if (event.key !== 'Enter' || event.shiftKey) {
@@ -548,6 +576,26 @@ function columnLetter(index: number): string {
                                     {{ cellSingleLine(rowIndex, colIndex) }}
                                 </option>
                             </select>
+                            <select
+                                v-else-if="colIndex === 4"
+                                :value="cellSingleLine(rowIndex, colIndex)"
+                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                :aria-label="headers[colIndex]?.title ?? 'Divisi'"
+                                @focus="clearActiveCell"
+                                @change="updateCellValue(rowIndex, colIndex, ($event.target as HTMLSelectElement).value)"
+                            >
+                                <option value="">{{ t('minutes.divisionPlaceholder') }}</option>
+                                <option v-for="division in divisionOptions" :key="division.id" :value="division.name">{{ division.name }}</option>
+                                <option
+                                    v-if="
+                                        cellSingleLine(rowIndex, colIndex) &&
+                                        !divisionOptions.some((division) => division.name === cellSingleLine(rowIndex, colIndex))
+                                    "
+                                    :value="cellSingleLine(rowIndex, colIndex)"
+                                >
+                                    {{ cellSingleLine(rowIndex, colIndex) }}
+                                </option>
+                            </select>
                             <input
                                 v-else-if="colIndex === 6"
                                 :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
@@ -558,18 +606,15 @@ function columnLetter(index: number): string {
                                 @focus="clearActiveCell"
                                 @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
                             />
-                            <input
+                            <SheetPicCell
                                 v-else-if="colIndex === 5"
-                                :ref="(el) => setCellRef(el as HTMLElement | null, rowIndex, colIndex)"
-                                type="text"
-                                list="sheet-pic-options"
-                                :value="cellSingleLine(rowIndex, colIndex)"
-                                placeholder="@nama"
-                                class="block min-h-20 w-full border-0 bg-transparent p-2 text-sm leading-6 text-foreground placeholder:text-subtle-foreground focus:bg-primary/5 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary"
+                                :ref="(el) => setCellRef(el as unknown as FocusableCell | null, rowIndex, colIndex)"
+                                :model-value="cellSingleLine(rowIndex, colIndex)"
+                                :users="props.users"
+                                :placeholder="t('minutes.picPlaceholder')"
                                 :aria-label="headers[colIndex]?.title ?? 'PIC'"
                                 @focus="clearActiveCell"
-                                @input="updateCellValue(rowIndex, colIndex, ($event.target as HTMLInputElement).value)"
-                                @keydown="onCellKeydown($event, rowIndex, colIndex)"
+                                @update:model-value="updateCellValue(rowIndex, colIndex, $event)"
                             />
                             <SheetRichTextCell
                                 v-else-if="isRichSheetColumn(colIndex) && isActiveCell(rowIndex, colIndex)"
@@ -614,11 +659,5 @@ function columnLetter(index: number): string {
                 </tbody>
             </table>
         </div>
-
-        <datalist id="sheet-pic-options">
-            <option v-for="person in picOptions" :key="person.id" :value="`@${person.name}`">
-                {{ person.job_title ?? '' }}
-            </option>
-        </datalist>
     </div>
 </template>

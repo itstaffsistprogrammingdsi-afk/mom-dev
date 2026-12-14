@@ -567,8 +567,8 @@ class TemplateContentFactory
             ['Keterangan', ''],
             ['Action Plan', ''],
             ['Skala Prioritas', 'High Priority / Medium Priority / Low Priority. Diisi Pimpinan Rapat atau saat rapat.'],
-            ['Divisi', ''],
-            ['PIC', 'Wajib diisi nama penanggung jawab.'],
+            ['Divisi', 'Pilih divisi terkait dari daftar.'],
+            ['PIC', 'Bisa diisi lebih dari satu penanggung jawab.'],
             ['Deadline', 'Diisi Pimpinan Rapat atau berdasarkan kesepakatan rapat.'],
             ['Output', 'Dapat berupa aturan, laporan, dan sebagainya.'],
         ];
