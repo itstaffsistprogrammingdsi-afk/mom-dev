@@ -84,6 +84,47 @@
             font-weight: bold;
         }
 
+        .participant-list {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-table .participant-list td {
+            border: 0;
+            padding: 0 8px 0 0;
+            font-size: 8.2pt;
+            line-height: 1.3;
+            vertical-align: top;
+        }
+
+        .participant-name {
+            font-weight: bold;
+        }
+
+        .attendance-sep {
+            color: #9ca3af;
+        }
+
+        .attendance-status {
+            font-weight: bold;
+        }
+
+        .attendance-present {
+            color: #15803d;
+        }
+
+        .attendance-absent {
+            color: #b91c1c;
+        }
+
+        .attendance-excused {
+            color: #b45309;
+        }
+
+        .attendance-invited {
+            color: #4b5563;
+        }
+
         .section-heading {
             margin: 12px 0 5px;
             padding: 4px 6px;
@@ -273,6 +314,7 @@
 
         .signature-role {
             font-size: 7pt;
+            font-weight: normal;
             line-height: 1.2;
             color: #4b5563;
         }
@@ -327,17 +369,47 @@
             <th>Peserta</th>
             <td>
                 @php
-                    $participants = $meeting->participants
+                    $participantLines = $meeting->participants
                         ->map(function ($participant) {
-                            $name = $participant->user?->name ?? $participant->name ?? $participant->email;
-                            $attendance = $participant->attendance?->label();
+                            $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
 
-                            return $name && $attendance ? "{$name} - {$attendance}" : ($name ?? $attendance);
+                            if ($name === '') {
+                                return null;
+                            }
+
+                            $status = $participant->attendance;
+
+                            return [
+                                'name' => $name,
+                                'status_value' => $status?->value ?? 'invited',
+                                'status_label' => $status?->label() ?? '-',
+                            ];
                         })
                         ->filter()
                         ->values();
+                    $participantColumns = $participantLines->split(2);
+                    $participantRows = $participantColumns->map->count()->max() ?? 0;
                 @endphp
-                {{ $participants->isNotEmpty() ? $participants->implode(', ') : '-' }}
+                @if ($participantLines->isEmpty())
+                    -
+                @else
+                    <table class="participant-list">
+                        @for ($row = 0; $row < $participantRows; $row++)
+                            <tr>
+                                @foreach ($participantColumns as $column)
+                                    <td style="width: 50%;">
+                                        @if ($column->has($row))
+                                            @php $entry = $column->get($row); @endphp
+                                            <span class="participant-name">{{ $entry['name'] }}</span>
+                                            <span class="attendance-sep">&#8212;</span>
+                                            <span class="attendance-status attendance-{{ $entry['status_value'] }}">{{ $entry['status_label'] }}</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endfor
+                    </table>
+                @endif
             </td>
         </tr>
     </table>
@@ -439,10 +511,9 @@
                             </td>
                         </tr>
                     </table>
-                    <div class="signature-name"><strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong></div>
-                    <div class="signature-role">
-                        Notulis
-                        <span class="signature-hint">(wajib diisi nama penyusun notulen)</span>
+                    <div class="signature-name">
+                        <strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong>
+                        <span class="signature-role">Notulis <span class="signature-hint">(wajib diisi nama penyusun notulen)</span></span>
                     </div>
                 </td>
                 <td style="width: 50%;">
@@ -463,8 +534,8 @@
                     </table>
                     <div class="signature-name">
                         <strong>{{ $meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
+                        <span class="signature-role">Pemberi Persetujuan</span>
                     </div>
-                    <div class="signature-role">Pemberi Persetujuan</div>
                 </td>
             </tr>
         </table>

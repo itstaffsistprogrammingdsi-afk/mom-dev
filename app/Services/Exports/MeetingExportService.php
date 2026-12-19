@@ -262,18 +262,24 @@ class MeetingExportService
 
         $participants = $meeting->participants
             ->map(function ($participant) {
-                $name = $participant->user?->name ?? $participant->name ?? $participant->email;
+                $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
+
+                if ($name === '') {
+                    return null;
+                }
+
                 $attendance = $participant->attendance?->label();
 
-                return $name && $attendance ? "{$name} - {$attendance}" : ($name ?? $attendance);
+                return $attendance ? "{$name} - {$attendance}" : $name;
             })
             ->filter()
-            ->implode(', ');
+            ->values()
+            ->all();
 
         $metadata = [
             ['Topik', $meeting->title],
             ['Tanggal', $meeting->scheduled_at?->translatedFormat('l, d F Y H:i') ?? '-'],
-            ['Peserta', $participants !== '' ? $participants : '-'],
+            ['Peserta', $participants !== [] ? $participants : ['-']],
         ];
 
         $metaTable = $section->addTable([
@@ -286,7 +292,11 @@ class MeetingExportService
         foreach ($metadata as [$label, $value]) {
             $row = $metaTable->addRow(null, ['cantSplit' => true]);
             $row->addCell(1500, ['bgColor' => 'E5E7EB'])->addText($this->esc($label), ['size' => 8.5, 'bold' => true]);
-            $row->addCell(8100)->addText($this->esc((string) $value), ['size' => 8.5]);
+            $valueCell = $row->addCell(8100);
+
+            foreach ((array) $value as $line) {
+                $valueCell->addText($this->esc((string) $line), ['size' => 8.5]);
+            }
         }
 
         $section->addTextBreak(1);
