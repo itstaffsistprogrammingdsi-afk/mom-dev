@@ -268,7 +268,7 @@
     .meeting-editor .ProseMirror th {
         background: hsl(var(--muted));
         font-weight: 600;
-        text-align: left;
+        text-align: center;
     }
 
     .meeting-editor .ProseMirror th:has(.table-heading) {

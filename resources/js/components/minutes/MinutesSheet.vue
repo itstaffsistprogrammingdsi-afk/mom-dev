@@ -542,7 +542,7 @@ function columnLetter(index: number): string {
                         <th
                             v-for="(header, index) in headers"
                             :key="`header-${index}`"
-                            class="border border-border bg-warning-soft/70 p-2 text-left align-top"
+                            class="border border-border bg-warning-soft/70 p-2 text-center align-top"
                         >
                             <p class="text-xs font-semibold leading-4 text-foreground">{{ header.title }}</p>
                             <p v-if="header.guidance" class="mt-1 text-[11px] font-normal italic leading-4 text-muted-foreground">
