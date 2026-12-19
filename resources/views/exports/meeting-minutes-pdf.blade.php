@@ -11,8 +11,7 @@
         }
 
         .header-table,
-        .info-table,
-        .signature-table {
+        .info-table {
             width: 100%;
             border-collapse: collapse;
         }
@@ -224,22 +223,28 @@
             font-size: 8pt;
         }
 
-        .signature-table {
-            margin-top: 8px;
+        .signature-block {
+            margin-top: 6px;
             page-break-inside: avoid;
         }
 
-        .signature-table th,
+        .signature-table {
+            width: 100%;
+            border-collapse: collapse;
+            page-break-inside: avoid;
+        }
+
         .signature-table td {
             border: 1px solid #4b5563;
-            padding: 5px 7px;
+            padding: 4px 7px;
             font-size: 8.5pt;
             vertical-align: top;
         }
 
-        .signature-table th {
-            background: #e5e7eb;
-            text-align: left;
+        .signature-title {
+            font-size: 8.5pt;
+            font-weight: bold;
+            line-height: 1.3;
         }
 
         .signature-slot {
@@ -248,7 +253,7 @@
         }
 
         .signature-table .signature-slot td {
-            height: 60px;
+            height: 36px;
             padding: 0;
             border: 0;
             text-align: center;
@@ -256,9 +261,20 @@
         }
 
         .signature-image {
-            max-height: 60px;
+            max-height: 36px;
             max-width: 320px;
             vertical-align: middle;
+        }
+
+        .signature-name {
+            font-size: 8.5pt;
+            line-height: 1.3;
+        }
+
+        .signature-role {
+            font-size: 7pt;
+            line-height: 1.3;
+            color: #4b5563;
         }
 
         .signature-hint {
@@ -274,8 +290,8 @@
         }
 
         .note {
-            margin-top: 8px;
-            font-size: 8pt;
+            margin-top: 4px;
+            font-size: 7.5pt;
             font-style: italic;
             color: #374151;
         }
@@ -314,11 +330,9 @@
                     $participants = $meeting->participants
                         ->map(function ($participant) {
                             $name = $participant->user?->name ?? $participant->name ?? $participant->email;
-                            $title = $participant->user?->job_title;
-                            $base = $name && $title ? "{$name} ({$title})" : (string) $name;
                             $attendance = $participant->attendance?->label();
 
-                            return $attendance ? "{$base} - {$attendance}" : $base;
+                            return $name && $attendance ? "{$name} - {$attendance}" : ($name ?? $attendance);
                         })
                         ->filter()
                         ->values();
@@ -406,51 +420,56 @@
         </table>
     @endif
 
-    <table class="signature-table">
-        <tr>
-            <th style="width: 50%;">
-                Dibuat Oleh:
-                <div class="signature-hint">(wajib diisi tanda tangan notulis)</div>
-            </th>
-            <th style="width: 50%;">
-                Disetujui Oleh:
-                <div class="signature-hint">(tanda tangan pimpinan sudah mengetahui &amp; approval)</div>
-            </th>
-        </tr>
-        <tr>
-            <td>
-                <table class="signature-slot">
-                    <tr>
-                        <td>
-                            @if ($creatorSignature ?? null)
-                                <img src="{{ $creatorSignature }}" alt="Tanda tangan notulis" class="signature-image">
-                            @else
-                                &nbsp;
-                            @endif
-                        </td>
-                    </tr>
-                </table>
-                <strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong>
-                <div class="muted">Notulis</div>
-                <div class="signature-hint">(wajib diisi nama penyusun notulen)</div>
-            </td>
-            <td>
-                <table class="signature-slot">
-                    <tr>
-                        <td>
-                            @if ($approverSignature ?? null)
-                                <img src="{{ $approverSignature }}" alt="Tanda tangan pimpinan" class="signature-image">
-                            @else
-                                &nbsp;
-                            @endif
-                        </td>
-                    </tr>
-                </table>
-                <strong>{{ $meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
-            </td>
-        </tr>
-    </table>
+    <div class="signature-block">
+        <table class="signature-table">
+            <tr>
+                <td style="width: 50%;">
+                    <div class="signature-title">
+                        Dibuat Oleh:
+                        <span class="signature-hint">(wajib diisi tanda tangan notulis)</span>
+                    </div>
+                    <table class="signature-slot">
+                        <tr>
+                            <td>
+                                @if ($creatorSignature ?? null)
+                                    <img src="{{ $creatorSignature }}" alt="Tanda tangan notulis" class="signature-image">
+                                @else
+                                    &nbsp;
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                    <div class="signature-name"><strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong></div>
+                    <div class="signature-role">
+                        Notulis
+                        <span class="signature-hint">(wajib diisi nama penyusun notulen)</span>
+                    </div>
+                </td>
+                <td style="width: 50%;">
+                    <div class="signature-title">
+                        Disetujui Oleh:
+                        <span class="signature-hint">(tanda tangan pimpinan sudah mengetahui &amp; approval)</span>
+                    </div>
+                    <table class="signature-slot">
+                        <tr>
+                            <td>
+                                @if ($approverSignature ?? null)
+                                    <img src="{{ $approverSignature }}" alt="Tanda tangan pimpinan" class="signature-image">
+                                @else
+                                    &nbsp;
+                                @endif
+                            </td>
+                        </tr>
+                    </table>
+                    <div class="signature-name">
+                        <strong>{{ $meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
+                    </div>
+                    <div class="signature-role">Pemberi Persetujuan</div>
+                </td>
+            </tr>
+        </table>
 
-    <div class="note">Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.</div>
+        <div class="note">Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.</div>
+    </div>
 </body>
 </html>

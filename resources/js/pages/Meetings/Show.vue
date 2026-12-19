@@ -1014,8 +1014,6 @@ const participants = computed(() =>
         id: participant.id,
         userId: participant.user?.id ?? null,
         name: participant.user?.name ?? participant.name ?? participant.email ?? t('meetings.show.untitled'),
-        jobTitle: participant.user?.job_title ?? null,
-        role: participant.user?.role ?? null,
         attendance: participant.attendance,
     })),
 );
@@ -3040,7 +3038,6 @@ function restoreVersion(version: Version) {
                                                 {{ participant.name }}
                                             </Link>
                                             <span v-else class="min-w-0 truncate">{{ participant.name }}</span>
-                                            <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
                                         </div>
                                         <Select
                                             v-if="canManageAttendance"

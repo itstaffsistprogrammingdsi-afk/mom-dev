@@ -263,11 +263,9 @@ class MeetingExportService
         $participants = $meeting->participants
             ->map(function ($participant) {
                 $name = $participant->user?->name ?? $participant->name ?? $participant->email;
-                $title = $participant->user?->job_title;
-                $base = $name && $title ? "{$name} ({$title})" : (string) $name;
                 $attendance = $participant->attendance?->label();
 
-                return $attendance ? "{$base} - {$attendance}" : $base;
+                return $name && $attendance ? "{$name} - {$attendance}" : ($name ?? $attendance);
             })
             ->filter()
             ->implode(', ');
@@ -372,14 +370,22 @@ class MeetingExportService
             }
         }
 
-        $signatureTable = $section->addTable([
+        $signatureBlock = $section->addTable([
+            'borderSize' => 0,
+            'cellMargin' => 0,
+        ]);
+        $signatureBlock->setWidth(9600);
+        $signatureBlockRow = $signatureBlock->addRow(null, ['cantSplit' => true]);
+        $signatureBlockCell = $signatureBlockRow->addCell(9600);
+
+        $signatureTable = $signatureBlockCell->addTable([
             'borderSize' => 4,
             'borderColor' => '4B5563',
             'cellMargin' => 80,
         ]);
         $signatureTable->setWidth(9600);
 
-        $signatureHeader = $signatureTable->addRow();
+        $signatureHeader = $signatureTable->addRow(null, ['cantSplit' => true]);
         $creatorHeader = $signatureHeader->addCell(4800, ['bgColor' => 'E5E7EB']);
         $creatorHeader->addText('Dibuat Oleh:', ['size' => 8.5, 'bold' => true]);
         $creatorHeader->addText('(wajib diisi tanda tangan notulis)', ['size' => 7, 'italic' => true, 'color' => '4B5563']);
@@ -388,7 +394,7 @@ class MeetingExportService
         $approverHeader->addText('Disetujui Oleh:', ['size' => 8.5, 'bold' => true]);
         $approverHeader->addText('(tanda tangan pimpinan sudah mengetahui & approval)', ['size' => 7, 'italic' => true, 'color' => '4B5563']);
 
-        $signatureRow = $signatureTable->addRow();
+        $signatureRow = $signatureTable->addRow(null, ['cantSplit' => true]);
         $creatorCell = $signatureRow->addCell(4800);
         $creatorSignaturePath = $this->signaturePath($meeting, MeetingSignature::ROLE_CREATOR);
 
@@ -415,9 +421,10 @@ class MeetingExportService
 
         $approverCell->addText($this->esc($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')), ['size' => 8.5, 'bold' => true]);
 
-        $section->addText(
+        $signatureBlockCell->addText(
             'Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.',
-            ['size' => 8, 'italic' => true, 'color' => '374151']
+            ['size' => 8, 'italic' => true, 'color' => '374151'],
+            ['spaceBefore' => 80]
         );
 
         $temp = tempnam(sys_get_temp_dir(), 'mom_export_');
