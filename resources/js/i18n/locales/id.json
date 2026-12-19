@@ -290,6 +290,9 @@
             "suggestLoading": "Mencari template yang relevan...",
             "suggestEmpty": "Belum ada template yang cocok. Ubah judul atau cari dengan kata lain.",
             "suggestError": "Rekomendasi template gagal dimuat. Coba lagi.",
+            "overwriteTitle": "Ganti isi dokumen dengan template?",
+            "overwriteDescription": "Isi dokumen yang sudah Anda tulis akan diganti dengan \"{name}\". Tindakan ini tidak dapat dibatalkan.",
+            "overwriteConfirm": "Ganti isi",
             "suggestReasons": {
                 "search_match": "Pencarian cocok",
                 "query_match": "Kata kunci cocok",
@@ -1382,6 +1385,7 @@
             "divisions": "Divisi terkait",
             "divisionsHint": "Kosongkan agar template relevan untuk semua divisi. Divisi membantu sistem merekomendasikan template.",
             "deleteTitle": "Hapus template?",
+            "deleteTitleNamed": "Hapus template \"{name}\"?",
             "deleteAria": "Hapus template {name}",
             "deleteConfirm": "Hapus template",
             "deleteBodyUnused": "Template \"{name}\" belum dipakai dokumen mana pun dan akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.",

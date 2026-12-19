@@ -290,6 +290,9 @@
             "suggestLoading": "Finding relevant templates...",
             "suggestEmpty": "No matching templates yet. Adjust the title or search with another keyword.",
             "suggestError": "Failed to load template recommendations. Please try again.",
+            "overwriteTitle": "Replace document content with a template?",
+            "overwriteDescription": "Your current document content will be replaced with \"{name}\". This action cannot be undone.",
+            "overwriteConfirm": "Replace content",
             "suggestReasons": {
                 "search_match": "Search match",
                 "query_match": "Keyword match",
@@ -1382,6 +1385,7 @@
             "divisions": "Related divisions",
             "divisionsHint": "Leave empty to make the template relevant to all divisions. Divisions help the system recommend templates.",
             "deleteTitle": "Delete template?",
+            "deleteTitleNamed": "Delete template \"{name}\"?",
             "deleteAria": "Delete template {name}",
             "deleteConfirm": "Delete template",
             "deleteBodyUnused": "Template \"{name}\" is not used by any document and will be permanently deleted. This action cannot be undone.",

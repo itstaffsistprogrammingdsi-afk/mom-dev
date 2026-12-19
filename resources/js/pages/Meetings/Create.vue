@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import E2eCreateFields from '@/components/E2eCreateFields.vue';
 import MinutesCanvas from '@/components/minutes/MinutesCanvas.vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import RoleBadge from '@/components/RoleBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -114,6 +115,8 @@ const suggestionQuery = ref('');
 const suggestionLoading = ref(false);
 const suggestionError = ref('');
 const suggestionsDismissed = ref(false);
+const templateSelectNonce = ref(0);
+const pendingTemplateChange = ref<{ id: string; template: Template | SuggestedTemplate | null } | null>(null);
 let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
 let suggestionRequestId = 0;
 
@@ -191,16 +194,75 @@ function dismissSuggestions(): void {
     }
 }
 
-function useSuggestedTemplate(template: SuggestedTemplate): void {
-    form.meeting_template_id = String(template.id);
-    form.content = (template.content ?? props.defaultContent) as JSONContent;
+function applyTemplateSelection(template: Template | SuggestedTemplate | null, templateId: string): void {
+    form.meeting_template_id = templateId;
+    form.content = (template?.content ?? props.defaultContent) as JSONContent;
 
-    if (template.meeting_type) {
+    if (template?.meeting_type) {
         form.meeting_type = template.meeting_type;
     }
 
-    dismissSuggestions();
+    if (template) {
+        dismissSuggestions();
+    }
 }
+
+function hasCustomizedContent(): boolean {
+    const baseline = (selectedTemplate.value?.content ?? props.defaultContent) as JSONContent;
+
+    return JSON.stringify(form.content) !== JSON.stringify(baseline);
+}
+
+function requestTemplateChange(template: Template | SuggestedTemplate | null, templateId: string): void {
+    if (templateId === form.meeting_template_id) {
+        return;
+    }
+
+    if (hasCustomizedContent()) {
+        pendingTemplateChange.value = { id: templateId, template };
+
+        return;
+    }
+
+    applyTemplateSelection(template, templateId);
+}
+
+function onTemplateSelect(value: string | number): void {
+    const templateId = String(value);
+    const template = props.templates.find((item) => String(item.id) === templateId) ?? null;
+
+    requestTemplateChange(template, templateId);
+}
+
+function cancelTemplateChange(): void {
+    pendingTemplateChange.value = null;
+    templateSelectNonce.value += 1;
+}
+
+function confirmTemplateChange(): void {
+    const pending = pendingTemplateChange.value;
+
+    if (!pending) {
+        return;
+    }
+
+    pendingTemplateChange.value = null;
+    applyTemplateSelection(pending.template, pending.id);
+}
+
+function useSuggestedTemplate(template: SuggestedTemplate): void {
+    requestTemplateChange(template, String(template.id));
+}
+
+const templateChangeTargetName = computed(() => {
+    const pending = pendingTemplateChange.value;
+
+    if (!pending) {
+        return '';
+    }
+
+    return pending.template?.name ?? t('meetings.create.noTemplate');
+});
 
 function suggestionReasonLabel(reason: string): string {
     const key = `meetings.create.suggestReasons.${reason}`;
@@ -461,25 +523,6 @@ async function submit() {
 }
 
 watch(
-    () => form.meeting_template_id,
-    () => {
-        const template = selectedTemplate.value;
-
-        if (!template) {
-            form.content = props.defaultContent;
-
-            return;
-        }
-
-        form.content = template.content ?? props.defaultContent;
-
-        if (template.meeting_type) {
-            form.meeting_type = template.meeting_type;
-        }
-    },
-);
-
-watch(
     () => form.division_id,
     () => {
         form.participant_ids = form.division_id ? divisionUsers.value.map((user) => user.id) : [];
@@ -585,7 +628,12 @@ onBeforeUnmount(() => {
 
                             <div class="space-y-1.5">
                                 <Label for="template">{{ t('meetings.create.template') }}</Label>
-                                <Select id="template" v-model="form.meeting_template_id">
+                                <Select
+                                    id="template"
+                                    :key="`template-${form.meeting_template_id}-${templateSelectNonce}`"
+                                    :model-value="form.meeting_template_id"
+                                    @update:model-value="onTemplateSelect"
+                                >
                                     <option value="">{{ t('meetings.create.noTemplate') }}</option>
                                     <optgroup v-for="group in groupedTemplates" :key="group.value" :label="group.label">
                                         <option v-for="template in group.templates" :key="template.id" :value="String(template.id)">
@@ -1054,5 +1102,16 @@ onBeforeUnmount(() => {
                     </aside>
             </div>
         </form>
+
+        <ConfirmDialog
+            :open="Boolean(pendingTemplateChange)"
+            :title="t('meetings.create.overwriteTitle')"
+            :description="t('meetings.create.overwriteDescription', { name: templateChangeTargetName })"
+            :confirm-label="t('meetings.create.overwriteConfirm')"
+            :cancel-label="t('common.cancel')"
+            variant="danger"
+            @update:open="(open) => { if (!open) cancelTemplateChange(); }"
+            @confirm="confirmTemplateChange"
+        />
     </AppLayout>
 </template>

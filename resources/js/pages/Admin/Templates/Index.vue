@@ -65,6 +65,14 @@ const deleteDescription = computed(() => {
         : t('admin.templates.deleteBodyUnused', { name: template.name });
 });
 
+const deleteTitle = computed(() => {
+    const template = deletingTemplate.value;
+
+    return template
+        ? t('admin.templates.deleteTitleNamed', { name: template.name })
+        : t('admin.templates.deleteTitle');
+});
+
 watch(
     () => form.document_type,
     (type) => {
@@ -306,7 +314,7 @@ function handleDeleteOpen(open: boolean) {
 
         <ConfirmDialog
             :open="Boolean(deletingTemplate)"
-            :title="t('admin.templates.deleteTitle')"
+            :title="deleteTitle"
             :description="deleteDescription"
             :confirm-label="t('admin.templates.deleteConfirm')"
             :cancel-label="t('common.cancel')"
