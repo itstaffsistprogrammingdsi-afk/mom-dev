@@ -86,7 +86,7 @@ class MeetingExportService
     {
         $this->prepareRuntime();
         $meeting = $this->prepare($meeting);
-        $contentHtml = $this->renderer->render($meeting->content);
+        $contentHtml = $this->renderer->render($meeting->content, forWord: true);
 
         if ($meeting->document_type === DocumentType::Meeting) {
             return $this->docxMeetingMinutes($meeting, $contentHtml);

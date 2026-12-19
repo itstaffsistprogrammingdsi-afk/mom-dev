@@ -32,6 +32,58 @@ class MeetingExportTest extends TestCase
         $this->assertStringStartsWith('PK', $docx->getContent());
     }
 
+    public function test_word_export_handles_sheet_table_and_void_elements(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $content = [
+            'type' => 'doc',
+            'content' => [
+                ['type' => 'paragraph', 'content' => [
+                    ['type' => 'text', 'text' => 'Baris pertama'],
+                    ['type' => 'hardBreak'],
+                    ['type' => 'text', 'text' => 'Baris kedua'],
+                ]],
+                ['type' => 'horizontalRule'],
+                ['type' => 'table', 'content' => [
+                    ['type' => 'tableRow', 'content' => [
+                        ['type' => 'tableHeader', 'attrs' => ['colwidth' => [250]], 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Point Diskusi']]],
+                        ]],
+                        ['type' => 'tableHeader', 'attrs' => ['colwidth' => [360]], 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Keterangan']]],
+                        ]],
+                    ]],
+                    ['type' => 'tableRow', 'content' => [
+                        ['type' => 'tableCell', 'attrs' => ['colwidth' => [250]], 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Syarat Daftar']]],
+                        ]],
+                        ['type' => 'tableCell', 'attrs' => ['colwidth' => [360]], 'content' => [
+                            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Daftar DFO']]],
+                            ['type' => 'bulletList', 'content' => [
+                                ['type' => 'listItem', 'content' => [
+                                    ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Item pertama']]],
+                                ]],
+                            ]],
+                        ]],
+                    ]],
+                ]],
+            ],
+        ];
+
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'content' => $content,
+            'content_text' => Meeting::contentToText($content),
+        ]);
+
+        $docx = $this->actingAs($notulis)->get(route('meetings.export.word', $meeting));
+
+        $docx->assertOk();
+        $docx->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        $this->assertStringStartsWith('PK', $docx->getContent());
+    }
+
     public function test_unrelated_user_cannot_export_restricted_meeting(): void
     {
         $owner = User::factory()->create(['role' => 'notulis']);

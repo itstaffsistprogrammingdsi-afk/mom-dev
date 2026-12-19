@@ -184,7 +184,7 @@ class TiptapHtmlRendererTest extends TestCase
             ]],
         ]);
 
-        preg_match_all('/<col style="width:([0-9.]+)%">/', $html, $matches);
+        preg_match_all('/<col style="width:([0-9.]+)%" \/>/', $html, $matches);
         $widths = array_map('floatval', $matches[1]);
 
         $this->assertCount(8, $widths);
@@ -215,7 +215,45 @@ class TiptapHtmlRendererTest extends TestCase
             ]],
         ]);
 
-        $this->assertStringContainsString('<col style="width:25%"><col style="width:75%">', $html);
+        $this->assertStringContainsString('<col style="width:25%" /><col style="width:75%" />', $html);
+    }
+
+    public function test_rendered_void_elements_are_well_formed_xml_for_word_export(): void
+    {
+        $html = (new TiptapHtmlRenderer)->render([
+            'type' => 'doc',
+            'content' => [
+                ['type' => 'paragraph', 'content' => [
+                    ['type' => 'text', 'text' => 'Baris pertama'],
+                    ['type' => 'hardBreak'],
+                    ['type' => 'text', 'text' => 'Baris kedua'],
+                ]],
+                ['type' => 'horizontalRule'],
+                ['type' => 'image', 'attrs' => ['src' => '/images/company-logo.png', 'alt' => 'Logo']],
+                ['type' => 'table', 'content' => [
+                    ['type' => 'tableRow', 'content' => [
+                        [
+                            'type' => 'tableHeader',
+                            'attrs' => ['colwidth' => [100]],
+                            'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'A']]]],
+                        ],
+                        [
+                            'type' => 'tableHeader',
+                            'attrs' => ['colwidth' => [300]],
+                            'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'B']]]],
+                        ],
+                    ]],
+                ]],
+            ],
+        ]);
+
+        $this->assertStringContainsString('<br />', $html);
+        $this->assertStringContainsString('<hr />', $html);
+        $this->assertStringContainsString('/>', $html);
+        $this->assertStringContainsString('<col style="width:25%" />', $html);
+
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML('<body>'.$html.'</body>'));
     }
 
     public function test_table_cell_renders_rich_text_lists_and_marks(): void

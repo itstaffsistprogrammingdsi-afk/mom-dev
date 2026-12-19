@@ -4,11 +4,15 @@ namespace App\Services\Exports;
 
 class TiptapHtmlRenderer
 {
+    private bool $forWord = false;
+
     /**
      * @param  array<string, mixed>|null  $document
      */
-    public function render(?array $document): string
+    public function render(?array $document, bool $forWord = false): string
     {
+        $this->forWord = $forWord;
+
         if (! $document) {
             return '';
         }
@@ -29,8 +33,8 @@ class TiptapHtmlRenderer
             'paragraph' => $this->paragraph($node, $content),
             'heading' => $this->heading($node, $content),
             'text' => $this->text($node),
-            'hardBreak' => '<br>',
-            'horizontalRule' => '<hr>',
+            'hardBreak' => '<br />',
+            'horizontalRule' => '<hr />',
             'bulletList' => '<ul>'.$content.'</ul>',
             'orderedList' => '<ol>'.$content.'</ol>',
             'listItem' => '<li>'.$this->stripParagraphWrapper($content).'</li>',
@@ -190,7 +194,7 @@ class TiptapHtmlRenderer
             return '';
         }
 
-        return '<img src="'.e($src).'" alt="'.e((string) ($node['attrs']['alt'] ?? '')).'" style="max-width:100%;">';
+        return '<img src="'.e($src).'" alt="'.e((string) ($node['attrs']['alt'] ?? '')).'" style="max-width:100%;" />';
     }
 
     /**
@@ -249,7 +253,7 @@ class TiptapHtmlRenderer
         $html = '<colgroup>';
 
         foreach ($widths as $width) {
-            $html .= '<col style="width:'.round($width / $total * 100, 4).'%">';
+            $html .= '<col style="width:'.round($width / $total * 100, 4).'%" />';
         }
 
         return $html.'</colgroup>';
@@ -320,7 +324,11 @@ class TiptapHtmlRenderer
             }
 
             $class = $index === 0 ? 'table-heading' : 'table-subheading';
-            $content .= '<div class="'.$class.'">'.$this->node($child).'</div>';
+            $rendered = $this->node($child);
+
+            $content .= $this->forWord
+                ? $rendered
+                : '<div class="'.$class.'">'.$rendered.'</div>';
         }
 
         return '<th>'.$content.'</th>';
