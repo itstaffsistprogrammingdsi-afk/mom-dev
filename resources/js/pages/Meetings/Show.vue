@@ -328,7 +328,7 @@ const props = defineProps<{
     };
     editRequest?: MeetingEditRequest | null;
     editRequests?: MeetingEditRequest[];
-    users?: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string }[];
+    users?: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string; can_approve?: boolean }[];
     divisions?: Division[];
     topics?: { id: number; name: string }[];
     approverName?: string;
@@ -769,7 +769,9 @@ const shareConfirmText = computed(() =>
 );
 const taskUsers = computed(() => props.users ?? []);
 const taskDivisions = computed(() => props.divisions ?? []);
-const finalizeApproverOptions = computed(() => (props.users ?? []).filter((candidate) => candidate.id !== user.value?.id));
+const finalizeApproverOptions = computed(() =>
+    (props.users ?? []).filter((candidate) => candidate.id !== user.value?.id && candidate.can_approve === true),
+);
 const canGenerate = computed(() => Boolean(props.can.generateAi) && !isEncrypted.value && props.meeting.status !== 'locked');
 
 type TrackoSyncStatus = 'idle' | 'queued' | 'processing' | 'completed' | 'partial' | 'failed';

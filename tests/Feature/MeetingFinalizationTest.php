@@ -84,7 +84,7 @@ class MeetingFinalizationTest extends TestCase
         Notification::fake();
 
         $notulis = User::factory()->create(['role' => 'notulis']);
-        $approver = User::factory()->create(['role' => 'member']);
+        $approver = User::factory()->create(['role' => 'manager']);
         $meeting = Meeting::factory()->create([
             'created_by' => $notulis->id,
             'status' => MeetingStatus::Draft->value,
@@ -123,6 +123,38 @@ class MeetingFinalizationTest extends TestCase
             ->assertSessionHasErrors('approver_id');
 
         $this->assertSame(MeetingStatus::Draft, $second->fresh()->status);
+    }
+
+    public function test_finalize_rejects_approver_below_spv_and_accepts_manager_job_title(): void
+    {
+        Notification::fake();
+
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $staff = User::factory()->create(['role' => 'member', 'job_title' => 'Staff']);
+        $managerTitle = User::factory()->create(['role' => 'member', 'job_title' => 'Manager']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        ActionItem::factory()->create([
+            'meeting_id' => $meeting->id,
+            'pic_id' => $notulis->id,
+            'due_date' => now()->addDays(2)->toDateString(),
+        ]);
+
+        $this->actingAs($notulis)
+            ->post(route('meetings.finalize', $meeting), ['approver_id' => $staff->id])
+            ->assertSessionHasErrors('approver_id');
+
+        $this->assertSame(MeetingStatus::Draft, $meeting->fresh()->status);
+
+        $this->actingAs($notulis)
+            ->post(route('meetings.finalize', $meeting), ['approver_id' => $managerTitle->id])
+            ->assertRedirect(route('meetings.show', $meeting));
+
+        $this->assertSame($managerTitle->id, $meeting->fresh()->approver_id);
     }
 
     public function test_secret_finalization_does_not_notify_tagged_non_participant(): void

@@ -147,6 +147,30 @@ class User extends Authenticatable
         return in_array($this->role, [UserRole::SuperAdmin, UserRole::Admin], true);
     }
 
+    public function isEligibleApprover(): bool
+    {
+        if (in_array($this->role, [
+            UserRole::SuperAdmin,
+            UserRole::Admin,
+            UserRole::KepalaCabang,
+            UserRole::Manager,
+            UserRole::Spv,
+        ], true)) {
+            return true;
+        }
+
+        $title = mb_strtolower(trim((string) $this->job_title));
+
+        if ($title === '') {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/(?<![a-z])(spv|supervisor|manager|kepala|direktur|direksi|owner|chief|head|lead|koordinator|coordinator|gm)(?![a-z])/u',
+            $title,
+        );
+    }
+
     public function isManager(): bool
     {
         return $this->role === UserRole::Manager;

@@ -366,7 +366,19 @@ class MeetingController extends Controller
             ],
             'editRequest' => $editRequest,
             'editRequests' => $editRequests,
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'job_title', 'role']),
+            'users' => User::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'job_title', 'role'])
+                ->map(fn (User $candidate) => [
+                    'id' => $candidate->id,
+                    'name' => $candidate->name,
+                    'email' => $candidate->email,
+                    'job_title' => $candidate->job_title,
+                    'role' => $candidate->role?->value,
+                    'can_approve' => $candidate->isEligibleApprover(),
+                ])
+                ->values(),
             'divisions' => $this->availableDivisions($user),
             'locations' => $this->activeLocations(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
@@ -717,6 +729,12 @@ class MeetingController extends Controller
             if ($approverId === $request->user()->id) {
                 throw ValidationException::withMessages([
                     'approver_id' => 'Approver harus berbeda dari user yang memfinalkan notulen.',
+                ]);
+            }
+
+            if (! $approver->isEligibleApprover()) {
+                throw ValidationException::withMessages([
+                    'approver_id' => 'Approver harus berjabatan minimal SPV, Manager, atau Kepala Cabang.',
                 ]);
             }
         }

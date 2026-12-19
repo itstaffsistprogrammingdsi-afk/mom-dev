@@ -201,6 +201,19 @@ class MeetingApprovalTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_approver_must_have_supervisory_position(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $member = User::factory()->create(['role' => 'member']);
+        $kepalaCabang = User::factory()->create(['role' => 'kepala_cabang']);
+        $managerTitle = User::factory()->create(['role' => 'member', 'job_title' => 'Manager']);
+        $meeting = $this->meeting($notulis);
+
+        $this->configure($meeting, $notulis, [$member])->assertSessionHasErrors('approvers');
+        $this->configure($meeting, $notulis, [$kepalaCabang])->assertRedirect();
+        $this->configure($meeting, $notulis, [$managerTitle])->assertRedirect();
+    }
+
     public function test_finalize_with_sequential_approvers_keeps_legacy_fields_compatible(): void
     {
         Notification::fake();

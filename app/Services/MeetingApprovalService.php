@@ -92,6 +92,10 @@ class MeetingApprovalService
                     throw ValidationException::withMessages([$errorKey => 'Anda tidak dapat menunjuk diri sendiri sebagai approver.']);
                 }
 
+                if (! $approver->isEligibleApprover()) {
+                    throw ValidationException::withMessages([$errorKey => "Approver {$approver->name} harus berjabatan minimal SPV, Manager, atau Kepala Cabang."]);
+                }
+
                 if (! Meeting::query()->visibleTo($approver)->whereKey($lockedMeeting->id)->exists()) {
                     throw ValidationException::withMessages([$errorKey => "Approver {$approver->name} tidak memiliki akses ke dokumen ini."]);
                 }
@@ -176,6 +180,10 @@ class MeetingApprovalService
 
             if ((int) $approver->id === (int) $actor->id) {
                 throw ValidationException::withMessages(['trigger_approval' => 'Anda tidak dapat menunjuk diri sendiri sebagai approver.']);
+            }
+
+            if (! $approver->isEligibleApprover()) {
+                throw ValidationException::withMessages(['trigger_approval' => 'Approver harus berjabatan minimal SPV, Manager, atau Kepala Cabang.']);
             }
 
             if (! Meeting::query()->visibleTo($approver)->whereKey($lockedMeeting->id)->exists()) {

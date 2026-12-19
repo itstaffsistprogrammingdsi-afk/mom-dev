@@ -54,7 +54,7 @@ interface ApprovalSummary {
 const props = defineProps<{
     meetingId: number;
     approvals: ApprovalSummary;
-    users: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string | null }[];
+    users: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string | null; can_approve?: boolean }[];
     canConfigure: boolean;
     currentUserId: number;
 }>();
@@ -149,6 +149,7 @@ const availableUsers = computed(() => {
     const query = userQuery.value.trim().toLowerCase();
 
     return props.users
+        .filter((user) => user.can_approve === true)
         .filter((user) => user.id !== props.currentUserId && !selectedIds.value.includes(user.id))
         .filter((user) => {
             if (!query) {
