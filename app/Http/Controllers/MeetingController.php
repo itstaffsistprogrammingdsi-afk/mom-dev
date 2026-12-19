@@ -436,6 +436,7 @@ class MeetingController extends Controller
                 ?: ($meeting->approver?->name
                     ?? $meeting->approvedBy?->name
                     ?? config('app.default_approver_name')),
+            'defaultApproverName' => (string) config('app.default_approver_name'),
         ]);
     }
 

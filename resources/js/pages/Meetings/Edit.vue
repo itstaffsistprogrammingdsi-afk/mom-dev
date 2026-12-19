@@ -72,6 +72,7 @@ const props = defineProps<{
     collab?: { url: string; document: string; token: string; user: string } | null;
     creatorName: string;
     approverName: string;
+    defaultApproverName?: string;
     signatures: MeetingSignatures;
     can: { changeConfidentiality: boolean; changeEncryptionPassword?: boolean };
 }>();
@@ -115,7 +116,25 @@ const form = useForm<EditForm>({
     content_revision: props.meeting.content_revision ?? 0,
 });
 
-const eligibleApprovers = computed(() => props.users.filter((userOption) => userOption.can_approve === true));
+const eligibleApprovers = computed(() => {
+    const eligible = props.users.filter((userOption) => userOption.can_approve === true);
+    const defaultName = props.defaultApproverName?.trim();
+
+    if (!defaultName || eligible.some((userOption) => userOption.name.trim().toLowerCase() === defaultName.toLowerCase())) {
+        return eligible;
+    }
+
+    return [
+        {
+            id: -1,
+            name: defaultName,
+            job_title: t('editor.defaultApproverRole'),
+            role: '',
+            can_approve: true,
+        },
+        ...eligible,
+    ];
+});
 const approverListOpen = ref(false);
 const approverEdited = ref(false);
 const approverActiveIndex = ref(-1);
