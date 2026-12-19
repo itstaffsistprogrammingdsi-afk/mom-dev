@@ -256,6 +256,7 @@
             "attachmentsEmpty": "No attachments yet.",
             "information": "Information",
             "participants": "Attendees",
+            "attendance": "Attendance",
             "signatures": "Signatures",
             "versions": "Version history",
             "tags": "Tags & topics",
@@ -339,6 +340,7 @@
             "participantsAuto": "{division} members are selected automatically.",
             "participantsHint": "Choose a division to select attendees automatically.",
             "selectedCount": "{n} selected",
+            "participantsCount": "{n} attendees selected",
             "selectedLabel": "Selected attendees",
             "searchParticipants": "Search attendees",
             "searchPlaceholder": "Search name or email",
@@ -478,6 +480,9 @@
             "template": "Template",
             "confidentiality": "Confidentiality",
             "presentCount": "{present}/{total} present",
+            "attendanceTitle": "Meeting Attendance",
+            "attendanceHint": "Record who attended the meeting. This status appears in the document detail and PDF/Word exports.",
+            "markAllPresent": "Mark all present",
             "attendanceAria": "Attendance for {name}",
             "untitled": "Untitled",
             "noParticipants": "No attendees yet.",
@@ -1083,7 +1088,7 @@
             "cancelled": "Cancelled"
         },
         "attendance": {
-            "invited": "Invited",
+            "invited": "Not recorded",
             "present": "Present",
             "absent": "Absent",
             "excused": "Excused"

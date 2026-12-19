@@ -12,7 +12,7 @@ enum AttendanceStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Invited => 'Diundang',
+            self::Invited => 'Belum diabsen',
             self::Present => 'Hadir',
             self::Absent => 'Tidak Hadir',
             self::Excused => 'Izin',

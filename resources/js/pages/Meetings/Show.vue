@@ -313,6 +313,7 @@ const props = defineProps<{
         pushTracko?: boolean;
         delete?: boolean;
         manage?: boolean;
+        manageAttendance?: boolean;
         share?: boolean;
         signCreator?: boolean;
         signApprover?: boolean;
@@ -387,7 +388,7 @@ const meetingTabs = computed(() =>
         { key: 'ai' as const, label: t('ai.title'), icon: ScanText },
         { key: 'tasks' as const, label: t('meetings.detail.followUps'), icon: ListChecks },
         { key: 'attachments' as const, label: t('meetings.detail.attachments'), icon: Paperclip },
-        { key: 'participants' as const, label: t('meetings.detail.participants'), icon: Users },
+        { key: 'participants' as const, label: t('meetings.detail.attendance'), icon: Users },
     ].filter((tab) => !isEncrypted.value || tab.key !== 'ai'),
 );
 
@@ -752,6 +753,7 @@ const confirmState = reactive<{
 const finalizeApproverId = ref('');
 
 const canManage = computed(() => props.can.manage ?? props.can.update);
+const canManageAttendance = computed(() => props.can.manageAttendance ?? props.can.manage ?? props.can.update);
 const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
 const approverDisplayName = computed(
     () => props.meeting.approver?.name ?? props.signatures.approver?.name ?? props.approverName ?? t('minutes.chair'),
@@ -1017,13 +1019,41 @@ const participants = computed(() =>
         attendance: participant.attendance,
     })),
 );
-const presentCount = computed(() => participants.value.filter((participant) => participant.attendance === 'present').length);
+const attendanceCounts = computed(() => {
+    const counts = { invited: 0, present: 0, absent: 0, excused: 0 };
+
+    for (const participant of participants.value) {
+        counts[participant.attendance] += 1;
+    }
+
+    return counts;
+});
+const attendanceBusy = ref(false);
 
 function updateAttendance(participantId: number, attendance: string) {
     router.patch(
         route('meeting-participants.attendance', { meeting: props.meeting.id, participant: participantId }),
         { attendance },
         { preserveScroll: true },
+    );
+}
+
+function markAllPresent() {
+    if (attendanceBusy.value || participants.value.length === 0) {
+        return;
+    }
+
+    attendanceBusy.value = true;
+
+    router.patch(
+        route('meetings.attendance.mark-present', props.meeting.id),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                attendanceBusy.value = false;
+            },
+        },
     );
 }
 
@@ -2951,16 +2981,47 @@ function restoreVersion(version: Version) {
                     </Card>
 
                     <Card :class="tabClass('participants')">
-                        <CardHeader class="flex-row items-center justify-between pb-3">
-                            <CardTitle class="flex items-center gap-2 text-sm">
-                                <Users class="size-4 text-muted-foreground" />
-                                {{ t('meetings.detail.participants') }}
-                            </CardTitle>
-                            <span class="text-xs text-muted-foreground">{{
-                                t('meetings.show.presentCount', { present: presentCount, total: participants.length })
-                            }}</span>
+                        <CardHeader class="gap-3 pb-3">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <CardTitle class="flex items-center gap-2 text-sm">
+                                        <Users class="size-4 text-muted-foreground" />
+                                        {{ t('meetings.show.attendanceTitle') }}
+                                    </CardTitle>
+                                    <p class="mt-1 text-xs leading-5 text-muted-foreground">{{ t('meetings.show.attendanceHint') }}</p>
+                                </div>
+                                <Button
+                                    v-if="canManageAttendance && participants.length > 0"
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    :loading="attendanceBusy"
+                                    @click="markAllPresent"
+                                >
+                                    <Check class="size-3.5" aria-hidden="true" />
+                                    {{ t('meetings.show.markAllPresent') }}
+                                </Button>
+                            </div>
                         </CardHeader>
-                        <CardContent>
+                        <CardContent class="space-y-4">
+                            <div v-if="participants.length" class="flex flex-wrap gap-1.5">
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success-strong">
+                                    <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                                    {{ attendanceLabels.present }}: {{ attendanceCounts.present }}
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning-strong">
+                                    <span class="size-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+                                    {{ attendanceLabels.excused }}: {{ attendanceCounts.excused }}
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-destructive-soft px-2.5 py-1 text-xs font-medium text-destructive-strong">
+                                    <span class="size-1.5 rounded-full bg-destructive" aria-hidden="true"></span>
+                                    {{ attendanceLabels.absent }}: {{ attendanceCounts.absent }}
+                                </span>
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                                    <span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"></span>
+                                    {{ attendanceLabels.invited }}: {{ attendanceCounts.invited }}
+                                </span>
+                            </div>
                             <div v-if="participants.length" class="space-y-3">
                                 <AvatarGroup :people="participants" :max="6" />
                                 <ul class="space-y-2">
@@ -2982,9 +3043,9 @@ function restoreVersion(version: Version) {
                                             <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
                                         </div>
                                         <Select
-                                            v-if="props.can.manage"
+                                            v-if="canManageAttendance"
                                             :model-value="participant.attendance"
-                                            class="h-8 w-28 shrink-0 text-xs"
+                                            class="h-8 w-36 shrink-0 text-xs"
                                             :aria-label="t('meetings.show.attendanceAria', { name: participant.name })"
                                             @update:model-value="updateAttendance(participant.id, String($event))"
                                         >

@@ -18,7 +18,7 @@ class MeetingAttendanceController extends Controller
         MeetingParticipant $participant,
         AuditLogger $audit,
     ): RedirectResponse {
-        $this->authorize('update', $meeting);
+        $this->authorize('manageAttendance', $meeting);
 
         abort_unless((int) $participant->meeting_id === (int) $meeting->id, 404);
 
@@ -37,5 +37,24 @@ class MeetingAttendanceController extends Controller
         );
 
         return back()->with('success', 'Kehadiran peserta diperbarui.');
+    }
+
+    public function markAllPresent(Meeting $meeting, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorize('manageAttendance', $meeting);
+
+        $updated = $meeting->participants()
+            ->where('attendance', '!=', AttendanceStatus::Present->value)
+            ->update(['attendance' => AttendanceStatus::Present->value]);
+
+        $audit->log(
+            'meeting.participant_attendance_bulk_updated',
+            $meeting,
+            'Menandai semua peserta hadir',
+            ['participants_updated' => $updated],
+            $meeting->id,
+        );
+
+        return back()->with('success', 'Semua peserta ditandai hadir.');
     }
 }

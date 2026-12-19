@@ -264,8 +264,10 @@ class MeetingExportService
             ->map(function ($participant) {
                 $name = $participant->user?->name ?? $participant->name ?? $participant->email;
                 $title = $participant->user?->job_title;
+                $base = $name && $title ? "{$name} ({$title})" : (string) $name;
+                $attendance = $participant->attendance?->label();
 
-                return $name && $title ? "{$name} ({$title})" : $name;
+                return $attendance ? "{$base} - {$attendance}" : $base;
             })
             ->filter()
             ->implode(', ');

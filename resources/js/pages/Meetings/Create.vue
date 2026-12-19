@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { createEncryption, encryptContent, isCryptoAvailable } from '@/lib/e2e';
 import { clearPendingDek, setDek, setPendingDek } from '@/lib/e2e-key-store';
-import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
+import { actionPriorityLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import { type BreadcrumbItem, type Division, type E2eDraft, type Location, type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -79,7 +79,6 @@ interface CreateForm {
     confidentiality: string;
     priority: string;
     participant_ids: number[];
-    participant_attendance: Record<string, string>;
     content: JSONContent;
 }
 
@@ -99,7 +98,6 @@ const form = useForm<CreateForm>({
     confidentiality: 'division',
     priority: 'medium',
     participant_ids: [],
-    participant_attendance: {},
     content: props.defaultContent as JSONContent,
 });
 
@@ -378,11 +376,8 @@ const selectedParticipants = computed(() =>
             email: user.email,
             job_title: user.job_title ?? null,
             role: user.role ?? null,
-            attendance: form.participant_attendance[user.id] ?? 'invited',
         })),
 );
-
-const presentCount = computed(() => selectedParticipants.value.filter((participant) => participant.attendance === 'present').length);
 
 const detailsSummary = computed(() => {
     const parts: string[] = [];
@@ -400,7 +395,6 @@ const detailsSummary = computed(() => {
     return parts.join(' · ');
 });
 
-const attendanceSummary = computed(() => `${participantCount.value} peserta · ${presentCount.value} hadir`);
 
 function initials(name: string): string {
     return name
@@ -411,21 +405,11 @@ function initials(name: string): string {
         .join('');
 }
 
-function attendanceFor(id: number): string {
-    return form.participant_attendance[id] ?? 'invited';
-}
-
-function setAttendance(id: number, value: string) {
-    form.participant_attendance = { ...form.participant_attendance, [id]: value };
-}
-
 function toggleParticipant(id: number, checked: boolean) {
     if (checked) {
         if (!form.participant_ids.includes(id)) {
             form.participant_ids = [...form.participant_ids, id];
         }
-
-        form.participant_attendance = { ...form.participant_attendance, [id]: attendanceFor(id) };
 
         return;
     }
@@ -435,26 +419,14 @@ function toggleParticipant(id: number, checked: boolean) {
 
 function removeParticipant(id: number) {
     form.participant_ids = form.participant_ids.filter((participantId) => participantId !== id);
-    const rest = { ...form.participant_attendance };
-    delete rest[id];
-    form.participant_attendance = rest;
 }
 
 function selectAllParticipants() {
     form.participant_ids = divisionUsers.value.map((user) => user.id);
-
-    const attendance = { ...form.participant_attendance };
-
-    for (const id of form.participant_ids) {
-        attendance[id] ??= 'invited';
-    }
-
-    form.participant_attendance = attendance;
 }
 
 function clearParticipants() {
     form.participant_ids = [];
-    form.participant_attendance = {};
 }
 
 async function submit() {
@@ -526,7 +498,6 @@ watch(
     () => form.division_id,
     () => {
         form.participant_ids = form.division_id ? divisionUsers.value.map((user) => user.id) : [];
-        form.participant_attendance = Object.fromEntries(form.participant_ids.map((id) => [id, 'invited']));
         participantQuery.value = '';
     },
 );
@@ -937,7 +908,7 @@ onBeforeUnmount(() => {
                                             ? selectedDivision
                                                 ? t('meetings.create.participantsAuto', { division: selectedDivision.name })
                                                 : t('meetings.create.participantsHint')
-                                            : attendanceSummary
+                                            : t('meetings.create.participantsCount', { n: participantCount })
                                     }}
                                 </p>
                             </div>
@@ -972,14 +943,6 @@ onBeforeUnmount(() => {
                                         <p class="truncate text-sm font-medium">{{ participant.name }}</p>
                                         <RoleBadge :job-title="participant.job_title" :role="participant.role" />
                                     </div>
-                                    <Select
-                                        :model-value="attendanceFor(participant.id)"
-                                        class="h-8 w-28 shrink-0 text-xs"
-                                        :aria-label="t('meetings.create.attendanceAria', { name: participant.name })"
-                                        @update:model-value="setAttendance(participant.id, String($event))"
-                                    >
-                                        <option v-for="(label, value) in attendanceLabels" :key="value" :value="value">{{ label }}</option>
-                                    </Select>
                                     <button
                                         type="button"
                                         class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

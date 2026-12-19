@@ -92,7 +92,7 @@ export const actionStatusClasses: Record<string, string> = {
 };
 
 export const attendanceLabels = translatedLabels('attendance', {
-    invited: 'Diundang',
+    invited: 'Belum diabsen',
     present: 'Hadir',
     absent: 'Tidak hadir',
     excused: 'Izin',

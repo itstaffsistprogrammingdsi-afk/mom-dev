@@ -15,7 +15,7 @@ import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, encryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek } from '@/lib/e2e-key-store';
-import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
+import { actionPriorityLabels, confidentialityLabels } from '@/lib/labels';
 import { createClientId, heartbeatPresence, leavePresence, type PresenceUser } from '@/lib/presence';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
@@ -301,7 +301,6 @@ const participants = computed(() =>
         id: participant.id,
         userId: participant.user_id,
         name: participant.user?.name ?? participant.name ?? participant.email ?? 'Tanpa nama',
-        attendance: participant.attendance,
         source: participant.source ?? 'manual',
         email: participant.user?.email ?? participant.email ?? null,
         jobTitle: participant.user?.job_title ?? null,
@@ -1082,11 +1081,11 @@ onBeforeUnmount(() => {
                                             <span class="truncate">{{ participant.name }}</span>
                                             <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
                                         </span>
-                                        <span class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                            {{ attendanceLabels[participant.attendance] }}
-                                            <span v-if="participant.source === 'division_mention'" class="rounded-full bg-division-soft px-1.5 py-0.5 text-[10px] font-medium text-division">
-                                                {{ t('editor.memberAuto') }}
-                                            </span>
+                                        <span
+                                            v-if="participant.source === 'division_mention'"
+                                            class="inline-flex w-fit items-center rounded-full bg-division-soft px-1.5 py-0.5 text-[10px] font-medium text-division"
+                                        >
+                                            {{ t('editor.memberAuto') }}
                                         </span>
                                     </span>
                                     <button

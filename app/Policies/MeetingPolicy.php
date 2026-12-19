@@ -187,6 +187,26 @@ class MeetingPolicy
                 || $this->managesBranch($user, $meeting));
     }
 
+    public function manageAttendance(User $user, Meeting $meeting): bool
+    {
+        if ($meeting->isLocked() || ! $this->view($user, $meeting)) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return $user->hasPermission(Permission::MeetingsCreate->value)
+                || $user->hasPermission(Permission::MeetingsUpdateFinal->value)
+                || $user->hasPermission(Permission::MeetingsUpdateManaged->value);
+        }
+
+        if ($meeting->created_by === $user->id) {
+            return $user->hasPermission(Permission::MeetingsCreate->value);
+        }
+
+        return $user->hasPermission(Permission::MeetingsUpdateManaged->value)
+            && ($this->managesDivision($user, $meeting) || $this->managesBranch($user, $meeting));
+    }
+
     public function lock(User $user, Meeting $meeting): bool
     {
         return $user->isAdmin()

@@ -343,6 +343,7 @@ class MeetingController extends Controller
                 ?? config('app.default_approver_name'),
             'can' => [
                 'update' => $canManage,
+                'manageAttendance' => $user->can('manageAttendance', $meeting),
                 'manageApprovers' => $user->can('manageApprovers', $meeting),
                 'participateCommunication' => $user->can('participateInCommunication', $meeting),
                 'participateComment' => $user->can('participateInComment', $meeting),

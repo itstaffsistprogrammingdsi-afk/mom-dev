@@ -256,6 +256,7 @@
             "attachmentsEmpty": "Belum ada lampiran.",
             "information": "Informasi",
             "participants": "Peserta",
+            "attendance": "Kehadiran",
             "signatures": "Tanda tangan",
             "versions": "Riwayat versi",
             "tags": "Tag & topik",
@@ -339,6 +340,7 @@
             "participantsAuto": "Anggota {division} otomatis dipilih.",
             "participantsHint": "Pilih divisi untuk memilih peserta secara otomatis.",
             "selectedCount": "{n} dipilih",
+            "participantsCount": "{n} peserta dipilih",
             "selectedLabel": "Peserta terpilih",
             "searchParticipants": "Cari peserta",
             "searchPlaceholder": "Cari nama atau email",
@@ -478,6 +480,9 @@
             "template": "Template",
             "confidentiality": "Kerahasiaan",
             "presentCount": "{present}/{total} hadir",
+            "attendanceTitle": "Kehadiran Rapat",
+            "attendanceHint": "Catat siapa yang hadir di rapat. Status ini tampil di detail dokumen serta ekspor PDF dan Word.",
+            "markAllPresent": "Tandai semua hadir",
             "attendanceAria": "Kehadiran {name}",
             "untitled": "Tanpa nama",
             "noParticipants": "Belum ada peserta.",
@@ -1083,7 +1088,7 @@
             "cancelled": "Dibatalkan"
         },
         "attendance": {
-            "invited": "Diundang",
+            "invited": "Belum diabsen",
             "present": "Hadir",
             "absent": "Tidak hadir",
             "excused": "Izin"

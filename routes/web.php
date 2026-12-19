@@ -132,6 +132,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('meetings.members.destroy');
     Route::patch('notulen/{meeting}/peserta/{participant}/kehadiran', [MeetingAttendanceController::class, 'update'])
         ->name('meeting-participants.attendance');
+    Route::patch('notulen/{meeting}/kehadiran', [MeetingAttendanceController::class, 'markAllPresent'])
+        ->name('meetings.attendance.mark-present');
 
     Route::get('notulen/{meeting}/komunikasi', [MeetingDispatchController::class, 'index'])
         ->name('meetings.dispatches.index');
