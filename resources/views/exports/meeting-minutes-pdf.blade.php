@@ -84,25 +84,18 @@
             font-weight: bold;
         }
 
-        .participant-list {
-            width: 100%;
-            border-collapse: collapse;
+        .participant-summary {
+            font-size: 8pt;
+            line-height: 1.35;
         }
 
-        .info-table .participant-list td {
-            border: 0;
-            padding: 0 8px 0 0;
-            font-size: 8.2pt;
-            line-height: 1.3;
-            vertical-align: top;
+        .participant-group + .participant-group,
+        .participant-status-line {
+            margin-top: 1px;
         }
 
-        .participant-name {
+        .participant-division {
             font-weight: bold;
-        }
-
-        .attendance-sep {
-            color: #9ca3af;
         }
 
         .attendance-status {
@@ -369,7 +362,7 @@
             <th>Peserta</th>
             <td>
                 @php
-                    $participantLines = $meeting->participants
+                    $participantEntries = $meeting->participants
                         ->map(function ($participant) {
                             $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
 
@@ -381,34 +374,54 @@
 
                             return [
                                 'name' => $name,
+                                'division' => $participant->user?->division?->name ?? 'Tanpa Divisi',
                                 'status_value' => $status?->value ?? 'invited',
                                 'status_label' => $status?->label() ?? '-',
                             ];
                         })
                         ->filter()
                         ->values();
-                    $participantColumns = $participantLines->split(2);
-                    $participantRows = $participantColumns->map->count()->max() ?? 0;
+                    $divisionGroups = $participantEntries
+                        ->groupBy('division')
+                        ->map(fn ($rows, $division) => [
+                            'label' => $division,
+                            'names' => $rows->pluck('name')->implode(', '),
+                        ])
+                        ->values();
+                    $statusGroups = collect([
+                        \App\Enums\AttendanceStatus::Present,
+                        \App\Enums\AttendanceStatus::Excused,
+                        \App\Enums\AttendanceStatus::Absent,
+                        \App\Enums\AttendanceStatus::Invited,
+                    ])
+                        ->map(fn (\App\Enums\AttendanceStatus $status) => [
+                            'value' => $status->value,
+                            'label' => $status->label(),
+                            'names' => $participantEntries
+                                ->where('status_value', $status->value)
+                                ->pluck('name')
+                                ->implode(', '),
+                        ])
+                        ->filter(fn (array $group) => $group['names'] !== '')
+                        ->values();
                 @endphp
-                @if ($participantLines->isEmpty())
+                @if ($participantEntries->isEmpty())
                     -
                 @else
-                    <table class="participant-list">
-                        @for ($row = 0; $row < $participantRows; $row++)
-                            <tr>
-                                @foreach ($participantColumns as $column)
-                                    <td style="width: 50%;">
-                                        @if ($column->has($row))
-                                            @php $entry = $column->get($row); @endphp
-                                            <span class="participant-name">{{ $entry['name'] }}</span>
-                                            <span class="attendance-sep">&#8212;</span>
-                                            <span class="attendance-status attendance-{{ $entry['status_value'] }}">{{ $entry['status_label'] }}</span>
-                                        @endif
-                                    </td>
+                    <div class="participant-summary">
+                        @foreach ($divisionGroups as $group)
+                            <div class="participant-group">
+                                <span class="participant-division">{{ $group['label'] }}</span> ({{ $group['names'] }})
+                            </div>
+                        @endforeach
+                        @if ($statusGroups->isNotEmpty())
+                            <div class="participant-status-line">
+                                @foreach ($statusGroups as $group)
+                                    <span class="attendance-status attendance-{{ $group['value'] }}">{{ $group['label'] }}</span> ({{ $group['names'] }})@if (! $loop->last), @endif
                                 @endforeach
-                            </tr>
-                        @endfor
-                    </table>
+                            </div>
+                        @endif
+                    </div>
                 @endif
             </td>
         </tr>

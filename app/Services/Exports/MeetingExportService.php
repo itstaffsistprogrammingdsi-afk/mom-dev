@@ -2,6 +2,7 @@
 
 namespace App\Services\Exports;
 
+use App\Enums\AttendanceStatus;
 use App\Enums\DocumentType;
 use App\Models\Meeting;
 use App\Models\MeetingSignature;
@@ -260,7 +261,7 @@ class MeetingExportService
             ['alignment' => Jc::CENTER]
         );
 
-        $participants = $meeting->participants
+        $participantEntries = $meeting->participants
             ->map(function ($participant) {
                 $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
 
@@ -268,18 +269,43 @@ class MeetingExportService
                     return null;
                 }
 
-                $attendance = $participant->attendance?->label();
+                $status = $participant->attendance;
 
-                return $attendance ? "{$name} - {$attendance}" : $name;
+                return [
+                    'name' => $name,
+                    'division' => $participant->user?->division?->name ?? 'Tanpa Divisi',
+                    'status_value' => $status?->value ?? AttendanceStatus::Invited->value,
+                ];
             })
             ->filter()
+            ->values();
+
+        $divisionLines = $participantEntries
+            ->groupBy('division')
+            ->map(fn ($rows, $division) => "{$division} (".$rows->pluck('name')->implode(', ').')')
+            ->values();
+
+        $statusLine = collect([AttendanceStatus::Present, AttendanceStatus::Excused, AttendanceStatus::Absent, AttendanceStatus::Invited])
+            ->map(function (AttendanceStatus $status) use ($participantEntries) {
+                $names = $participantEntries
+                    ->where('status_value', $status->value)
+                    ->pluck('name')
+                    ->implode(', ');
+
+                return $names !== '' ? $status->label().' ('.$names.')' : null;
+            })
+            ->filter()
+            ->implode(', ');
+
+        $participantLines = $divisionLines
+            ->concat($statusLine !== '' ? [$statusLine] : [])
             ->values()
             ->all();
 
         $metadata = [
             ['Topik', $meeting->title],
             ['Tanggal', $meeting->scheduled_at?->translatedFormat('l, d F Y H:i') ?? '-'],
-            ['Peserta', $participants !== [] ? $participants : ['-']],
+            ['Peserta', $participantLines !== [] ? $participantLines : ['-']],
         ];
 
         $metaTable = $section->addTable([
@@ -505,7 +531,8 @@ class MeetingExportService
             'division.head:id,name',
             'creator:id,name',
             'template:id,name',
-            'participants.user:id,name,job_title',
+            'participants.user:id,name,job_title,division_id',
+            'participants.user.division:id,name',
             'approvedBy:id,name',
             'decisions.topic:id,name',
             'actionItems.pic:id,name',
