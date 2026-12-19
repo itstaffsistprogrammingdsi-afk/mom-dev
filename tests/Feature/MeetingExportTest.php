@@ -84,6 +84,69 @@ class MeetingExportTest extends TestCase
         $this->assertStringStartsWith('PK', $docx->getContent());
     }
 
+    public function test_word_export_uses_landscape_for_wide_meeting_table(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $headers = array_map(fn (string $title) => [
+            'type' => 'tableHeader',
+            'attrs' => ['colwidth' => [150]],
+            'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $title]]]],
+        ], ['Point Diskusi', 'Keterangan', 'Action Plan', 'Skala Prioritas', 'Divisi', 'PIC', 'Deadline', 'Output']);
+        $content = [
+            'type' => 'doc',
+            'content' => [[
+                'type' => 'table',
+                'content' => [[
+                    'type' => 'tableRow',
+                    'content' => $headers,
+                ]],
+            ]],
+        ];
+
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'content' => $content,
+            'content_text' => Meeting::contentToText($content),
+        ]);
+
+        $response = $this->actingAs($notulis)->get(route('meetings.export.word', $meeting));
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'mom_docx_test_');
+        file_put_contents($path, $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $documentXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($path);
+
+        $this->assertStringContainsString('w:orient="landscape"', $documentXml);
+    }
+
+    public function test_word_export_keeps_portrait_for_narrow_content(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'confidentiality' => Confidentiality::Open->value,
+            'content_text' => 'Rapat membahas peningkatan layanan.',
+        ]);
+
+        $response = $this->actingAs($notulis)->get(route('meetings.export.word', $meeting));
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'mom_docx_test_');
+        file_put_contents($path, $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $documentXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($path);
+
+        $this->assertStringContainsString('w:orient="portrait"', $documentXml);
+    }
+
     public function test_unrelated_user_cannot_export_restricted_meeting(): void
     {
         $owner = User::factory()->create(['role' => 'notulis']);

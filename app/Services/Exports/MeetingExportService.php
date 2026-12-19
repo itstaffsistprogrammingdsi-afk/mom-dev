@@ -101,6 +101,7 @@ class MeetingExportService
             ->setDescription('Dokumen '.($meeting->document_type?->label() ?? 'Notulen'));
 
         $section = $word->addSection([
+            'orientation' => $this->hasWideTable($meeting->content) ? 'landscape' : 'portrait',
             'marginTop' => 900,
             'marginBottom' => 900,
             'marginLeft' => 1000,
@@ -218,6 +219,7 @@ class MeetingExportService
             ->setDescription('Notulensi Rapat');
 
         $section = $word->addSection([
+            'orientation' => $this->hasWideTable($meeting->content) ? 'landscape' : 'portrait',
             'marginTop' => 700,
             'marginBottom' => 700,
             'marginLeft' => 800,
