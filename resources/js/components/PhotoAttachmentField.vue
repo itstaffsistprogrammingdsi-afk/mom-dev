@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { saveFileToDevice } from '@/mobile/native';
 import { Camera, ImagePlus, X } from 'lucide-vue-next';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -46,11 +47,15 @@ function setFile(file: File | null) {
     emit('update:modelValue', file);
 }
 
-function onNativeSelected(event: Event) {
+function onNativeSelected(event: Event, saveCopy = false) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0] ?? null;
 
     if (file) {
+        if (saveCopy) {
+            void saveFileToDevice(file);
+        }
+
         setFile(file);
     }
 
@@ -140,7 +145,9 @@ async function capturePhoto() {
     }
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    setFile(new File([blob], `kamera-${stamp}.jpg`, { type: 'image/jpeg' }));
+    const file = new File([blob], `kamera-${stamp}.jpg`, { type: 'image/jpeg' });
+    void saveFileToDevice(file);
+    setFile(file);
     closeCamera();
 }
 
@@ -185,7 +192,7 @@ onBeforeUnmount(() => {
             capture="environment"
             class="sr-only"
             :aria-label="t('attachments.cameraAria')"
-            @change="onNativeSelected"
+            @change="onNativeSelected($event, true)"
         />
         <input
             ref="galleryInput"
@@ -193,7 +200,7 @@ onBeforeUnmount(() => {
             accept="image/*"
             class="sr-only"
             :aria-label="t('attachments.galleryAria')"
-            @change="onNativeSelected"
+            @change="onNativeSelected($event, false)"
         />
 
         <div v-if="previewUrl" class="relative w-fit">

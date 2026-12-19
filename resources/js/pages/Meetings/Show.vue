@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import ActionItemFeedbackDialog from '@/components/ActionItemFeedbackDialog.vue';
+import AttachmentManager from '@/components/AttachmentManager.vue';
 import AttendanceBadge from '@/components/AttendanceBadge.vue';
 import AvatarGroup from '@/components/AvatarGroup.vue';
 import E2eSecureContent from '@/components/E2eSecureContent.vue';
 import E2eUnlockDialog from '@/components/E2eUnlockDialog.vue';
+import MeetingApprovalPanel from '@/components/MeetingApprovalPanel.vue';
+import MeetingComments from '@/components/MeetingComments.vue';
+import MeetingCommunicationPanel from '@/components/MeetingCommunicationPanel.vue';
 import MeetingSignaturePanel from '@/components/MeetingSignaturePanel.vue';
+import MeetingTimeline from '@/components/MeetingTimeline.vue';
 import SignatureBlock from '@/components/minutes/SignatureBlock.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PriorityBadge from '@/components/PriorityBadge.vue';
@@ -18,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
@@ -33,6 +39,7 @@ import {
     formatDateTime,
     meetingTypeLabels,
 } from '@/lib/labels';
+import { createClientId, heartbeatPresence, leavePresence, type PresenceUser } from '@/lib/presence';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import { isNativePlatform, shareDocument } from '@/mobile/native';
 import {
@@ -62,7 +69,6 @@ import {
     Download,
     ExternalLink,
     FileText,
-    FileUp,
     History,
     Info,
     ListChecks,
@@ -72,12 +78,14 @@ import {
     Maximize2,
     MessageSquare,
     Minimize2,
+    Monitor,
     MoreHorizontal,
     Paperclip,
     PenLine,
     Pencil,
     Plus,
     Printer,
+    RotateCcw,
     ScanText,
     Search,
     Send,
@@ -116,8 +124,24 @@ interface Summary {
     error_message: string | null;
     model: string | null;
     approved_at: string | null;
+    is_manually_edited?: boolean;
+    edited_at?: string | null;
+    editor?: { id: number; name: string } | null;
     sources?: { meeting_id: number; title: string; url?: string }[];
     usage?: Record<string, unknown>;
+}
+
+interface SummaryRevision {
+    id: number;
+    version: number;
+    source: 'ai' | 'manual' | 'revert';
+    content: {
+        ringkasan?: string;
+        poin?: string[];
+        keputusan?: string[];
+    };
+    editor?: { id: number; name: string } | null;
+    created_at: string | null;
 }
 
 type AiTier = 'auto' | 'expert';
@@ -133,6 +157,7 @@ interface Attachment {
     original_name: string;
     url: string | null;
     kind: string;
+    category?: string | null;
     mime_type: string | null;
     size: number | null;
 }
@@ -142,6 +167,117 @@ interface Version {
     version: number;
     reason: string;
     created_at: string;
+}
+
+interface ApprovalRow {
+    id: number;
+    user_id: number | null;
+    name: string;
+    stage: number;
+    status: 'pending' | 'approved' | 'rejected' | 'revision_requested';
+    status_label: string;
+    reason: string | null;
+    responded_at: string | null;
+    signed_at: string | null;
+    has_signature: boolean;
+    signature_url: string | null;
+    is_active_stage: boolean;
+    can_respond: boolean;
+    can_sign: boolean;
+}
+
+interface ApprovalSummary {
+    mode: 'parallel' | 'sequential' | null;
+    overall_status: string;
+    stage_count: number;
+    configured: boolean;
+    can_configure: boolean;
+    approvers: ApprovalRow[];
+}
+
+interface TimelineEvent {
+    id: number;
+    type: string;
+    actor: { id: number; name: string } | null;
+    summary: string | null;
+    payload: Record<string, unknown>;
+    created_at: string | null;
+}
+
+interface DispatchApproval {
+    id: number;
+    status: string;
+    status_label: string;
+    reason: string | null;
+    can_respond: boolean;
+}
+
+interface DispatchReply {
+    id: number;
+    kind: string;
+    sender_id: number | null;
+    sender_name: string;
+    recipient_id: number | null;
+    recipient_name: string;
+    body: string;
+    is_official: boolean;
+    approval_id: number | null;
+    created_at: string | null;
+    read_at: string | null;
+}
+
+interface CommentReply {
+    id: number;
+    parent_id: number | null;
+    body: string;
+    author_id: number | null;
+    author_name: string;
+    author: { id: number; name: string } | null;
+    mentions: { id: number; name: string }[];
+    created_at: string | null;
+}
+
+interface CommentThread {
+    id: number;
+    parent_id: null;
+    anchor_type: string;
+    anchor_id: string;
+    anchor_label: string | null;
+    body: string;
+    author_id: number | null;
+    author_name: string;
+    author: { id: number; name: string } | null;
+    mentions: { id: number; name: string }[];
+    resolved_at: string | null;
+    resolved_by: { id: number; name: string } | null;
+    created_at: string | null;
+    replies: CommentReply[];
+}
+
+interface CommentPayload {
+    threads: CommentThread[];
+    counts: Record<string, { total: number; unresolved: number }>;
+}
+
+interface DispatchThread {
+    id: number;
+    kind: 'direct' | 'forward';
+    is_official: boolean;
+    sender_id: number | null;
+    sender_name: string;
+    recipient_id: number | null;
+    recipient_name: string;
+    subject: string | null;
+    body: string;
+    branch_name: string | null;
+    approval_id: number | null;
+    approval: DispatchApproval | null;
+    created_at: string | null;
+    read_at: string | null;
+    unread: boolean;
+    can_reply: boolean;
+    reply_to_id: number | null;
+    replies: DispatchReply[];
 }
 
 interface FullMeeting extends Meeting {
@@ -164,6 +300,12 @@ const props = defineProps<{
     contentHtml: string;
     encryption?: E2eKeyMaterial | null;
     signatures: MeetingSignatures;
+    approvals: ApprovalSummary;
+    timeline: TimelineEvent[];
+    communications: DispatchThread[];
+    communicationMembers: { id: number; name: string; email?: string | null; job_title?: string | null; role?: string | null }[];
+    branchHead: { id: number; name: string; branch: { id: number; name: string } } | null;
+    comments: CommentPayload;
     can: {
         update: boolean;
         finalize: boolean;
@@ -179,6 +321,9 @@ const props = defineProps<{
         unlock?: boolean;
         requestEdit?: boolean;
         reviewEditRequests?: boolean;
+        manageApprovers?: boolean;
+        participateCommunication?: boolean;
+        participateComment?: boolean;
     };
     editRequest?: MeetingEditRequest | null;
     editRequests?: MeetingEditRequest[];
@@ -193,6 +338,34 @@ const user = computed(() => page.props.auth.user);
 const { t } = useI18n();
 const errors = computed(() => (page.props.errors ?? {}) as Record<string, string>);
 const isEncrypted = computed(() => Boolean(props.meeting.is_e2e_encrypted));
+const locationLabel = computed(() => [props.meeting.business_location?.name, props.meeting.location].filter(Boolean).join(' · '));
+const contentHtmlRef = ref<HTMLElement | null>(null);
+const activeCommentAnchor = ref<{ type: string; id: string; label: string } | null>(null);
+const showClientId = createClientId();
+const showPresences = ref<PresenceUser[]>([]);
+let showPresenceTimer: ReturnType<typeof setInterval> | null = null;
+
+async function sendShowPresence() {
+    if (document.visibilityState !== 'visible') {
+        return;
+    }
+
+    showPresences.value = await heartbeatPresence(props.meeting.id, showClientId, { status: 'viewing', section: null });
+}
+
+function handleShowPresenceVisibility() {
+    if (document.visibilityState === 'visible') {
+        void sendShowPresence();
+    } else {
+        leavePresence(props.meeting.id, showClientId);
+    }
+}
+
+function handleShowPresencePageHide() {
+    leavePresence(props.meeting.id, showClientId);
+}
+
+const otherShowPresences = computed(() => showPresences.value.filter((presence) => !presence.is_self));
 const decryptedContent = ref<JSONContent | null>(null);
 const unlockOpen = ref(false);
 const unlockError = ref('');
@@ -558,13 +731,6 @@ const editTaskForm = reactive({
     status: 'new',
     encrypt: false,
 });
-
-const attachmentForm = reactive<{ file: File | null; url: string; name: string }>({
-    file: null,
-    url: '',
-    name: '',
-});
-const attachmentInput = ref<HTMLInputElement | null>(null);
 
 const confirmState = reactive<{
     open: boolean;
@@ -969,8 +1135,6 @@ function tagHref(tag: Tag): string | undefined {
     return route('topics.show-id', tag.target_id);
 }
 
-const attachmentUrl = (attachment: Attachment) => route('attachments.download', attachment.id);
-
 function askConfirm(
     options: { title: string; description: string; label: string; tone?: ConfirmTone; kind?: 'default' | 'finalize' },
     action: () => void,
@@ -1137,6 +1301,224 @@ function applySummary(summary: Summary) {
     router.post(route('ai-summaries.apply', summary.id), {}, { preserveScroll: true });
 }
 
+const editingSummary = ref<Summary | null>(null);
+const editSummaryForm = reactive({ ringkasan: '', poin: '', keputusan: '' });
+const editSummaryBusy = ref(false);
+const editSummaryError = ref('');
+
+const historySummary = ref<Summary | null>(null);
+const historyRevisions = ref<SummaryRevision[]>([]);
+const historyLoading = ref(false);
+const historyError = ref('');
+
+function openSummaryEdit(summary: Summary) {
+    editingSummary.value = summary;
+    editSummaryForm.ringkasan = summary.content.ringkasan ?? '';
+    editSummaryForm.poin = (summary.content.poin ?? []).join('\n');
+    editSummaryForm.keputusan = (summary.content.keputusan ?? []).join('\n');
+    editSummaryError.value = '';
+}
+
+function splitSummaryLines(value: string): string[] {
+    return value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+}
+
+function submitSummaryEdit() {
+    const summary = editingSummary.value;
+
+    if (!summary || editSummaryBusy.value) {
+        return;
+    }
+
+    editSummaryBusy.value = true;
+    editSummaryError.value = '';
+
+    router.patch(
+        route('ai-summaries.update', summary.id),
+        {
+            content: {
+                ringkasan: editSummaryForm.ringkasan.trim(),
+                poin: splitSummaryLines(editSummaryForm.poin),
+                keputusan: splitSummaryLines(editSummaryForm.keputusan),
+            },
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                editingSummary.value = null;
+            },
+            onError: (errors) => {
+                const first = Object.values(errors)[0];
+                editSummaryError.value = Array.isArray(first) ? first[0] : (first ?? t('ai.editError'));
+            },
+            onFinish: () => {
+                editSummaryBusy.value = false;
+            },
+        },
+    );
+}
+
+function revertSummary(summary: Summary) {
+    askConfirm(
+        {
+            title: t('ai.revertTitle'),
+            description: t('ai.revertDescription', { n: summary.version }),
+            label: t('ai.revertLabel'),
+            tone: 'default',
+        },
+        () => router.post(route('ai-summaries.revert', summary.id), {}, { preserveScroll: true }),
+    );
+}
+
+async function openSummaryHistory(summary: Summary) {
+    historySummary.value = summary;
+    historyRevisions.value = [];
+    historyError.value = '';
+    historyLoading.value = true;
+
+    try {
+        const response = await fetch(route('ai-summaries.revisions', summary.id), {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+
+        if (!response.ok) {
+            throw new Error('request failed');
+        }
+
+        const payload = (await response.json()) as { revisions?: SummaryRevision[] };
+        historyRevisions.value = payload.revisions ?? [];
+    } catch {
+        historyError.value = t('ai.historyError');
+    } finally {
+        historyLoading.value = false;
+    }
+}
+
+function revisionSourceLabel(source: string): string {
+    if (source === 'manual') {
+        return t('ai.sourceManual');
+    }
+
+    if (source === 'revert') {
+        return t('ai.sourceRevert');
+    }
+
+    return t('ai.sourceAi');
+}
+
+function decorateCommentAnchors() {
+    const container = contentHtmlRef.value;
+
+    if (!container || isEncrypted.value) {
+        return;
+    }
+
+    container.querySelectorAll('.comment-anchor-btn').forEach((element) => element.remove());
+
+    container.querySelectorAll<HTMLElement>('[data-block-id]').forEach((element) => {
+        const id = element.dataset.blockId;
+
+        if (!id) {
+            return;
+        }
+
+        const type = element.tagName.toLowerCase() === 'tr' ? 'sheet_row' : 'doc_block';
+
+        if (type === 'sheet_row' && !element.querySelector('td')) {
+            return;
+        }
+
+        const count = props.comments.counts[`${type}:${id}`] ?? { total: 0, unresolved: 0 };
+        const active = activeCommentAnchor.value?.type === type && activeCommentAnchor.value?.id === id;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'comment-anchor-btn';
+        button.dataset.commentAnchorId = id;
+        button.dataset.commentAnchorType = type;
+        button.dataset.unresolved = count.unresolved > 0 ? 'true' : 'false';
+        button.dataset.active = active ? 'true' : 'false';
+        button.setAttribute('aria-label', t('comments.anchorAria'));
+        button.textContent = count.total > 0 ? t('comments.anchorButtonCount', { n: count.total }) : t('comments.anchorButton');
+
+        if (type === 'sheet_row') {
+            const target = element.querySelector('td:last-child') ?? element;
+            target.appendChild(button);
+        } else {
+            element.appendChild(button);
+        }
+    });
+}
+
+function handleContentClick(event: MouseEvent) {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-comment-anchor-id]');
+
+    if (!button) {
+        return;
+    }
+
+    const id = button.dataset.commentAnchorId;
+    const type = button.dataset.commentAnchorType;
+
+    if (!id || !type) {
+        return;
+    }
+
+    const existing = props.comments.threads.find((thread) => thread.anchor_type === type && thread.anchor_id === id);
+    const block = button.closest<HTMLElement>('[data-block-id]');
+    let label = existing?.anchor_label ?? '';
+
+    if (!label && block) {
+        const clone = block.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('.comment-anchor-btn').forEach((element) => element.remove());
+        label = (clone.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    }
+
+    activeCommentAnchor.value = { type, id, label: label || t('comments.untitledPoint') };
+    decorateCommentAnchors();
+    activeTab.value = 'summary';
+    nextTick(() => document.getElementById('komentar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
+function selectCommentAnchor(anchor: { type: string; id: string; label: string }) {
+    activeCommentAnchor.value = anchor;
+    decorateCommentAnchors();
+}
+
+function clearCommentAnchor() {
+    activeCommentAnchor.value = null;
+    decorateCommentAnchors();
+}
+
+watch(
+    () => [props.contentHtml, props.comments, isEncrypted.value],
+    () => {
+        nextTick(decorateCommentAnchors);
+    },
+    { deep: true },
+);
+
+onMounted(() => {
+    nextTick(decorateCommentAnchors);
+    void sendShowPresence();
+    showPresenceTimer = setInterval(() => void sendShowPresence(), 10_000);
+    document.addEventListener('visibilitychange', handleShowPresenceVisibility);
+    window.addEventListener('pagehide', handleShowPresencePageHide);
+});
+
+onBeforeUnmount(() => {
+    if (showPresenceTimer) {
+        clearInterval(showPresenceTimer);
+    }
+
+    document.removeEventListener('visibilitychange', handleShowPresenceVisibility);
+    window.removeEventListener('pagehide', handleShowPresencePageHide);
+    leavePresence(props.meeting.id, showClientId);
+});
+
 function autoAppliedLabel(summary: Summary): string | null {
     const applied = summary.usage?.auto_applied as { decisions?: number; action_items?: number } | undefined;
 
@@ -1240,51 +1622,6 @@ function deleteTask(task: ActionItem) {
     );
 }
 
-function onFileChange(event: Event) {
-    const input = event.target as HTMLInputElement;
-    attachmentForm.file = input.files?.[0] ?? null;
-}
-
-function clearAttachmentFile() {
-    attachmentForm.file = null;
-
-    if (attachmentInput.value) {
-        attachmentInput.value.value = '';
-    }
-}
-
-function uploadAttachment() {
-    router.post(
-        route('attachments.store', props.meeting.id),
-        {
-            file: attachmentForm.file,
-            url: attachmentForm.url || null,
-            name: attachmentForm.name || null,
-        },
-        {
-            forceFormData: true,
-            preserveScroll: true,
-            onSuccess: () => {
-                clearAttachmentFile();
-                attachmentForm.url = '';
-                attachmentForm.name = '';
-            },
-        },
-    );
-}
-
-function deleteAttachment(attachment: Attachment) {
-    askConfirm(
-        {
-            title: t('meetings.show.deleteAttachmentTitle'),
-            description: t('meetings.show.deleteAttachmentBody', { name: attachment.original_name }),
-            label: t('meetings.show.deleteAttachmentLabel'),
-            tone: 'danger',
-        },
-        () => router.delete(route('attachments.destroy', attachment.id), { preserveScroll: true }),
-    );
-}
-
 function deleteMeeting() {
     askConfirm(
         {
@@ -1382,6 +1719,17 @@ function restoreVersion(version: Version) {
                                         </a>
                                     </DropdownMenuItem>
                                 </template>
+                                <DropdownMenuItem as-child>
+                                    <a
+                                        :href="route('meetings.present', props.meeting.id)"
+                                        target="_blank"
+                                        rel="noopener"
+                                        class="flex w-full items-center gap-2"
+                                    >
+                                        <Monitor class="size-4" />
+                                        {{ t('present.open') }}
+                                    </a>
+                                </DropdownMenuItem>
                                 <DropdownMenuItem v-if="props.can.update" as-child>
                                     <Link :href="route('meetings.edit', props.meeting.id)" class="flex w-full items-center gap-2">
                                         <Pencil class="size-4" />
@@ -1418,6 +1766,12 @@ function restoreVersion(version: Version) {
                             <a :href="props.meeting.tracko_card_url" target="_blank" rel="noopener noreferrer">
                                 <ExternalLink class="size-4" />
                                 {{ t('meetings.show.inTracko') }}
+                            </a>
+                        </Button>
+                        <Button variant="outline" as-child>
+                            <a :href="route('meetings.present', props.meeting.id)" target="_blank" rel="noopener">
+                                <Monitor class="size-4" />
+                                {{ t('present.open') }}
                             </a>
                         </Button>
                         <Button v-if="props.can.share" data-testid="meeting-share" variant="outline" @click="openShare">
@@ -1607,9 +1961,9 @@ function restoreVersion(version: Version) {
                     <Users class="size-4" aria-hidden="true" />
                     {{ props.meeting.division.name }}
                 </span>
-                <span v-if="props.meeting.location" class="inline-flex items-center gap-1.5">
+                <span v-if="locationLabel" class="inline-flex items-center gap-1.5">
                     <MapPin class="size-4" aria-hidden="true" />
-                    {{ props.meeting.location }}
+                    {{ locationLabel }}
                 </span>
                 <span class="inline-flex items-center gap-2">
                     <AvatarGroup :people="participants" :max="5" size="xs" />
@@ -1619,6 +1973,19 @@ function restoreVersion(version: Version) {
                     <UserRound class="size-4" aria-hidden="true" />
                     {{ props.meeting.document_type === 'meeting' ? t('meetings.show.notetaker') : t('meetings.show.creator') }}
                     {{ notetakerName }}
+                </span>
+                <span v-if="otherShowPresences.length" class="inline-flex items-center gap-1.5">
+                    <span class="inline-flex -space-x-1.5">
+                        <span
+                            v-for="presence in otherShowPresences.slice(0, 3)"
+                            :key="presence.user_id"
+                            class="relative inline-flex size-5 items-center justify-center rounded-full bg-secondary text-[9px] font-semibold text-secondary-foreground ring-2 ring-card"
+                        >
+                            {{ presence.initials }}
+                            <span class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-card bg-info" aria-hidden="true"></span>
+                        </span>
+                    </span>
+                    <span class="text-xs">{{ t('presence.activeUsers', { names: otherShowPresences.slice(0, 2).map((presence) => presence.name).join(', '), activity: otherShowPresences.some((presence) => presence.status === 'editing') ? t('presence.editing') : t('presence.viewing') }) }}</span>
                 </span>
             </div>
 
@@ -1685,9 +2052,11 @@ function restoreVersion(version: Version) {
 
                         <div
                             v-else
+                            ref="contentHtmlRef"
                             class="meeting-editor overflow-x-auto"
                             :class="documentWide ? 'rounded-lg border border-border bg-card p-2 md:p-4' : ''"
                             data-readonly="true"
+                            @click="handleContentClick"
                         >
                             <E2eSecureContent v-if="isEncrypted && decryptedContent" :content="decryptedContent" />
                             <div v-else-if="!isEncrypted" class="ProseMirror" v-html="props.contentHtml" />
@@ -1826,7 +2195,17 @@ function restoreVersion(version: Version) {
                                     <span>{{ summaryGenerationLabels[summary.generation_status] ?? summary.generation_status }}</span>
                                     <span v-if="summary.model" aria-hidden="true">·</span>
                                     <span v-if="summary.model">{{ summaryModelLabels[summary.model] ?? summary.model }}</span>
+                                    <span
+                                        v-if="summary.is_manually_edited"
+                                        class="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning-strong"
+                                    >
+                                        {{ t('ai.manualEdit') }}
+                                    </span>
                                 </div>
+
+                                <p v-if="summary.is_manually_edited && summary.edited_at" class="mt-1 text-[11px] text-muted-foreground">
+                                    {{ t('ai.editedBy', { name: summary.editor?.name ?? '-', date: formatDateTime(summary.edited_at) }) }}
+                                </p>
 
                                 <p v-if="autoAppliedLabel(summary)" class="mt-2 text-xs font-medium text-ai">
                                     {{ autoAppliedLabel(summary) }}
@@ -1912,12 +2291,33 @@ function restoreVersion(version: Version) {
                                     <Button size="sm" variant="outline" @click="applySummary(summary)">Terapkan ke notulen</Button>
                                 </div>
 
-                                <div v-if="summary.generation_status === 'completed' && summary.content.ringkasan" class="mt-4 flex justify-end">
-                                    <Button size="sm" variant="ghost" @click="copySummary(summary)">
-                                        <Check v-if="copiedSummaryId === summary.id" class="size-4" />
-                                        <Copy v-else class="size-4" />
-                                        {{ copiedSummaryId === summary.id ? t('meetings.show.copied') : t('meetings.show.copy') }}
-                                    </Button>
+                                <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+                                    <div v-if="canGenerate && summary.generation_status === 'completed'" class="flex flex-wrap gap-1.5">
+                                        <Button size="sm" variant="outline" @click="openSummaryEdit(summary)">
+                                            <Pencil class="size-3.5" aria-hidden="true" />
+                                            {{ t('ai.edit') }}
+                                        </Button>
+                                        <Button size="sm" variant="ghost" @click="openSummaryHistory(summary)">
+                                            <History class="size-3.5" aria-hidden="true" />
+                                            {{ t('ai.history') }}
+                                        </Button>
+                                        <Button
+                                            v-if="summary.is_manually_edited"
+                                            size="sm"
+                                            variant="ghost"
+                                            @click="revertSummary(summary)"
+                                        >
+                                            <RotateCcw class="size-3.5" aria-hidden="true" />
+                                            {{ t('ai.revert') }}
+                                        </Button>
+                                    </div>
+                                    <div v-if="summary.generation_status === 'completed' && summary.content.ringkasan" class="ml-auto">
+                                        <Button size="sm" variant="ghost" @click="copySummary(summary)">
+                                            <Check v-if="copiedSummaryId === summary.id" class="size-4" />
+                                            <Copy v-else class="size-4" />
+                                            {{ copiedSummaryId === summary.id ? t('meetings.show.copied') : t('meetings.show.copy') }}
+                                        </Button>
+                                    </div>
                                 </div>
                             </article>
                         </div>
@@ -2348,103 +2748,11 @@ function restoreVersion(version: Version) {
                             <CardTitle class="text-base">{{ t('meetings.detail.attachments') }}</CardTitle>
                         </CardHeader>
                         <CardContent class="space-y-4">
-                            <form
-                                v-if="canManage"
-                                class="space-y-3 rounded-lg border border-dashed border-border bg-muted/20 p-4"
-                                @submit.prevent="uploadAttachment"
-                            >
-                                <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                                    <div class="space-y-1.5">
-                                        <span class="text-sm font-medium">{{ t('meetings.show.file') }}</span>
-                                        <div
-                                            class="flex min-h-10 flex-wrap items-center gap-2 rounded-md border border-dashed border-border bg-card px-3 py-1.5"
-                                        >
-                                            <input
-                                                ref="attachmentInput"
-                                                id="attachment-file"
-                                                type="file"
-                                                class="peer sr-only"
-                                                @change="onFileChange"
-                                            />
-                                            <label
-                                                for="attachment-file"
-                                                class="inline-flex cursor-pointer items-center gap-2 rounded-sm text-sm font-medium text-primary outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
-                                            >
-                                                <Paperclip class="size-4" aria-hidden="true" />
-                                                {{ t('meetings.show.chooseFile') }}
-                                            </label>
-                                            <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                                                {{ attachmentForm.file?.name ?? t('meetings.show.noFile') }}
-                                            </span>
-                                            <button
-                                                v-if="attachmentForm.file"
-                                                type="button"
-                                                class="rounded-sm p-1 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                                :aria-label="t('meetings.show.cancelFile')"
-                                                @click="clearAttachmentFile"
-                                            >
-                                                <X class="size-3.5" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <Button type="submit">
-                                        <FileUp class="size-4" />
-                                        {{ t('meetings.show.upload') }}
-                                    </Button>
-                                </div>
-                                <div class="grid gap-2 sm:grid-cols-2">
-                                    <div>
-                                        <label for="attachment-url" class="sr-only">{{ t('meetings.show.attachmentUrl') }}</label>
-                                        <Input id="attachment-url" v-model="attachmentForm.url" type="url" placeholder="https://" />
-                                    </div>
-                                    <div>
-                                        <label for="attachment-name" class="sr-only">{{ t('meetings.show.attachmentName') }}</label>
-                                        <Input
-                                            id="attachment-name"
-                                            v-model="attachmentForm.name"
-                                            :placeholder="t('meetings.show.attachmentNamePlaceholder')"
-                                        />
-                                    </div>
-                                </div>
-                            </form>
-
-                            <p v-if="props.meeting.attachments.length === 0" class="text-sm text-muted-foreground">
-                                {{ t('meetings.show.noAttachments') }}
-                            </p>
-                            <div v-else class="space-y-2">
-                                <div
-                                    v-for="attachment in props.meeting.attachments"
-                                    :key="attachment.id"
-                                    class="flex items-center justify-between gap-3 rounded-md border border-border p-2.5"
-                                >
-                                    <a
-                                        :href="attachmentUrl(attachment)"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="flex min-w-0 items-center gap-2.5 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    >
-                                        <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                                            <Paperclip class="size-4" aria-hidden="true" />
-                                        </span>
-                                        <span class="truncate">{{ attachment.original_name }}</span>
-                                    </a>
-                                    <div class="flex shrink-0 items-center gap-1.5">
-                                        <span class="rounded-full bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground">{{
-                                            attachment.kind
-                                        }}</span>
-                                        <Button
-                                            v-if="canManage"
-                                            size="icon"
-                                            variant="ghost"
-                                            class="size-8"
-                                            :aria-label="t('meetings.show.deleteAttachmentAria', { name: attachment.original_name })"
-                                            @click="deleteAttachment(attachment)"
-                                        >
-                                            <Trash2 class="size-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
+                            <AttachmentManager
+                                :meeting-id="props.meeting.id"
+                                :attachments="props.meeting.attachments"
+                                :can-manage="canManage"
+                            />
                         </CardContent>
                     </Card>
                 </div>
@@ -2525,11 +2833,11 @@ function restoreVersion(version: Version) {
                                         <p class="mt-0.5">{{ formatDateTime(props.meeting.scheduled_at) }}</p>
                                     </div>
                                 </div>
-                                <div v-if="props.meeting.location" class="flex gap-3">
+                                <div v-if="locationLabel" class="flex gap-3">
                                     <MapPin class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <div class="min-w-0">
                                         <p class="text-xs text-muted-foreground">{{ t('meetings.show.location') }}</p>
-                                        <p class="mt-0.5">{{ props.meeting.location }}</p>
+                                        <p class="mt-0.5">{{ locationLabel }}</p>
                                     </div>
                                 </div>
                                 <div v-if="props.meeting.meeting_link" class="flex gap-3">
@@ -2590,6 +2898,54 @@ function restoreVersion(version: Version) {
                                 :approver-name="approverDisplayName"
                                 :can-sign-creator="props.can.signCreator ?? false"
                                 :can-sign-approver="props.can.signApprover ?? false"
+                                :show-approver-slot="!props.approvals.configured"
+                            />
+                        </CardContent>
+                    </Card>
+
+                    <Card id="approval" :class="tabClass('summary')">
+                        <CardContent class="pt-4">
+                            <MeetingApprovalPanel
+                                :meeting-id="props.meeting.id"
+                                :approvals="props.approvals"
+                                :users="props.users ?? []"
+                                :can-configure="props.can.manageApprovers ?? false"
+                                :current-user-id="user?.id ?? 0"
+                            />
+                        </CardContent>
+                    </Card>
+
+                    <Card id="timeline" :class="tabClass('summary')">
+                        <CardContent class="pt-4">
+                            <MeetingTimeline :events="props.timeline" />
+                        </CardContent>
+                    </Card>
+
+                    <Card id="komunikasi" :class="tabClass('summary')">
+                        <CardContent class="pt-4">
+                            <MeetingCommunicationPanel
+                                :meeting-id="props.meeting.id"
+                                :threads="props.communications"
+                                :members="props.communicationMembers"
+                                :users="props.users ?? []"
+                                :branch-head="props.branchHead"
+                                :can-participate="props.can.participateCommunication ?? false"
+                                :current-user-id="user?.id ?? 0"
+                            />
+                        </CardContent>
+                    </Card>
+
+                    <Card v-if="!isEncrypted" id="komentar" :class="tabClass('summary')">
+                        <CardContent class="pt-4">
+                            <MeetingComments
+                                :meeting-id="props.meeting.id"
+                                :comments="props.comments"
+                                :members="props.communicationMembers"
+                                :current-user-id="user?.id ?? 0"
+                                :can-comment="props.can.participateComment ?? false"
+                                :active-anchor="activeCommentAnchor"
+                                @clear-anchor="clearCommentAnchor"
+                                @select-anchor="selectCommentAnchor"
                             />
                         </CardContent>
                     </Card>
@@ -2918,6 +3274,102 @@ function restoreVersion(version: Version) {
                 }
             "
         />
+
+        <Dialog :open="Boolean(editingSummary)" @update:open="(open) => !open && !editSummaryBusy && (editingSummary = null)">
+            <DialogContent class="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{{ t('ai.editTitle', { n: editingSummary?.version ?? '' }) }}</DialogTitle>
+                    <DialogDescription>{{ t('ai.editDescription') }}</DialogDescription>
+                </DialogHeader>
+
+                <div class="space-y-4">
+                    <div class="space-y-1.5">
+                        <Label for="ai-edit-ringkasan">{{ t('ai.summaryLabel') }}</Label>
+                        <textarea
+                            id="ai-edit-ringkasan"
+                            v-model="editSummaryForm.ringkasan"
+                            rows="4"
+                            class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm transition-[border-color,box-shadow] duration-fast ease-ui placeholder:text-muted-foreground hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        />
+                    </div>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="space-y-1.5">
+                            <Label for="ai-edit-poin">{{ t('ai.pointsLabel') }}</Label>
+                            <textarea
+                                id="ai-edit-poin"
+                                v-model="editSummaryForm.poin"
+                                rows="6"
+                                class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                :placeholder="t('ai.linesPlaceholder')"
+                            />
+                        </div>
+                        <div class="space-y-1.5">
+                            <Label for="ai-edit-keputusan">{{ t('ai.decisionsLabel') }}</Label>
+                            <textarea
+                                id="ai-edit-keputusan"
+                                v-model="editSummaryForm.keputusan"
+                                rows="6"
+                                class="w-full rounded-md border border-input bg-card px-3 py-2.5 text-sm leading-6 text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                :placeholder="t('ai.linesPlaceholder')"
+                            />
+                        </div>
+                    </div>
+                    <p class="text-xs text-muted-foreground">{{ t('ai.editHint') }}</p>
+                    <p v-if="editSummaryError" role="alert" class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong">
+                        {{ editSummaryError }}
+                    </p>
+                </div>
+
+                <DialogFooter>
+                    <Button type="button" variant="outline" :disabled="editSummaryBusy" @click="editingSummary = null">{{ t('common.cancel') }}</Button>
+                    <Button type="button" :loading="editSummaryBusy" @click="submitSummaryEdit">{{ t('common.save') }}</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <Dialog :open="Boolean(historySummary)" @update:open="(open) => !open && (historySummary = null)">
+            <DialogContent class="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{{ t('ai.historyTitle', { n: historySummary?.version ?? '' }) }}</DialogTitle>
+                    <DialogDescription>{{ t('ai.historyDescription') }}</DialogDescription>
+                </DialogHeader>
+
+                <p v-if="historyLoading" class="py-4 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
+                <p v-else-if="historyError" class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong">
+                    {{ historyError }}
+                </p>
+                <p v-else-if="historyRevisions.length === 0" class="py-4 text-sm text-muted-foreground">{{ t('ai.historyEmpty') }}</p>
+                <div v-else class="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
+                    <article v-for="revision in historyRevisions" :key="revision.id" class="rounded-lg border border-border/70 p-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-semibold">{{ t('ai.revisionVersion', { n: revision.version }) }}</span>
+                            <span
+                                class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                :class="
+                                    revision.source === 'manual'
+                                        ? 'bg-warning-soft text-warning-strong'
+                                        : revision.source === 'revert'
+                                          ? 'bg-info-soft text-info-strong'
+                                          : 'bg-ai-soft text-ai'
+                                "
+                            >
+                                {{ revisionSourceLabel(revision.source) }}
+                            </span>
+                            <span v-if="revision.editor" class="text-muted-foreground">{{ revision.editor.name }}</span>
+                            <span class="text-muted-foreground">{{ formatDateTime(revision.created_at) }}</span>
+                        </div>
+                        <p v-if="revision.content.ringkasan" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ revision.content.ringkasan }}</p>
+                        <p v-if="revision.content.poin?.length" class="mt-1.5 text-xs leading-5 text-muted-foreground">
+                            {{ t('ai.pointsCount', { n: revision.content.poin.length }) }} · {{ t('ai.decisionsCount', { n: revision.content.keputusan?.length ?? 0 }) }}
+                        </p>
+                    </article>
+                </div>
+
+                <DialogFooter>
+                    <Button type="button" variant="outline" @click="historySummary = null">{{ t('common.close') }}</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
 
         <Dialog v-model:open="confirmState.open">
             <DialogContent class="sm:max-w-md">

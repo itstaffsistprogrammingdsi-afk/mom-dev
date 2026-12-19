@@ -9,6 +9,7 @@ class MeetingTagSynchronizer
     public function __construct(
         private readonly MeetingContentParser $parser,
         private readonly MeetingAccessProjector $projector,
+        private readonly MeetingMemberSyncService $members,
     ) {}
 
     public function sync(Meeting $meeting, ?array $content, ?int $userId = null): void
@@ -27,5 +28,6 @@ class MeetingTagSynchronizer
         }
 
         $this->projector->sync($meeting);
+        $this->members->sync($meeting);
     }
 }

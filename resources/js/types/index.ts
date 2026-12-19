@@ -47,6 +47,16 @@ export interface Division {
     branch?: { id: number; name: string; code?: string | null } | null;
 }
 
+export interface Location {
+    id: number;
+    name: string;
+    type: 'branch' | 'office' | 'clinic' | 'other';
+    branch_id?: number | null;
+    address?: string | null;
+    city?: string | null;
+    branch?: { id: number; name: string; code?: string | null } | null;
+}
+
 export interface User {
     id: number;
     name: string;
@@ -125,6 +135,9 @@ export interface Meeting {
     priority: 'low' | 'medium' | 'urgent';
     scheduled_at: string | null;
     location: string | null;
+    location_id?: number | null;
+    business_location?: Location | null;
+    content_revision?: number;
     meeting_link: string | null;
     agenda: string | null;
     content: Record<string, unknown> | null;
@@ -189,6 +202,7 @@ export interface Participant {
     name: string | null;
     email: string | null;
     attendance: 'invited' | 'present' | 'absent' | 'excused';
+    source?: string | null;
     user?: { id: number; name: string; email: string; job_title?: string | null; role?: UserRole } | null;
 }
 

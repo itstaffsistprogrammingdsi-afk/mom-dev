@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
 use App\Http\Controllers\Controller;
+use App\Models\Division;
 use App\Models\MeetingTemplate;
 use App\Services\AuditLogger;
 use App\Services\TemplateContentFactory;
@@ -19,7 +20,13 @@ class TemplateController extends Controller
     public function index(): Response
     {
         return Inertia::render('Admin/Templates/Index', [
-            'templates' => MeetingTemplate::query()->orderBy('document_type')->orderBy('name')->get(),
+            'templates' => MeetingTemplate::query()
+                ->with('divisions:id,name')
+                ->withCount(['meetings' => fn ($query) => $query->withTrashed()])
+                ->orderBy('document_type')
+                ->orderBy('name')
+                ->get(),
+            'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'documentTypes' => $this->documentTypes(),
             'meetingTypes' => $this->meetingTypes(),
         ]);
@@ -29,6 +36,8 @@ class TemplateController extends Controller
     {
         $validated = $this->validatePayload($request);
         $validated['meeting_type'] ??= MeetingType::Other->value;
+        $divisionIds = $validated['division_ids'] ?? [];
+        unset($validated['division_ids']);
         $type = DocumentType::from($validated['document_type']);
         $content = $contentFactory->default($type);
 
@@ -37,6 +46,7 @@ class TemplateController extends Controller
             'sections' => $contentFactory->sectionTitles($content),
             'content' => $content,
         ]);
+        $template->divisions()->sync($divisionIds);
 
         $audit->log('template.created', $template, 'Menambahkan template dokumen');
 
@@ -47,8 +57,11 @@ class TemplateController extends Controller
 
     public function edit(MeetingTemplate $template, TemplateContentFactory $contentFactory): Response
     {
+        $template->load('divisions:id,name');
+
         return Inertia::render('Admin/Templates/Edit', [
             'template' => $template,
+            'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'defaultContent' => $template->content ?? $contentFactory->default($template->document_type),
             'documentTypes' => $this->documentTypes(),
             'meetingTypes' => $this->meetingTypes(),
@@ -59,6 +72,9 @@ class TemplateController extends Controller
     {
         $validated = $this->validatePayload($request, $template);
         $validated['meeting_type'] ??= MeetingType::Other->value;
+        $hasDivisionIds = array_key_exists('division_ids', $validated);
+        $divisionIds = $validated['division_ids'] ?? [];
+        unset($validated['division_ids']);
         $content = $validated['content'] ?? $template->content;
         unset($validated['content']);
 
@@ -68,9 +84,43 @@ class TemplateController extends Controller
             'content' => $content,
         ]);
 
+        if ($hasDivisionIds) {
+            $template->divisions()->sync($divisionIds);
+        }
+
         $audit->log('template.updated', $template, 'Memperbarui template dokumen');
 
         return back()->with('success', 'Template diperbarui.');
+    }
+
+    public function destroy(MeetingTemplate $template, AuditLogger $audit): RedirectResponse
+    {
+        $meetingsCount = $template->meetings()->withTrashed()->count();
+        $name = $template->name;
+
+        if ($meetingsCount > 0) {
+            $template->delete();
+
+            $audit->log(
+                'template.soft_deleted',
+                $template,
+                'Menghapus template yang dipakai dokumen (soft delete)',
+                ['name' => $name, 'meetings_count' => $meetingsCount],
+            );
+
+            return back()->with('success', "Template \"{$name}\" dihapus (soft delete) karena masih dipakai {$meetingsCount} dokumen.");
+        }
+
+        $template->forceDelete();
+
+        $audit->log(
+            'template.deleted',
+            null,
+            'Menghapus template dokumen',
+            ['name' => $name, 'meetings_count' => 0],
+        );
+
+        return back()->with('success', 'Template dihapus.');
     }
 
     public function toggleStatus(MeetingTemplate $template, AuditLogger $audit): RedirectResponse
@@ -88,11 +138,18 @@ class TemplateController extends Controller
     private function validatePayload(Request $request, ?MeetingTemplate $template = null): array
     {
         return $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('meeting_templates', 'name')->ignore($template?->id)],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('meeting_templates', 'name')->whereNull('deleted_at')->ignore($template?->id),
+            ],
             'document_type' => ['required', Rule::enum(DocumentType::class)],
             'meeting_type' => ['nullable', Rule::enum(MeetingType::class)],
             'description' => ['nullable', 'string'],
             'is_active' => ['boolean'],
+            'division_ids' => ['nullable', 'array'],
+            'division_ids.*' => ['integer', 'distinct', Rule::exists('divisions', 'id')],
             'content' => ['nullable', 'array'],
         ]);
     }

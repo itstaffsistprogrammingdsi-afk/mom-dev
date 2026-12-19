@@ -5,6 +5,9 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="description" content="Meet-Go adalah sistem notulensi terintegrasi AI untuk mencatat, mendistribusikan, dan menindaklanjuti hasil rapat.">
         <meta name="csrf-token" content="{{ csrf_token() }}">
+        @if (config('mobile.push.driver') === 'fcm' && filled(config('mobile.push.firebase.project_id')))
+            <meta name="push-enabled" content="1">
+        @endif
         <meta name="color-scheme" content="light dark">
         <meta name="theme-color" content="#f7f2ea">
         <link rel="manifest" href="/manifest.webmanifest">

@@ -29,12 +29,14 @@ interface Template {
     description: string | null;
     is_active: boolean;
     content?: JSONContent | null;
+    divisions?: { id: number; name: string }[];
 }
 
 const { t } = useI18n();
 
 const props = defineProps<{
     template: Template;
+    divisions: { id: number; name: string; branch?: { id: number; name: string } | null }[];
     defaultContent: JSONContent;
     documentTypes: { value: string; label: string; description: string }[];
     meetingTypes: { value: string; label: string }[];
@@ -51,6 +53,7 @@ const form = useForm({
     meeting_type: props.template.meeting_type,
     description: props.template.description ?? '',
     is_active: props.template.is_active,
+    division_ids: (props.template.divisions ?? []).map((division) => division.id),
     content: props.template.content ?? props.defaultContent,
 });
 
@@ -119,6 +122,31 @@ function submit() {
                             <div class="space-y-1.5">
                                 <Label for="description">{{ t('admin.templates.descriptionLabel') }}</Label>
                                 <Textarea id="description" v-model="form.description" rows="3" />
+                            </div>
+
+                            <div class="space-y-2">
+                                <Label for="template-divisions">{{ t('admin.templates.divisions') }}</Label>
+                                <div
+                                    id="template-divisions"
+                                    class="max-h-52 space-y-1.5 overflow-y-auto rounded-md border border-border/70 bg-muted/20 p-2.5"
+                                >
+                                    <label
+                                        v-for="division in props.divisions"
+                                        :key="division.id"
+                                        class="flex cursor-pointer items-center gap-2 text-sm"
+                                    >
+                                        <input
+                                            v-model="form.division_ids"
+                                            type="checkbox"
+                                            :value="division.id"
+                                            class="size-4 rounded border-input accent-primary"
+                                        />
+                                        <span class="min-w-0 flex-1 truncate">{{ division.name }}</span>
+                                        <span v-if="division.branch" class="truncate text-[11px] text-muted-foreground">{{ division.branch.name }}</span>
+                                    </label>
+                                </div>
+                                <p class="text-xs text-muted-foreground">{{ t('admin.templates.divisionsHint') }}</p>
+                                <p v-if="form.errors.division_ids" class="text-xs font-medium text-destructive-strong">{{ form.errors.division_ids }}</p>
                             </div>
 
                             <label class="flex cursor-pointer items-center gap-2 text-sm">

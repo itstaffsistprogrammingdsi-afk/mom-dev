@@ -4,6 +4,7 @@ use App\Http\Controllers\ActionItemController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\BranchController as AdminBranchController;
 use App\Http\Controllers\Admin\DivisionController as AdminDivisionController;
+use App\Http\Controllers\Admin\LocationController as AdminLocationController;
 use App\Http\Controllers\Admin\RoleController as AdminRoleController;
 use App\Http\Controllers\Admin\TemplateController as AdminTemplateController;
 use App\Http\Controllers\Admin\TopicController as AdminTopicController;
@@ -12,25 +13,34 @@ use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\CollabTokenController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DecisionController;
+use App\Http\Controllers\DeviceTokenController;
 use App\Http\Controllers\DivisionController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\MeetingAdminController;
 use App\Http\Controllers\MeetingAiController;
+use App\Http\Controllers\MeetingApprovalController;
 use App\Http\Controllers\MeetingAttendanceController;
+use App\Http\Controllers\MeetingCommentController;
 use App\Http\Controllers\MeetingController;
+use App\Http\Controllers\MeetingDispatchController;
 use App\Http\Controllers\MeetingEditRequestController;
 use App\Http\Controllers\MeetingEncryptionController;
 use App\Http\Controllers\MeetingExportController;
+use App\Http\Controllers\MeetingMemberController;
+use App\Http\Controllers\MeetingPresentationController;
+use App\Http\Controllers\MeetingPresenceController;
 use App\Http\Controllers\MeetingShareController;
 use App\Http\Controllers\MeetingShareUnlockController;
 use App\Http\Controllers\MeetingSignatureController;
+use App\Http\Controllers\MeetingTimelineController;
 use App\Http\Controllers\MeetingTrackoController;
 use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\QuickNoteController;
 use App\Http\Controllers\RelatedController;
+use App\Http\Controllers\TemplateRecommendationController;
 use App\Http\Controllers\TopicController;
 use App\Http\Controllers\TrackoIntegrationController;
 use Illuminate\Support\Facades\Route;
@@ -54,6 +64,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('notulen', [MeetingController::class, 'index'])->name('meetings.index');
     Route::get('notulen/buat', [MeetingController::class, 'create'])->name('meetings.create');
+    Route::get('notulen/template-rekomendasi', TemplateRecommendationController::class)
+        ->middleware('throttle:60,1')
+        ->name('meetings.templates.suggest');
+    Route::get('notulen/presence', [MeetingPresenceController::class, 'index'])
+        ->middleware('throttle:120,1')
+        ->name('meetings.presence.index');
     Route::post('notulen', [MeetingController::class, 'store'])->name('meetings.store');
     Route::get('notulen/{meeting}', [MeetingController::class, 'show'])->name('meetings.show');
     Route::get('notulen/{meeting}/sunting', [MeetingController::class, 'edit'])->name('meetings.edit');
@@ -72,6 +88,37 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereIn('role', ['creator', 'approver'])
         ->name('meeting-signatures.destroy');
 
+    Route::put('notulen/{meeting}/approver', [MeetingApprovalController::class, 'sync'])
+        ->name('meetings.approvers.sync');
+    Route::post('notulen/{meeting}/approval/{approval}/respond', [MeetingApprovalController::class, 'respond'])
+        ->name('meetings.approvals.respond');
+    Route::post('notulen/{meeting}/approval/{approval}/tanda-tangan', [MeetingApprovalController::class, 'signature'])
+        ->name('meetings.approvals.signature.store');
+    Route::get('notulen/{meeting}/approval/{approval}/tanda-tangan', [MeetingApprovalController::class, 'showSignature'])
+        ->name('meetings.approvals.signature');
+    Route::get('notulen/{meeting}/riwayat', [MeetingTimelineController::class, 'index'])
+        ->name('meetings.timeline');
+
+    Route::post('notulen/{meeting}/presence', [MeetingPresenceController::class, 'heartbeat'])
+        ->middleware('throttle:120,1')
+        ->name('meetings.presence.heartbeat');
+    Route::delete('notulen/{meeting}/presence', [MeetingPresenceController::class, 'leave'])
+        ->middleware('throttle:120,1')
+        ->name('meetings.presence.leave');
+
+    Route::get('notulen/{meeting}/presentasi', [MeetingPresentationController::class, 'show'])
+        ->name('meetings.present');
+    Route::get('notulen/{meeting}/presentasi/data', [MeetingPresentationController::class, 'data'])
+        ->middleware('throttle:120,1')
+        ->name('meetings.present.data');
+
+    Route::post('perangkat', [DeviceTokenController::class, 'store'])
+        ->middleware('throttle:30,1')
+        ->name('devices.store');
+    Route::delete('perangkat/{deviceToken}', [DeviceTokenController::class, 'destroy'])
+        ->middleware('throttle:30,1')
+        ->name('devices.destroy');
+
     Route::patch('notulen/{meeting}/admin-dokumen', [MeetingAdminController::class, 'update'])
         ->name('meeting-admins.update');
     Route::post('notulen/{meeting}/permintaan-edit', [MeetingEditRequestController::class, 'store'])
@@ -79,13 +126,41 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('meetings.edit-requests.store');
     Route::patch('notulen/{meeting}/permintaan-edit/{editRequest}', [MeetingEditRequestController::class, 'update'])
         ->name('meetings.edit-requests.update');
+    Route::post('notulen/{meeting}/peserta', [MeetingMemberController::class, 'store'])
+        ->name('meetings.members.store');
+    Route::delete('notulen/{meeting}/peserta/{user}', [MeetingMemberController::class, 'destroy'])
+        ->name('meetings.members.destroy');
     Route::patch('notulen/{meeting}/peserta/{participant}/kehadiran', [MeetingAttendanceController::class, 'update'])
         ->name('meeting-participants.attendance');
+
+    Route::get('notulen/{meeting}/komunikasi', [MeetingDispatchController::class, 'index'])
+        ->name('meetings.dispatches.index');
+    Route::post('notulen/{meeting}/disposisi', [MeetingDispatchController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('meetings.dispatches.store');
+    Route::post('notulen/{meeting}/disposisi/{dispatch}/balas', [MeetingDispatchController::class, 'reply'])
+        ->middleware('throttle:60,1')
+        ->name('meetings.dispatches.reply');
+    Route::post('notulen/{meeting}/disposisi/{dispatch}/baca', [MeetingDispatchController::class, 'read'])
+        ->name('meetings.dispatches.read');
+
+    Route::get('notulen/{meeting}/komentar', [MeetingCommentController::class, 'index'])
+        ->name('meetings.comments.index');
+    Route::post('notulen/{meeting}/komentar', [MeetingCommentController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('meetings.comments.store');
+    Route::patch('komentar/{comment}', [MeetingCommentController::class, 'update'])->name('comments.update');
+    Route::delete('komentar/{comment}', [MeetingCommentController::class, 'destroy'])->name('comments.destroy');
+    Route::post('komentar/{comment}/selesai', [MeetingCommentController::class, 'resolve'])->name('comments.resolve');
+    Route::delete('komentar/{comment}/selesai', [MeetingCommentController::class, 'reopen'])->name('comments.reopen');
     Route::get('tanda-tangan/{signature}', [MeetingSignatureController::class, 'show'])->name('meeting-signatures.show');
 
     Route::post('notulen/{meeting}/lampiran', [AttachmentController::class, 'store'])
         ->middleware('throttle:30,1')
         ->name('attachments.store');
+    Route::get('lampiran/{attachment}/pratinjau', [AttachmentController::class, 'preview'])
+        ->middleware('throttle:120,1')
+        ->name('attachments.preview');
     Route::get('lampiran/{attachment}', [AttachmentController::class, 'download'])
         ->middleware('throttle:120,1')
         ->name('attachments.download');
@@ -122,6 +197,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('ai-summaries/{aiSummary}/approve', [MeetingAiController::class, 'approve'])->name('ai-summaries.approve');
     Route::post('ai-summaries/{aiSummary}/reject', [MeetingAiController::class, 'reject'])->name('ai-summaries.reject');
     Route::patch('ai-summaries/{aiSummary}', [MeetingAiController::class, 'update'])->name('ai-summaries.update');
+    Route::post('ai-summaries/{aiSummary}/kembalikan-ai', [MeetingAiController::class, 'revert'])->name('ai-summaries.revert');
+    Route::get('ai-summaries/{aiSummary}/riwayat', [MeetingAiController::class, 'revisions'])->name('ai-summaries.revisions');
     Route::post('ai-summaries/{aiSummary}/terapkan', [MeetingAiController::class, 'applyToMeeting'])->name('ai-summaries.apply');
 
     Route::get('quick-notes', [QuickNoteController::class, 'index'])->name('quick-notes.index');
@@ -192,6 +269,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         });
 
         Route::middleware('permission:admin.manage')->group(function () {
+            Route::get('lokasi', [AdminLocationController::class, 'index'])->name('locations.index');
+            Route::post('lokasi', [AdminLocationController::class, 'store'])->name('locations.store');
+            Route::patch('lokasi/{location}', [AdminLocationController::class, 'update'])->name('locations.update');
+            Route::delete('lokasi/{location}', [AdminLocationController::class, 'destroy'])->name('locations.destroy');
+
             Route::get('divisi', [AdminDivisionController::class, 'index'])->name('divisions.index');
             Route::post('divisi', [AdminDivisionController::class, 'store'])->name('divisions.store');
             Route::patch('divisi/{division}', [AdminDivisionController::class, 'update'])->name('divisions.update');
@@ -206,6 +288,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('template/{template}/sunting', [AdminTemplateController::class, 'edit'])->name('templates.edit');
             Route::patch('template/{template}', [AdminTemplateController::class, 'update'])->name('templates.update');
             Route::patch('template/{template}/status', [AdminTemplateController::class, 'toggleStatus'])->name('templates.toggle');
+            Route::delete('template/{template}', [AdminTemplateController::class, 'destroy'])->name('templates.destroy');
 
             Route::get('pengguna', [AdminUserController::class, 'index'])->name('users.index');
             Route::post('pengguna', [AdminUserController::class, 'store'])->name('users.store');

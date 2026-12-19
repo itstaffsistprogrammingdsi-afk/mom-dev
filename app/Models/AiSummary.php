@@ -7,10 +7,15 @@ use App\Enums\AiSummaryStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AiSummary extends Model
 {
     use HasFactory;
+
+    protected $hidden = [
+        'original_content',
+    ];
 
     protected $fillable = [
         'meeting_id',
@@ -22,6 +27,10 @@ class AiSummary extends Model
         'audience',
         'language',
         'content',
+        'original_content',
+        'is_manually_edited',
+        'edited_by',
+        'edited_at',
         'sources',
         'usage',
         'model',
@@ -42,6 +51,9 @@ class AiSummary extends Model
             'scope' => AiSummaryScope::class,
             'status' => AiSummaryStatus::class,
             'content' => 'array',
+            'original_content' => 'array',
+            'is_manually_edited' => 'boolean',
+            'edited_at' => 'datetime',
             'sources' => 'array',
             'usage' => 'array',
             'period_start' => 'date',
@@ -75,5 +87,15 @@ class AiSummary extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function editor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'edited_by');
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(AiSummaryRevision::class)->orderBy('version');
     }
 }

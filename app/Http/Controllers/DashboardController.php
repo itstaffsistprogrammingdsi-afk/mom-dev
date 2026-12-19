@@ -6,6 +6,7 @@ use App\Enums\MeetingStatus;
 use App\Models\ActionItem;
 use App\Models\Meeting;
 use App\Models\Topic;
+use App\Services\MeetingApprovalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
@@ -80,16 +81,28 @@ class DashboardController extends Controller
                 ->get()
             : collect();
 
+        $approvalService = app(MeetingApprovalService::class);
+
         $approvals = Meeting::query()
             ->visibleTo($user)
-            ->where('approver_id', $user->id)
             ->where('status', MeetingStatus::Final->value)
-            ->whereDoesntHave('signatures', fn ($query) => $query->where('role', 'approver'))
-            ->select(['id', 'title', 'document_type', 'meeting_type', 'scheduled_at', 'status', 'confidentiality', 'division_id', 'finalized_at'])
+            ->whereHas('approvals', fn ($query) => $query
+                ->where('user_id', $user->id)
+                ->where('status', 'pending'))
+            ->select(['id', 'title', 'document_type', 'meeting_type', 'scheduled_at', 'status', 'confidentiality', 'division_id', 'finalized_at', 'created_by', 'approved_by', 'approver_id'])
             ->with('division:id,name')
             ->latest('finalized_at')
-            ->limit(5)
-            ->get();
+            ->limit(20)
+            ->get()
+            ->filter(function (Meeting $meeting) use ($user, $approvalService) {
+                $summary = $approvalService->summary($meeting, $user);
+
+                return collect($summary['approvers'])->contains(
+                    fn (array $approval) => (int) $approval['user_id'] === (int) $user->id && $approval['can_respond'],
+                );
+            })
+            ->take(5)
+            ->values();
 
         return Inertia::render('Dashboard', [
             'stats' => $stats,

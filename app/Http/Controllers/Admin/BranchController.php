@@ -19,9 +19,15 @@ class BranchController extends Controller
     {
         return Inertia::render('Admin/Branches/Index', [
             'branches' => Branch::query()
+                ->with('head:id,name')
                 ->withCount(['divisions', 'users'])
                 ->orderBy('name')
                 ->get(),
+            'heads' => User::query()
+                ->where('is_active', true)
+                ->where('role', 'kepala_cabang')
+                ->orderBy('name')
+                ->get(['id', 'name', 'branch_id']),
             'canManage' => $request->user()->isSuperAdmin(),
         ]);
     }
@@ -33,6 +39,11 @@ class BranchController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', 'unique:branches,name'],
             'code' => ['nullable', 'string', 'max:20', 'unique:branches,code'],
+            'head_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'kepala_cabang')->where('is_active', true)),
+            ],
             'address' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['boolean'],
         ]);
@@ -54,6 +65,11 @@ class BranchController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', Rule::unique('branches', 'name')->ignore($branch->id)],
             'code' => ['nullable', 'string', 'max:20', Rule::unique('branches', 'code')->ignore($branch->id)],
+            'head_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'kepala_cabang')->where('is_active', true)),
+            ],
             'address' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['boolean'],
         ]);

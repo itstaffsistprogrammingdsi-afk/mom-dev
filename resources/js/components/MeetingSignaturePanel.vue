@@ -9,14 +9,20 @@ import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
 
-const props = defineProps<{
-    meetingId: number;
-    signatures: MeetingSignatures;
-    creatorName: string;
-    approverName: string;
-    canSignCreator: boolean;
-    canSignApprover: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        meetingId: number;
+        signatures: MeetingSignatures;
+        creatorName: string;
+        approverName: string;
+        canSignCreator: boolean;
+        canSignApprover: boolean;
+        showApproverSlot?: boolean;
+    }>(),
+    {
+        showApproverSlot: true,
+    },
+);
 
 const creatorInput = ref<HTMLInputElement | null>(null);
 const approverInput = ref<HTMLInputElement | null>(null);
@@ -139,7 +145,7 @@ function remove(role: 'creator' | 'approver'): void {
             </p>
         </div>
 
-        <div class="rounded-lg border border-border bg-muted/20 p-3">
+        <div v-if="props.showApproverSlot" class="rounded-lg border border-border bg-muted/20 p-3">
             <div class="flex items-start justify-between gap-3">
                 <div>
                     <p class="text-sm font-semibold">{{ t('signatures.chair') }}</p>

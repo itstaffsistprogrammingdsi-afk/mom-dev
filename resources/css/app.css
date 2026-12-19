@@ -634,6 +634,87 @@
     animation: page-enter var(--duration-base) var(--ease-out);
 }
 
+.presentation-shell {
+    background:
+        radial-gradient(circle at 12% 8%, hsl(var(--primary) / 0.12), transparent 42%),
+        radial-gradient(circle at 88% 88%, hsl(var(--tag-division) / 0.1), transparent 46%),
+        hsl(var(--background));
+}
+
+.presentation-html {
+    font-size: clamp(1rem, 2.1vw, 1.55rem);
+    line-height: 1.65;
+}
+
+.presentation-html > * + * {
+    margin-top: 0.9rem;
+}
+
+.presentation-html h1,
+.presentation-html h2,
+.presentation-html h3 {
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.presentation-html ul,
+.presentation-html ol {
+    padding-left: 1.4rem;
+    list-style: revert;
+}
+
+.presentation-html table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85em;
+}
+
+.presentation-html th,
+.presentation-html td {
+    border: 1px solid hsl(var(--border));
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.comment-anchor-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-left: 0.5rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 9999px;
+    background: hsl(var(--muted));
+    padding: 0.125rem 0.55rem;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    vertical-align: middle;
+    cursor: pointer;
+    transition:
+        background-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out);
+}
+
+.comment-anchor-btn:hover {
+    border-color: hsl(var(--primary) / 0.35);
+    background: hsl(var(--accent));
+    color: hsl(var(--accent-foreground));
+}
+
+.comment-anchor-btn[data-unresolved='true'] {
+    border-color: hsl(var(--primary) / 0.35);
+    color: hsl(var(--primary));
+}
+
+.comment-anchor-btn[data-active='true'] {
+    border-color: transparent;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+}
+
 @media (max-width: 640px) {
     .meeting-editor .ProseMirror {
         padding: 1.5rem 1rem 3rem;

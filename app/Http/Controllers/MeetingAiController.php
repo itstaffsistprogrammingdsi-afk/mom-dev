@@ -9,6 +9,7 @@ use App\Jobs\GenerateMeetingSummary;
 use App\Models\AiSummary;
 use App\Models\Meeting;
 use App\Services\Ai\AiSummaryApplier;
+use App\Services\Ai\AiSummaryEditingService;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -120,6 +121,7 @@ class MeetingAiController extends Controller
         $this->failStaleSummaries($meeting);
 
         $summaries = $meeting->summaries()
+            ->with('editor:id,name')
             ->latest('version')
             ->limit(5)
             ->get()
@@ -134,6 +136,9 @@ class MeetingAiController extends Controller
                 'content' => $summary->content ?? [],
                 'sources' => $summary->sources ?? [],
                 'usage' => $summary->usage ?? [],
+                'is_manually_edited' => (bool) $summary->is_manually_edited,
+                'edited_at' => $summary->edited_at?->toIso8601String(),
+                'editor' => $summary->editor ? ['id' => $summary->editor->id, 'name' => $summary->editor->name] : null,
             ])
             ->values();
 
@@ -176,36 +181,60 @@ class MeetingAiController extends Controller
         return back()->with('success', 'Resume AI ditolak. Anda dapat membuat versi baru.');
     }
 
-    public function update(Request $request, AiSummary $aiSummary, AuditLogger $audit): RedirectResponse
-    {
+    public function update(
+        Request $request,
+        AiSummary $aiSummary,
+        AiSummaryEditingService $editing,
+    ): RedirectResponse {
         $this->authorize('update', $aiSummary->meeting);
         abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
 
         abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
 
         $validated = $request->validate([
-            'content.ringkasan' => ['nullable', 'string'],
-            'content.poin' => ['nullable', 'array'],
-            'content.poin.*' => ['string'],
-            'content.keputusan' => ['nullable', 'array'],
-            'content.keputusan.*' => ['string'],
+            'content.ringkasan' => ['nullable', 'string', 'max:10000'],
+            'content.poin' => ['nullable', 'array', 'max:100'],
+            'content.poin.*' => ['string', 'max:2000'],
+            'content.keputusan' => ['nullable', 'array', 'max:100'],
+            'content.keputusan.*' => ['string', 'max:2000'],
+            'content.action_items' => ['sometimes', 'array', 'max:100'],
+            'content.action_items.*.title' => ['required', 'string', 'max:255'],
+            'content.action_items.*.description' => ['nullable', 'string', 'max:2000'],
+            'content.action_items.*.pic_name' => ['nullable', 'string', 'max:255'],
+            'content.action_items.*.division_name' => ['nullable', 'string', 'max:255'],
+            'content.action_items.*.due_date' => ['nullable', 'string', 'max:50'],
+            'content.action_items.*.priority' => ['nullable', 'string', 'max:50'],
         ]);
 
-        $content = $aiSummary->content ?? [];
-        $content['ringkasan'] = $validated['content']['ringkasan'] ?? ($content['ringkasan'] ?? '');
-        $content['poin'] = $validated['content']['poin'] ?? ($content['poin'] ?? []);
-        $content['keputusan'] = $validated['content']['keputusan'] ?? ($content['keputusan'] ?? []);
-
-        $aiSummary->update([
-            'content' => $content,
-            'status' => AiSummaryStatus::Draft,
-            'approved_by' => null,
-            'approved_at' => null,
-        ]);
-
-        $audit->log('ai_summary.updated', $aiSummary, 'Menyunting resume AI', meetingId: $aiSummary->meeting_id);
+        $editing->update($aiSummary, $validated['content'] ?? [], $request->user());
 
         return back()->with('success', 'Resume AI diperbarui.');
+    }
+
+    public function revert(
+        Request $request,
+        AiSummary $aiSummary,
+        AiSummaryEditingService $editing,
+    ): RedirectResponse {
+        $this->authorize('update', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
+
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
+        $editing->revertToOriginal($aiSummary, $request->user());
+
+        return back()->with('success', 'Resume AI dikembalikan ke versi AI asli.');
+    }
+
+    public function revisions(Request $request, AiSummary $aiSummary, AiSummaryEditingService $editing): JsonResponse
+    {
+        $this->authorize('view', $aiSummary->meeting);
+        abort_unless($request->user()->hasPermission(Permission::MeetingsAi->value), 403);
+        abort_if($aiSummary->meeting->isE2eEncrypted(), 403, 'Fitur AI tidak tersedia untuk dokumen terenkripsi.');
+
+        return response()->json([
+            'revisions' => $editing->revisions($aiSummary),
+        ]);
     }
 
     public function applyToMeeting(

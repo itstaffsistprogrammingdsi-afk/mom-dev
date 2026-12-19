@@ -44,9 +44,10 @@ const mainNavItems = computed<NavItem[]>(() => [
 ]);
 
 const adminNavItems = computed<NavItem[]>(() => [
-    ...(page.props.auth.user?.is_super_admin ? [{ title: t('nav.branches'), url: '/admin/cabang', icon: MapPin }] : []),
+    ...(page.props.auth.user?.is_super_admin ? [{ title: t('nav.branches'), url: '/admin/cabang', icon: Building2 }] : []),
     ...(can(permissions.value, 'admin.manage')
         ? [
+              { title: t('nav.locations'), url: '/admin/lokasi', icon: MapPin },
               { title: t('nav.divisions'), url: '/admin/divisi', icon: Building2 },
               { title: t('nav.people'), url: '/admin/pengguna', icon: Users },
               { title: t('nav.manageTopics'), url: '/admin/topik', icon: Hash },

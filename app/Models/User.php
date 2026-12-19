@@ -132,6 +132,11 @@ class User extends Authenticatable
         return $this->hasMany(QuickNoteMention::class);
     }
 
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role === UserRole::SuperAdmin;

@@ -14,10 +14,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/composables/useToast';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { documentTypeLabels, formatDateTime, meetingTypeLabels, statusLabels } from '@/lib/labels';
-import { type BreadcrumbItem, type Division, type Meeting } from '@/types';
+import { fetchPresence, type PresenceUser } from '@/lib/presence';
+import { type BreadcrumbItem, type Division, type Location, type Meeting } from '@/types';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Bookmark, FileText, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-vue-next';
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Paginated<T> {
@@ -32,6 +33,7 @@ const props = defineProps<{
     meetings: Paginated<Meeting>;
     filters: Record<string, string | null>;
     divisions: Division[];
+    locations: Location[];
     topics: { id: number; name: string }[];
     documentTypes: { value: string; label: string }[];
     canCreate: boolean;
@@ -56,6 +58,7 @@ const filters = reactive({
     search: props.filters.search ?? '',
     scope: props.filters.scope ?? 'all',
     division: props.filters.division ?? '',
+    location_id: props.filters.location_id ?? '',
     topic: props.filters.topic ?? '',
     status: props.filters.status ?? '',
     type: props.filters.type ?? '',
@@ -68,6 +71,66 @@ const isLoading = ref(false);
 const showFilters = ref(false);
 const toast = useToast();
 const { t, locale } = useI18n();
+
+const presences = ref<Record<string, PresenceUser[]>>({});
+let presenceTimer: ReturnType<typeof setInterval> | null = null;
+
+async function refreshPresence() {
+    if (document.visibilityState !== 'visible') {
+        return;
+    }
+
+    presences.value = await fetchPresence(props.meetings.data.map((meeting) => meeting.id));
+}
+
+function presenceFor(meetingId: number): PresenceUser[] {
+    return presences.value[String(meetingId)] ?? [];
+}
+
+function presenceSummary(meetingId: number): string {
+    const list = presenceFor(meetingId);
+
+    if (list.length === 0) {
+        return '';
+    }
+
+    const names = list
+        .slice(0, 3)
+        .map((user) => (user.is_self ? t('presence.you') : user.name))
+        .join(', ');
+    const more = list.length > 3 ? ` +${list.length - 3}` : '';
+    const editing = list.some((user) => user.status === 'editing');
+
+    return t('presence.activeUsers', {
+        names: `${names}${more}`,
+        activity: editing ? t('presence.editing') : t('presence.viewing'),
+    });
+}
+
+function handlePresenceVisibility() {
+    if (document.visibilityState === 'visible') {
+        void refreshPresence();
+    }
+}
+
+watch(
+    () => props.meetings.data.map((meeting) => meeting.id),
+    () => void refreshPresence(),
+);
+
+onMounted(() => {
+    void refreshPresence();
+    presenceTimer = setInterval(() => void refreshPresence(), 10_000);
+    document.addEventListener('visibilitychange', handlePresenceVisibility);
+});
+
+onBeforeUnmount(() => {
+    if (presenceTimer) {
+        clearInterval(presenceTimer);
+    }
+
+    document.removeEventListener('visibilitychange', handlePresenceVisibility);
+});
 
 const scopeTabs = computed(() => [
     {
@@ -120,7 +183,7 @@ function setScope(value: string) {
 }
 
 const activeFilterCount = computed(() => {
-    return ['division', 'topic', 'status', 'type', 'document_type', 'from', 'to'].filter((key) => filters[key as keyof typeof filters]).length;
+    return ['division', 'location_id', 'topic', 'status', 'type', 'document_type', 'from', 'to'].filter((key) => filters[key as keyof typeof filters]).length;
 });
 
 function toDateInputValue(date: Date): string {
@@ -192,7 +255,7 @@ function savePreset() {
 }
 
 function applyPreset(preset: FilterPreset) {
-    Object.assign(filters, { search: '', division: '', topic: '', status: '', type: '', document_type: '', from: '', to: '' }, preset.filters);
+    Object.assign(filters, { search: '', division: '', location_id: '', topic: '', status: '', type: '', document_type: '', from: '', to: '' }, preset.filters);
     presetDialogOpen.value = false;
     applyFilters();
 }
@@ -230,6 +293,11 @@ const activeFilterChips = computed<{ key: FilterKey; label: string }[]>(() => {
     if (filters.division) {
         const division = props.divisions.find((item) => String(item.id) === filters.division);
         chips.push({ key: 'division', label: `${t('meetings.filters.division')}: ${division?.name ?? filters.division}` });
+    }
+
+    if (filters.location_id) {
+        const location = props.locations.find((item) => String(item.id) === filters.location_id);
+        chips.push({ key: 'location_id', label: `${t('meetings.filters.location')}: ${location?.name ?? filters.location_id}` });
     }
 
     if (filters.topic) {
@@ -286,6 +354,7 @@ function resetFilters() {
     Object.assign(filters, {
         search: '',
         division: '',
+        location_id: '',
         topic: '',
         status: '',
         type: '',
@@ -429,6 +498,16 @@ function resetFilters() {
                                 <option value="">{{ t('meetings.filters.allDivisions') }}</option>
                                 <option v-for="division in props.divisions" :key="division.id" :value="String(division.id)">
                                     {{ division.name }}
+                                </option>
+                            </Select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <Label for="filter-location">{{ t('meetings.filters.location') }}</Label>
+                            <Select id="filter-location" v-model="filters.location_id">
+                                <option value="">{{ t('meetings.filters.allLocations') }}</option>
+                                <option v-for="location in props.locations" :key="location.id" :value="String(location.id)">
+                                    {{ location.name }}
                                 </option>
                             </Select>
                         </div>
@@ -601,8 +680,30 @@ function resetFilters() {
                             <span>{{ formatDateTime(meeting.scheduled_at) }}</span>
                             <span aria-hidden="true">·</span>
                             <span>{{ meeting.division?.name ?? 'Tanpa divisi' }}</span>
+                            <template v-if="meeting.business_location">
+                                <span aria-hidden="true">·</span>
+                                <span>{{ meeting.business_location.name }}</span>
+                            </template>
                             <span aria-hidden="true">·</span>
                             <span>Notulis: {{ meeting.notetaker_name || meeting.creator?.name || '-' }}</span>
+                        </div>
+                        <div v-if="presenceFor(meeting.id).length" class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                            <span class="inline-flex -space-x-1.5">
+                                <span
+                                    v-for="active in presenceFor(meeting.id).slice(0, 3)"
+                                    :key="active.user_id"
+                                    class="relative inline-flex size-5 items-center justify-center rounded-full bg-secondary text-[9px] font-semibold text-secondary-foreground ring-2 ring-card"
+                                    :title="active.name"
+                                >
+                                    {{ active.initials }}
+                                    <span
+                                        class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-card"
+                                        :class="active.status === 'editing' ? 'bg-success' : 'bg-info'"
+                                        aria-hidden="true"
+                                    ></span>
+                                </span>
+                            </span>
+                            <span class="truncate">{{ presenceSummary(meeting.id) }}</span>
                         </div>
                     </div>
 

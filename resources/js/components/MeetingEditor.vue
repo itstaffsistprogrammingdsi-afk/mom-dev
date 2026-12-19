@@ -15,10 +15,10 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { getInitials } from '@/composables/useInitials';
 import { roleLabels } from '@/lib/labels';
-import { sanitizeTipTapContent } from '@/lib/tiptap';
+import { ensureBlockIds, sanitizeTipTapContent } from '@/lib/tiptap';
 import type { Division, User } from '@/types';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import type { JSONContent } from '@tiptap/core';
+import { Extension, type JSONContent } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Image from '@tiptap/extension-image';
@@ -431,6 +431,25 @@ function createSuggestion(getItems: (query: string) => MentionItem[], char: '@' 
 
 const TopicMentionNode = MentionNode.extend({ name: 'topicMention' });
 
+const StableBlockId = Extension.create({
+    name: 'stableBlockId',
+    addGlobalAttributes() {
+        return [
+            {
+                types: ['paragraph', 'heading', 'tableRow'],
+                attributes: {
+                    blockId: {
+                        default: null,
+                        parseHTML: (element: HTMLElement) => element.getAttribute('data-block-id'),
+                        renderHTML: (attributes: Record<string, unknown>) =>
+                            attributes.blockId ? { 'data-block-id': String(attributes.blockId) } : {},
+                    },
+                },
+            },
+        ];
+    },
+});
+
 const ImageNode = Image.extend({
     addAttributes() {
         return {
@@ -449,12 +468,13 @@ const typewriterMode = ref(false);
 const editorScroll = ref<HTMLElement | null>(null);
 
 const editor = useEditor({
-    content: sanitizeTipTapContent(props.modelValue),
+    content: ensureBlockIds(sanitizeTipTapContent(props.modelValue)),
     editable: props.editable,
     extensions: [
         StarterKit.configure({
             history: props.collabUrl ? false : undefined,
         }),
+        StableBlockId,
         Placeholder.configure({
             placeholder: props.placeholder || t('editor.placeholder'),
         }),
@@ -500,7 +520,7 @@ const editor = useEditor({
         },
     },
     onUpdate: ({ editor: instance }) => {
-        emit('update:modelValue', instance.getJSON());
+        emit('update:modelValue', ensureBlockIds(instance.getJSON()));
         updateWordCount();
     },
     onSelectionUpdate: () => {
@@ -522,7 +542,7 @@ function seedCollaborativeContent() {
         return;
     }
 
-    editor.value.commands.setContent(sanitizeTipTapContent(props.modelValue), false);
+    editor.value.commands.setContent(ensureBlockIds(sanitizeTipTapContent(props.modelValue)), false);
     contentSeeded = true;
 }
 
@@ -746,7 +766,7 @@ watch(
         }
 
         if (JSON.stringify(value) !== JSON.stringify(editor.value.getJSON())) {
-            editor.value.commands.setContent(sanitizeTipTapContent(value), false);
+            editor.value.commands.setContent(ensureBlockIds(sanitizeTipTapContent(value)), false);
         }
     },
     { deep: true },

@@ -7,6 +7,7 @@ use App\Enums\MeetingEditRequestStatus;
 use App\Enums\Permission;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Enums\UserRole;
 
 class MeetingPolicy
 {
@@ -164,6 +165,26 @@ class MeetingPolicy
     {
         return $this->view($user, $meeting)
             && ($user->isAdmin() || $meeting->approver_id === $user->id);
+    }
+
+    public function participateInCommunication(User $user, Meeting $meeting): bool
+    {
+        return $user->role !== UserRole::Reader && $this->view($user, $meeting);
+    }
+
+    public function participateInComment(User $user, Meeting $meeting): bool
+    {
+        return $user->role !== UserRole::Reader && $this->view($user, $meeting);
+    }
+
+    public function manageApprovers(User $user, Meeting $meeting): bool
+    {
+        return ! $meeting->isLocked()
+            && $this->view($user, $meeting)
+            && ($user->isAdmin()
+                || $meeting->created_by === $user->id
+                || $this->managesDivision($user, $meeting)
+                || $this->managesBranch($user, $meeting));
     }
 
     public function lock(User $user, Meeting $meeting): bool

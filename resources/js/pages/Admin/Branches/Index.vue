@@ -21,12 +21,14 @@ interface BranchRow {
     is_active: boolean;
     divisions_count: number;
     users_count: number;
+    head?: { id: number; name: string } | null;
 }
 
 const { t } = useI18n();
 
 const props = defineProps<{
     branches: BranchRow[];
+    heads: { id: number; name: string; branch_id: number | null }[];
     canManage: boolean;
 }>();
 
@@ -36,6 +38,7 @@ const editingId = ref<number | null>(null);
 const form = useForm({
     name: '',
     code: '',
+    head_id: '',
     address: '',
     is_active: true,
 });
@@ -60,6 +63,7 @@ function edit(branch: BranchRow) {
     editingId.value = branch.id;
     form.name = branch.name;
     form.code = branch.code ?? '';
+    form.head_id = branch.head ? String(branch.head.id) : '';
     form.address = branch.address ?? '';
     form.is_active = branch.is_active;
 }
@@ -103,6 +107,15 @@ function destroy(branch: BranchRow) {
                                 <p v-if="form.errors.code" class="text-xs font-medium text-destructive-strong">{{ form.errors.code }}</p>
                             </div>
                             <div class="space-y-1">
+                                <Label for="branch-head">{{ t('admin.branches.head') }}</Label>
+                                <Select id="branch-head" v-model="form.head_id">
+                                    <option value="">{{ t('admin.branches.noHead') }}</option>
+                                    <option v-for="head in props.heads" :key="head.id" :value="String(head.id)">{{ head.name }}</option>
+                                </Select>
+                                <p class="text-[11px] text-subtle-foreground">{{ t('admin.branches.headHint') }}</p>
+                                <p v-if="form.errors.head_id" class="text-xs font-medium text-destructive-strong">{{ form.errors.head_id }}</p>
+                            </div>
+                            <div class="space-y-1">
                                 <Label for="branch-address">{{ t('admin.branches.address') }}</Label>
                                 <Textarea id="branch-address" v-model="form.address" rows="2" />
                             </div>
@@ -128,6 +141,7 @@ function destroy(branch: BranchRow) {
                             <thead class="border-b border-border/60 text-left">
                                 <tr class="text-xs font-medium text-subtle-foreground">
                                     <th class="p-3">{{ t('admin.branches.colBranch') }}</th>
+                                    <th class="p-3">{{ t('admin.branches.colHead') }}</th>
                                     <th class="p-3">{{ t('admin.branches.colDivisions') }}</th>
                                     <th class="p-3">{{ t('admin.branches.colUsers') }}</th>
                                     <th class="p-3">{{ t('admin.branches.colStatus') }}</th>
@@ -140,6 +154,7 @@ function destroy(branch: BranchRow) {
                                         <p class="font-medium">{{ branch.name }}</p>
                                         <p class="text-xs text-muted-foreground">{{ branch.code || '—' }}</p>
                                     </td>
+                                    <td class="p-3 text-sm text-muted-foreground">{{ branch.head?.name ?? '—' }}</td>
                                     <td class="p-3">{{ branch.divisions_count }}</td>
                                     <td class="p-3">{{ branch.users_count }}</td>
                                     <td class="p-3">
@@ -171,6 +186,10 @@ function destroy(branch: BranchRow) {
                                     <Badge variant="outline">{{ branch.is_active ? t('common.active') : t('common.inactive') }}</Badge>
                                 </div>
                                 <div class="grid grid-cols-2 gap-2 text-xs">
+                                    <div>
+                                        <p class="text-muted-foreground">{{ t('admin.branches.colHead') }}</p>
+                                        <p class="mt-0.5 font-medium">{{ branch.head?.name ?? '—' }}</p>
+                                    </div>
                                     <div>
                                         <p class="text-muted-foreground">{{ t('admin.branches.colDivisions') }}</p>
                                         <p class="mt-0.5 font-medium">{{ branch.divisions_count }}</p>

@@ -48,7 +48,8 @@ const mainItems = computed(() => [
 ]);
 
 const adminItems = computed(() => [
-    { title: t('nav.branches'), url: route('admin.branches.index'), icon: MapPin },
+    { title: t('nav.branches'), url: route('admin.branches.index'), icon: Building2 },
+    { title: t('nav.locations'), url: route('admin.locations.index'), icon: MapPin },
     { title: t('nav.divisions'), url: route('admin.divisions.index'), icon: Building2 },
     { title: t('nav.people'), url: route('admin.users.index'), icon: Users },
     { title: t('nav.roles'), url: route('admin.roles.index'), icon: ShieldCheck },

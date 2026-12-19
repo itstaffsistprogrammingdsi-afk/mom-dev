@@ -10,6 +10,7 @@ use App\Enums\MeetingType;
 use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\Division;
+use App\Models\Location;
 use App\Models\Meeting;
 use App\Models\MeetingTemplate;
 use App\Models\MeetingVersion;
@@ -21,9 +22,14 @@ use App\Services\CollabAvailability;
 use App\Services\CollabTokenService;
 use App\Services\E2ePayloadValidator;
 use App\Services\Exports\TiptapHtmlRenderer;
+use App\Services\MeetingApprovalService;
+use App\Services\MeetingCommentService;
+use App\Services\MeetingContentAnchorService;
 use App\Services\MeetingContentParser;
+use App\Services\MeetingDispatchService;
 use App\Services\MeetingNumberGenerator;
 use App\Services\MeetingTagSynchronizer;
+use App\Services\MeetingTimelineService;
 use App\Services\MeetingVersionService;
 use App\Services\Notifications\MeetingRecipientResolver;
 use App\Services\TemplateContentFactory;
@@ -44,7 +50,7 @@ class MeetingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $filters = $request->only(['search', 'scope', 'division', 'topic', 'status', 'priority', 'type', 'document_type', 'from', 'to']);
+        $filters = $request->only(['search', 'scope', 'division', 'location_id', 'topic', 'status', 'priority', 'type', 'document_type', 'from', 'to']);
         $scope = in_array($filters['scope'] ?? null, ['all', 'involved', 'mine'], true) ? $filters['scope'] : 'all';
         $filters['scope'] = $scope;
 
@@ -56,10 +62,10 @@ class MeetingController extends Controller
                 ->filter(collect($filters)->except(['search', 'scope'])->all())
                 ->searchText($search)
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'location_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
-                ->with(['division:id,name', 'creator:id,name'])
+                ->with(['division:id,name', 'businessLocation:id,name,type', 'creator:id,name'])
                 ->orderByRaw("ts_rank(search_vector, websearch_to_tsquery('simple', ?)) DESC", [$search])
                 ->orderByDesc('scheduled_at')
                 ->paginate(12)
@@ -68,21 +74,22 @@ class MeetingController extends Controller
             $meetings = $base
                 ->filter(collect($filters)->except('scope')->all())
                 ->select([
-                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'created_by', 'notetaker_name',
+                    'id', 'title', 'document_type', 'meeting_type', 'division_id', 'location_id', 'created_by', 'notetaker_name',
                     'scheduled_at', 'status', 'confidentiality',
                 ])
-                ->with(['division:id,name', 'creator:id,name'])
+                ->with(['division:id,name', 'businessLocation:id,name,type', 'creator:id,name'])
                 ->orderByDesc('scheduled_at')
                 ->paginate(12)
                 ->withQueryString();
         }
 
-        $meetings->loadMissing(['division:id,name', 'creator:id,name']);
+        $meetings->loadMissing(['division:id,name', 'businessLocation:id,name,type', 'creator:id,name']);
 
         return Inertia::render('Meetings/Index', [
             'meetings' => $meetings,
             'filters' => $filters,
             'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'locations' => $this->activeLocations(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'documentTypes' => collect(DocumentType::cases())->map(fn (DocumentType $type) => [
                 'value' => $type->value,
@@ -110,6 +117,7 @@ class MeetingController extends Controller
         return Inertia::render('Meetings/Create', [
             'templates' => $templates,
             'divisions' => $this->availableDivisions($request->user()),
+            'locations' => $this->activeLocations(),
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id', 'job_title', 'role']),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'defaultContent' => $contentFactory->default(DocumentType::Meeting),
@@ -139,8 +147,9 @@ class MeetingController extends Controller
             'nomor_notulensi' => ['nullable', 'string', 'max:255'],
             'editor_mode' => ['nullable', Rule::in(['docs', 'sheet'])],
             'meeting_type' => ['required', Rule::enum(MeetingType::class)],
-            'meeting_template_id' => ['nullable', 'exists:meeting_templates,id'],
+            'meeting_template_id' => ['nullable', Rule::exists('meeting_templates', 'id')->whereNull('deleted_at')],
             'division_id' => ['nullable', 'exists:divisions,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
             'scheduled_at' => ['nullable', 'date'],
             'location' => ['nullable', 'string', 'max:255'],
@@ -252,6 +261,8 @@ class MeetingController extends Controller
 
         $meeting->load([
             'division:id,name',
+            'businessLocation:id,name,type,address,city,branch_id',
+            'businessLocation.branch:id,name,code',
             'creator:id,name',
             'approvedBy:id,name',
             'approver:id,name',
@@ -262,7 +273,7 @@ class MeetingController extends Controller
             'actionItems.pic:id,name,job_title,role',
             'actionItems.division:id,name',
             'actionItems.feedback.user:id,name,job_title,role',
-            'summaries' => fn ($query) => $query->latest('version')->limit(5),
+            'summaries' => fn ($query) => $query->with('editor:id,name')->latest('version')->limit(5),
             'attachments',
             'versions' => fn ($query) => $query
                 ->select(['id', 'meeting_id', 'version', 'reason', 'created_at'])
@@ -271,8 +282,33 @@ class MeetingController extends Controller
             'signatures',
         ]);
 
+        if (! $meeting->isE2eEncrypted()) {
+            app(MeetingContentAnchorService::class)->ensureMeeting($meeting);
+        }
+
+        $commentPayload = $meeting->isE2eEncrypted()
+            ? ['threads' => [], 'counts' => []]
+            : app(MeetingCommentService::class)->payload($meeting);
+
         $signatures = $this->signaturePayload($meeting);
         $meeting->makeHidden('signatures');
+
+        $approvalSummary = app(MeetingApprovalService::class)->summary($meeting, $user);
+        $timeline = app(MeetingTimelineService::class)->payload($meeting);
+        $dispatchService = app(MeetingDispatchService::class);
+        $communications = $dispatchService->threadsFor($meeting, $user);
+        $branchHead = $dispatchService->branchHeadPayload($meeting);
+        $communicationMembers = app(\App\Services\MeetingDocumentMemberResolver::class)
+            ->resolve($meeting, null)
+            ->map(fn (User $member) => [
+                'id' => $member->id,
+                'name' => $member->name,
+                'email' => $member->email,
+                'job_title' => $member->job_title,
+                'role' => $member->role?->value,
+            ])
+            ->values()
+            ->all();
 
         $meeting->actionItems->each(function (ActionItem $item) use ($user) {
             if (! $item->isContentVisibleTo($user)) {
@@ -295,11 +331,21 @@ class MeetingController extends Controller
             'contentHtml' => $meeting->isE2eEncrypted() ? '' : $renderer->render($meeting->content),
             'encryption' => $meeting->e2eEncryptionPayload(),
             'signatures' => $signatures,
-            'approverName' => $meeting->approver?->name
+            'approvals' => $approvalSummary,
+            'timeline' => $timeline,
+            'communications' => $communications,
+            'communicationMembers' => $communicationMembers,
+            'branchHead' => $branchHead,
+            'comments' => $commentPayload,
+            'approverName' => $approvalSummary['approvers'][0]['name']
+                ?? $meeting->approver?->name
                 ?? $meeting->approvedBy?->name
                 ?? config('app.default_approver_name'),
             'can' => [
                 'update' => $canManage,
+                'manageApprovers' => $user->can('manageApprovers', $meeting),
+                'participateCommunication' => $user->can('participateInCommunication', $meeting),
+                'participateComment' => $user->can('participateInComment', $meeting),
                 'finalize' => $user->can('finalize', $meeting),
                 'generateAi' => $canManage
                     && $user->hasPermission(Permission::MeetingsAi->value)
@@ -321,6 +367,7 @@ class MeetingController extends Controller
             'editRequests' => $editRequests,
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'job_title', 'role']),
             'divisions' => $this->availableDivisions($user),
+            'locations' => $this->activeLocations(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -329,7 +376,11 @@ class MeetingController extends Controller
     {
         $this->authorize('update', $meeting);
 
-        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
+        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'businessLocation:id,name,type,address,city,branch_id', 'businessLocation.branch:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
+
+        if (! $meeting->isE2eEncrypted()) {
+            app(MeetingContentAnchorService::class)->ensureMeeting($meeting);
+        }
 
         $signatures = $this->signaturePayload($meeting);
         $meeting->makeHidden('signatures');
@@ -347,6 +398,7 @@ class MeetingController extends Controller
             ],
             'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
             'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
+            'locations' => $this->activeLocations(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'collab' => $collabAvailable ? [
                 'url' => config('collab.url'),
@@ -376,11 +428,13 @@ class MeetingController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'nomor_notulensi' => ['sometimes', 'nullable', 'string', 'max:255'],
             'editor_mode' => ['sometimes', Rule::in(['docs', 'sheet'])],
+            'location_id' => ['sometimes', 'nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
             'priority' => ['sometimes', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
+            'content_revision' => ['sometimes', 'nullable', 'integer'],
         ]);
 
         $notetakerName = array_key_exists('notetaker_name', $validated)
@@ -405,6 +459,28 @@ class MeetingController extends Controller
             $contentText = $parser->parse($content)['text'];
         }
 
+        $clientRevision = $request->has('content_revision') && $request->input('content_revision') !== null
+            ? (int) $request->input('content_revision')
+            : null;
+
+        if ($clientRevision !== null && $clientRevision !== (int) $meeting->content_revision && $content != $meeting->content) {
+            $editor = $meeting->presences()
+                ->with('user:id,name')
+                ->where('status', 'editing')
+                ->where('user_id', '!=', $request->user()->id)
+                ->where('last_seen_at', '>=', now()->subSeconds(45))
+                ->latest('last_seen_at')
+                ->first();
+
+            return response()->json([
+                'message' => 'Dokumen telah diubah oleh pengguna lain. Muat versi terbaru atau simpan sebagai salinan.',
+                'conflict' => true,
+                'current_revision' => (int) $meeting->content_revision,
+                'current_updated_at' => $meeting->content_updated_at?->toIso8601String(),
+                'editor' => $editor?->user ? ['id' => $editor->user->id, 'name' => $editor->user->name] : null,
+            ], 409);
+        }
+
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? $meeting->nomor_notulensi));
 
         if ($nomor === '') {
@@ -420,16 +496,20 @@ class MeetingController extends Controller
             $confidentiality['changed'] = false;
         }
 
+        $nextRevision = ((int) $meeting->content_revision) + 1;
+
         $meeting->update([
             'title' => $validated['title'] ?? $meeting->title,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
+            'location_id' => array_key_exists('location_id', $validated) ? $validated['location_id'] : $meeting->location_id,
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
             'notetaker_name' => $notetakerName,
             'confidentiality' => $confidentiality['value'],
             'priority' => $validated['priority'] ?? $meeting->priority,
             'content' => $content,
             'content_text' => $contentText,
+            'content_revision' => $nextRevision,
             'content_updated_at' => now(),
         ]);
 
@@ -449,6 +529,7 @@ class MeetingController extends Controller
 
         return response()->json([
             'saved_at' => now()->toIso8601String(),
+            'content_revision' => $nextRevision,
         ]);
     }
 
@@ -467,11 +548,13 @@ class MeetingController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'nomor_notulensi' => ['nullable', 'string', 'max:255'],
             'editor_mode' => ['nullable', Rule::in(['docs', 'sheet'])],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
             'priority' => ['nullable', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
+            'content_revision' => ['nullable', 'integer'],
         ]);
 
         $notetakerName = array_key_exists('notetaker_name', $validated)
@@ -496,6 +579,15 @@ class MeetingController extends Controller
             $contentText = $parser->parse($content)['text'];
         }
 
+        if (array_key_exists('content_revision', $validated)
+            && $validated['content_revision'] !== null
+            && (int) $validated['content_revision'] !== (int) $meeting->content_revision
+            && $content != $meeting->content) {
+            throw ValidationException::withMessages([
+                'content_revision' => 'Dokumen telah diubah oleh pengguna lain. Muat ulang halaman sebelum menyimpan.',
+            ]);
+        }
+
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
             ?: $meeting->nomor_notulensi
             ?: app(MeetingNumberGenerator::class)->generate($meeting->division, $meeting->scheduled_at);
@@ -508,14 +600,17 @@ class MeetingController extends Controller
             ]);
         }
 
+        $nextRevision = ((int) $meeting->content_revision) + 1;
+
         $meeting->update([
-            ...collect($validated)->except(['notetaker_name', 'content'])->all(),
+            ...collect($validated)->except(['notetaker_name', 'content', 'content_revision'])->all(),
             'notetaker_name' => $notetakerName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'confidentiality' => $confidentiality['value'],
             'content' => $content,
             'content_text' => $contentText,
+            'content_revision' => $nextRevision,
             'content_updated_at' => now(),
         ]);
 
@@ -585,6 +680,8 @@ class MeetingController extends Controller
         AuditLogger $audit,
         MeetingVersionService $versions,
         MeetingRecipientResolver $recipients,
+        MeetingApprovalService $approvalService,
+        MeetingTimelineService $timeline,
     ): RedirectResponse {
         $this->authorize('finalize', $meeting);
 
@@ -596,6 +693,9 @@ class MeetingController extends Controller
 
         $validated = $request->validate([
             'approver_id' => ['nullable', 'integer', 'exists:users,id'],
+            'approval_mode' => ['nullable', Rule::in(['parallel', 'sequential'])],
+            'approvers' => ['nullable', 'array', 'max:20'],
+            'approvers.*.user_id' => ['required', 'integer', 'distinct', 'exists:users,id'],
         ]);
 
         $approverId = $validated['approver_id'] ?? null;
@@ -632,17 +732,53 @@ class MeetingController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($request, $meeting, $audit, $versions, $approverId) {
+        DB::transaction(function () use ($request, $meeting, $audit, $versions, $approverId, $approvalService, $timeline, $validated) {
+            $resolvedApproverId = $approverId;
+
+            if (! empty($validated['approvers'] ?? [])) {
+                $created = $approvalService->syncApprovers(
+                    $meeting,
+                    $request->user(),
+                    $validated['approvers'],
+                    $validated['approval_mode'] ?? 'parallel',
+                );
+                $resolvedApproverId = $created->first()?->user_id;
+            } elseif ($approverId) {
+                if ($meeting->approvals()->doesntExist()) {
+                    $created = $approvalService->syncApprovers(
+                        $meeting,
+                        $request->user(),
+                        [['user_id' => $approverId]],
+                        'parallel',
+                        'approver_id',
+                    );
+                    $resolvedApproverId = $created->first()?->user_id;
+                } else {
+                    $resolvedApproverId = $meeting->approvals()->orderBy('stage')->orderBy('id')->value('user_id') ?? $approverId;
+                }
+            } elseif ($meeting->approvals()->exists()) {
+                $resolvedApproverId = $meeting->approvals()->orderBy('stage')->orderBy('id')->value('user_id');
+            }
+
             $meeting->update([
                 'status' => 'final',
                 'finalized_at' => now(),
                 'approved_by' => $request->user()->id,
-                'approver_id' => $approverId,
+                'approver_id' => $resolvedApproverId,
             ]);
 
             $versions->snapshot($meeting, 'finalized', $request->user()->id);
 
             $audit->log('meeting.finalized', $meeting, 'Memfinalkan notulen', meetingId: $meeting->id);
+
+            $timeline->log(
+                $meeting,
+                'meeting.finalized',
+                $request->user(),
+                $meeting,
+                'Dokumen difinalkan.',
+                ['approver_id' => $resolvedApproverId],
+            );
         });
 
         $meeting->refresh()->loadMissing('actionItems');
@@ -717,6 +853,7 @@ class MeetingController extends Controller
         $meeting->update([
             'content' => $version->content,
             'content_text' => $contentText,
+            'content_revision' => ((int) $meeting->content_revision) + 1,
             'content_updated_at' => now(),
         ]);
 
@@ -748,6 +885,15 @@ class MeetingController extends Controller
                 }),
             default => $query,
         };
+    }
+
+    private function activeLocations(): Collection
+    {
+        return Location::query()
+            ->where('is_active', true)
+            ->with('branch:id,name,code')
+            ->orderBy('name')
+            ->get(['id', 'name', 'type', 'branch_id', 'address', 'city']);
     }
 
     /**

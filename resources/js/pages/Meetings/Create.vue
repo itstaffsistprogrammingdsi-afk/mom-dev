@@ -13,11 +13,11 @@ import { createEncryption, encryptContent, isCryptoAvailable } from '@/lib/e2e';
 import { clearPendingDek, setDek, setPendingDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
 import { sanitizeE2eContent } from '@/lib/tiptap';
-import { type BreadcrumbItem, type Division, type E2eDraft, type SharedData, type User } from '@/types';
+import { type BreadcrumbItem, type Division, type E2eDraft, type Location, type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { CalendarDays, ChevronDown, FileText, Link2, MapPin, PanelRightClose, PanelRightOpen, Search, ShieldCheck, UserRound, Users, X } from 'lucide-vue-next';
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { CalendarDays, ChevronDown, FileText, Link2, MapPin, PanelRightClose, PanelRightOpen, Search, ShieldCheck, Sparkles, UserRound, Users, X } from 'lucide-vue-next';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const MeetingEditor = defineAsyncComponent(() => import('@/components/MeetingEditor.vue'));
@@ -33,11 +33,19 @@ interface Template {
     description: string | null;
     sections: string[] | null;
     content: JSONContent | null;
+    division_ids?: number[];
+    divisions?: { id: number; name: string }[];
+}
+
+interface SuggestedTemplate extends Template {
+    score: number;
+    reasons: string[];
 }
 
 const props = defineProps<{
     templates: Template[];
     divisions: Division[];
+    locations: Location[];
     users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null; job_title?: string | null; role?: string })[];
     topics: { id: number; name: string }[];
     defaultContent: JSONContent;
@@ -61,6 +69,7 @@ interface CreateForm {
     meeting_type: string;
     meeting_template_id: string;
     division_id: string;
+    location_id: string;
     notetaker_name: string;
     scheduled_at: string;
     location: string;
@@ -80,6 +89,7 @@ const form = useForm<CreateForm>({
     meeting_type: 'division',
     meeting_template_id: '',
     division_id: '',
+    location_id: '',
     notetaker_name: props.creatorName,
     scheduled_at: localNow,
     location: '',
@@ -98,6 +108,107 @@ const encrypting = ref(false);
 const cryptoAvailable = isCryptoAvailable();
 
 const selectedTemplate = computed(() => props.templates.find((template) => String(template.id) === String(form.meeting_template_id)));
+
+const templateSuggestions = ref<SuggestedTemplate[]>([]);
+const suggestionQuery = ref('');
+const suggestionLoading = ref(false);
+const suggestionError = ref('');
+const suggestionsDismissed = ref(false);
+let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
+let suggestionRequestId = 0;
+
+async function fetchTemplateSuggestions(manual = false): Promise<void> {
+    if (suggestionsDismissed.value || selectedTemplate.value) {
+        return;
+    }
+
+    const requestId = ++suggestionRequestId;
+    suggestionLoading.value = true;
+    suggestionError.value = '';
+
+    try {
+        const params = new URLSearchParams();
+
+        if (form.title.trim() !== '') {
+            params.set('title', form.title.trim());
+        }
+
+        if (form.meeting_type) {
+            params.set('meeting_type', form.meeting_type);
+        }
+
+        if (form.division_id) {
+            params.set('division_id', form.division_id);
+        }
+
+        if (manual && suggestionQuery.value.trim() !== '') {
+            params.set('q', suggestionQuery.value.trim());
+        }
+
+        const response = await fetch(`${route('meetings.templates.suggest')}?${params.toString()}`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+
+        if (!response.ok) {
+            throw new Error('request failed');
+        }
+
+        const data = (await response.json()) as { templates?: SuggestedTemplate[] };
+
+        if (requestId === suggestionRequestId) {
+            templateSuggestions.value = data.templates ?? [];
+        }
+    } catch {
+        if (requestId === suggestionRequestId) {
+            suggestionError.value = t('meetings.create.suggestError');
+            templateSuggestions.value = [];
+        }
+    } finally {
+        if (requestId === suggestionRequestId) {
+            suggestionLoading.value = false;
+        }
+    }
+}
+
+function scheduleSuggestionFetch(delay = 350): void {
+    if (suggestionsDismissed.value || selectedTemplate.value) {
+        return;
+    }
+
+    if (suggestionTimer) {
+        clearTimeout(suggestionTimer);
+    }
+
+    suggestionTimer = setTimeout(() => void fetchTemplateSuggestions(suggestionQuery.value.trim() !== ''), delay);
+}
+
+function dismissSuggestions(): void {
+    suggestionsDismissed.value = true;
+    templateSuggestions.value = [];
+
+    if (suggestionTimer) {
+        clearTimeout(suggestionTimer);
+    }
+}
+
+function useSuggestedTemplate(template: SuggestedTemplate): void {
+    form.meeting_template_id = String(template.id);
+    form.content = (template.content ?? props.defaultContent) as JSONContent;
+
+    if (template.meeting_type) {
+        form.meeting_type = template.meeting_type;
+    }
+
+    dismissSuggestions();
+}
+
+function suggestionReasonLabel(reason: string): string {
+    const key = `meetings.create.suggestReasons.${reason}`;
+    const translated = t(key);
+
+    return translated === key ? reason : translated;
+}
+
 const participantCount = computed(() => form.participant_ids.length);
 const isMeetingDocument = computed(() => !selectedTemplate.value || selectedTemplate.value.document_type === 'meeting');
 
@@ -121,6 +232,7 @@ watch(
     () => [
         form.errors.scheduled_at,
         form.errors.division_id,
+        form.errors.location_id,
         form.errors.notetaker_name,
         form.errors.location,
         form.errors.meeting_link,
@@ -261,7 +373,8 @@ function toggleParticipant(id: number, checked: boolean) {
 
 function removeParticipant(id: number) {
     form.participant_ids = form.participant_ids.filter((participantId) => participantId !== id);
-    const { [id]: _removed, ...rest } = form.participant_attendance;
+    const rest = { ...form.participant_attendance };
+    delete rest[id];
     form.participant_attendance = rest;
 }
 
@@ -374,6 +487,36 @@ watch(
         participantQuery.value = '';
     },
 );
+
+watch(
+    () => [form.title, form.meeting_type, form.division_id, form.meeting_template_id],
+    () => {
+        if (!form.meeting_template_id) {
+            suggestionsDismissed.value = false;
+        }
+
+        if (!selectedTemplate.value) {
+            scheduleSuggestionFetch();
+        }
+    },
+);
+
+watch(
+    () => suggestionQuery.value,
+    () => {
+        scheduleSuggestionFetch(300);
+    },
+);
+
+onMounted(() => {
+    scheduleSuggestionFetch(150);
+});
+
+onBeforeUnmount(() => {
+    if (suggestionTimer) {
+        clearTimeout(suggestionTimer);
+    }
+});
 </script>
 
 <template>
@@ -481,6 +624,79 @@ watch(
                                         {{ section }}
                                     </span>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div
+                            v-if="!selectedTemplate && !suggestionsDismissed"
+                            class="mt-5 rounded-xl border border-primary/20 bg-accent/40 p-4"
+                        >
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="flex gap-3">
+                                    <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-card text-primary ring-1 ring-border">
+                                        <Sparkles class="size-4" aria-hidden="true" />
+                                    </span>
+                                    <div>
+                                        <p class="text-sm font-semibold">{{ t('meetings.create.suggestTitle') }}</p>
+                                        <p class="mt-0.5 text-xs leading-5 text-muted-foreground">{{ t('meetings.create.suggestHint') }}</p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="rounded-md p-1 text-muted-foreground transition-colors hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    :aria-label="t('meetings.create.suggestDismiss')"
+                                    @click="dismissSuggestions"
+                                >
+                                    <X class="size-4" aria-hidden="true" />
+                                </button>
+                            </div>
+
+                            <div class="relative mt-3">
+                                <label for="template-suggestion-search" class="sr-only">{{ t('meetings.create.suggestSearch') }}</label>
+                                <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    id="template-suggestion-search"
+                                    v-model="suggestionQuery"
+                                    class="bg-card pl-9"
+                                    :placeholder="t('meetings.create.suggestSearchPlaceholder')"
+                                    autocomplete="off"
+                                />
+                            </div>
+
+                            <p v-if="suggestionLoading" class="mt-3 text-xs text-muted-foreground">{{ t('meetings.create.suggestLoading') }}</p>
+                            <p v-else-if="suggestionError" class="mt-3 text-xs font-medium text-destructive-strong">{{ suggestionError }}</p>
+                            <p v-else-if="templateSuggestions.length === 0" class="mt-3 text-xs text-muted-foreground">{{ t('meetings.create.suggestEmpty') }}</p>
+                            <div v-else class="mt-3 grid gap-2 sm:grid-cols-2">
+                                <article
+                                    v-for="template in templateSuggestions"
+                                    :key="template.id"
+                                    class="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-3"
+                                >
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <p class="truncate text-sm font-semibold">{{ template.name }}</p>
+                                            <span
+                                                class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                                                :class="documentTypeClasses[template.document_type]"
+                                            >
+                                                {{ documentTypeLabels[template.document_type] ?? template.document_type }}
+                                            </span>
+                                        </div>
+                                        <p class="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{{ template.description ?? t('meetings.create.templateReady') }}</p>
+                                        <div v-if="template.reasons.length" class="mt-2 flex flex-wrap gap-1">
+                                            <span
+                                                v-for="reason in template.reasons"
+                                                :key="reason"
+                                                class="rounded-full bg-accent px-2 py-0.5 text-[10px] font-medium text-accent-foreground"
+                                            >
+                                                {{ suggestionReasonLabel(reason) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <Button type="button" size="sm" variant="outline" class="self-start" @click="useSuggestedTemplate(template)">
+                                        {{ t('meetings.create.suggestUse') }}
+                                    </Button>
+                                </article>
                             </div>
                         </div>
                     </section>
@@ -592,6 +808,21 @@ watch(
                             </div>
 
                             <template v-if="isMeetingDocument">
+                                <div class="space-y-1.5 sm:col-span-2">
+                                    <Label for="location_id" class="flex items-center gap-2">
+                                        <MapPin class="size-4 text-muted-foreground" />
+                                        {{ t('meetings.create.businessLocation') }}
+                                    </Label>
+                                    <Select id="location_id" v-model="form.location_id">
+                                        <option value="">{{ t('meetings.create.noBusinessLocation') }}</option>
+                                        <option v-for="location in props.locations" :key="location.id" :value="String(location.id)">
+                                            {{ location.name }} — {{ t(`meetings.create.businessLocationTypes.${location.type}`) }}{{ location.branch ? ` (${location.branch.name})` : '' }}
+                                        </option>
+                                    </Select>
+                                    <p class="text-xs text-muted-foreground">{{ t('meetings.create.businessLocationHint') }}</p>
+                                    <p v-if="form.errors.location_id" class="text-xs font-medium text-destructive">{{ form.errors.location_id }}</p>
+                                </div>
+
                                 <div class="space-y-1.5">
                                     <Label for="location" class="flex items-center gap-2">
                                         <MapPin class="size-4 text-muted-foreground" />

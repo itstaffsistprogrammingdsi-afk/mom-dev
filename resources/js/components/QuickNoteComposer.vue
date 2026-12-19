@@ -10,6 +10,7 @@ import { getInitials } from '@/composables/useInitials';
 import { confidentialityLabels } from '@/lib/labels';
 import { extractPersonMentions } from '@/lib/mentions';
 import { countImages } from '@/lib/tiptap';
+import { saveFileToDevice } from '@/mobile/native';
 import type { Division, QuickNote } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
@@ -75,14 +76,19 @@ function applyPhotoFile(file: File) {
     editorRef.value?.insertPhoto(url);
 }
 
-function onPhotoSelected(event: Event) {
+function onPhotoSelected(event: Event, saveCopy = false) {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
 
     for (const file of files) {
+        if (saveCopy) {
+            void saveFileToDevice(file);
+        }
+
         applyPhotoFile(file);
     }
 
+    input.value = '';
     editorRef.value?.focusEditor();
 }
 
@@ -173,7 +179,9 @@ async function capturePhoto() {
     }
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    applyPhotoFile(new File([blob], `kamera-${stamp}.jpg`, { type: 'image/jpeg' }));
+    const file = new File([blob], `kamera-${stamp}.jpg`, { type: 'image/jpeg' });
+    void saveFileToDevice(file);
+    applyPhotoFile(file);
     closeCamera();
 
     setTimeout(() => editorRef.value?.focusEditor(), 80);
@@ -289,7 +297,7 @@ function submit() {
                             capture="environment"
                             class="sr-only"
                             :aria-label="t('quickNotes.composer.cameraInputAria')"
-                            @change="onPhotoSelected"
+                            @change="onPhotoSelected($event, true)"
                         />
                         <input
                             ref="galleryInput"
@@ -298,7 +306,7 @@ function submit() {
                             multiple
                             class="sr-only"
                             :aria-label="t('quickNotes.composer.galleryInputAria')"
-                            @change="onPhotoSelected"
+                            @change="onPhotoSelected($event, false)"
                         />
 
                         <div

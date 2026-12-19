@@ -17,6 +17,7 @@ class MeetingParticipant extends Model
         'name',
         'email',
         'attendance',
+        'source',
         'is_external',
     ];
 

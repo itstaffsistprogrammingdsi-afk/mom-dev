@@ -40,6 +40,7 @@ class Meeting extends Model
         'meeting_type',
         'meeting_template_id',
         'division_id',
+        'location_id',
         'created_by',
         'notetaker_name',
         'scheduled_at',
@@ -58,6 +59,7 @@ class Meeting extends Model
         'content_updated_at',
         'status',
         'version',
+        'content_revision',
         'confidentiality',
         'priority',
         'share_password_hash',
@@ -115,12 +117,17 @@ class Meeting extends Model
 
     public function template(): BelongsTo
     {
-        return $this->belongsTo(MeetingTemplate::class, 'meeting_template_id');
+        return $this->belongsTo(MeetingTemplate::class, 'meeting_template_id')->withTrashed();
     }
 
     public function division(): BelongsTo
     {
         return $this->belongsTo(Division::class);
+    }
+
+    public function businessLocation(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'location_id');
     }
 
     public function creator(): BelongsTo
@@ -213,6 +220,36 @@ class Meeting extends Model
         return $this->hasMany(MeetingSignature::class);
     }
 
+    public function approvals(): HasMany
+    {
+        return $this->hasMany(MeetingApproval::class);
+    }
+
+    public function timelineEvents(): HasMany
+    {
+        return $this->hasMany(MeetingTimelineEvent::class);
+    }
+
+    public function memberExclusions(): HasMany
+    {
+        return $this->hasMany(MeetingMemberExclusion::class);
+    }
+
+    public function dispatches(): HasMany
+    {
+        return $this->hasMany(MeetingDispatch::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(MeetingComment::class);
+    }
+
+    public function presences(): HasMany
+    {
+        return $this->hasMany(MeetingPresence::class);
+    }
+
     public function isFinal(): bool
     {
         return $this->status === MeetingStatus::Final;
@@ -255,8 +292,10 @@ class Meeting extends Model
             return $query->where(function (Builder $query) use ($user) {
                 $query->where($query->qualifyColumn('confidentiality'), '!=', Confidentiality::Secret->value)
                     ->orWhere($query->qualifyColumn('created_by'), $user->id)
+                    ->orWhere($query->qualifyColumn('approver_id'), $user->id)
                     ->orWhereHas('participants', fn (Builder $q) => $q->where('user_id', $user->id))
                     ->orWhereHas('admins', fn (Builder $q) => $q->where('user_id', $user->id))
+                    ->orWhereHas('approvals', fn (Builder $q) => $q->where('user_id', $user->id))
                     ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
                         ->from('meeting_access')
                         ->whereColumn('meeting_access.meeting_id', $query->qualifyColumn('id'))
@@ -267,8 +306,10 @@ class Meeting extends Model
         return $query->where(function (Builder $query) use ($user) {
             $query->where($query->qualifyColumn('confidentiality'), Confidentiality::Open->value)
                 ->orWhere($query->qualifyColumn('created_by'), $user->id)
+                ->orWhere($query->qualifyColumn('approver_id'), $user->id)
                 ->orWhereHas('participants', fn (Builder $q) => $q->where('user_id', $user->id))
                 ->orWhereHas('admins', fn (Builder $q) => $q->where('user_id', $user->id))
+                ->orWhereHas('approvals', fn (Builder $q) => $q->where('user_id', $user->id))
                 ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
                     ->from('meeting_access')
                     ->whereColumn('meeting_access.meeting_id', $query->qualifyColumn('id'))
@@ -344,6 +385,7 @@ class Meeting extends Model
                 });
             })
             ->when($filters['division'] ?? null, fn (Builder $q, $division) => $q->where('division_id', $division))
+            ->when($filters['location_id'] ?? null, fn (Builder $q, $location) => $q->where('location_id', $location))
             ->when($filters['topic'] ?? null, fn (Builder $q, $topic) => $q->whereHas(
                 'tags',
                 fn (Builder $tag) => $tag->where('type', 'topic')->where('target_id', $topic)

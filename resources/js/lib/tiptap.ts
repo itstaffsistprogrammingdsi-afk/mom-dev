@@ -33,6 +33,55 @@ export function sanitizeTipTapContent(content: unknown): JSONContent {
     return (cleaned ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent;
 }
 
+export function newBlockId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+
+    return `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Ensure block nodes have a stable id so per-point comments keep their anchor.
+ */
+export function ensureBlockIds(content: unknown): JSONContent {
+    if (!content || typeof content !== 'object') {
+        return { type: 'doc', content: [{ type: 'paragraph' }] } as JSONContent;
+    }
+
+    const clone = JSON.parse(JSON.stringify(content)) as TipTapNode;
+
+    const walk = (node: TipTapNode, insideTable: boolean): void => {
+        const type = node.type;
+        const isTable = type === 'table';
+        const isRow = type === 'tableRow';
+        const needsId = isRow || (!insideTable && (type === 'paragraph' || type === 'heading'));
+
+        if (needsId) {
+            const attrs = node.attrs && typeof node.attrs === 'object' ? (node.attrs as Record<string, unknown>) : {};
+            const existing = attrs.blockId;
+
+            if (typeof existing !== 'string' || existing.length < 6) {
+                attrs.blockId = newBlockId();
+            }
+
+            node.attrs = attrs;
+        }
+
+        if (Array.isArray(node.content)) {
+            for (const child of node.content) {
+                if (child && typeof child === 'object') {
+                    walk(child, insideTable || isTable);
+                }
+            }
+        }
+    };
+
+    walk(clone, false);
+
+    return clone as JSONContent;
+}
+
 export function contentHasImage(content: unknown): boolean {
     if (!content || typeof content !== 'object') {
         return false;

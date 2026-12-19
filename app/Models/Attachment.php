@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AttachmentCategory;
 use App\Enums\AttachmentKind;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,18 +16,23 @@ class Attachment extends Model
         'meeting_id',
         'uploaded_by',
         'kind',
+        'category',
         'disk',
         'path',
         'url',
         'original_name',
         'mime_type',
         'size',
+        'checksum',
+        'metadata',
     ];
 
     protected function casts(): array
     {
         return [
             'kind' => AttachmentKind::class,
+            'category' => AttachmentCategory::class,
+            'metadata' => 'array',
         ];
     }
 

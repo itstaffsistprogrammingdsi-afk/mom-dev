@@ -65,19 +65,21 @@ Buat `android/keystore.properties` (gitignored) dan konfigurasi signing di `andr
 - Share sheet: tombol **Bagikan** pada detail dokumen memakai share native di APK.
 - Status bar mengikuti tema terang/gelap.
 - Splash screen dari Capacitor.
+- MediaStore: plugin native `MediaStoreSaver` menyimpan lampiran yang diunduh ke folder `Download/Meet-Go`, `Pictures/Meet-Go`, atau `Music/Meet-Go` (API 29+ memakai scoped storage; API 24–28 memakai `MediaScannerConnection` dengan izin `WRITE_EXTERNAL_STORAGE` max SDK 28). Foto yang diambil lewat kamera Quick Note/form lampiran dan rekaman audio yang dipilih lewat tombol **Rekam audio** disalin ke galeri/MediaStore. Uji di perangkat Android 8/10/13/15.
 
-## Push notification (belum aktif)
+## Push notification (scaffolding aktif, menunggu kredensial Firebase)
 
-Belum ada project Firebase / `google-services.json` / service account di environment ini. Karena itu plugin FCM tidak dipasang dan push belum dapat diverifikasi.
+Plugin `@capacitor/push-notifications` sudah terpasang, endpoint pendaftaran perangkat `POST /perangkat` dan penghapusan `DELETE /perangkat/{deviceToken}` sudah tersedia, serta backend memiliki channel FCM HTTP v1 (`PUSH_DRIVER=fcm` dengan `FIREBASE_*`). Namun repo belum memiliki project Firebase / `google-services.json` / service account, sehingga pengiriman push end-to-end belum dapat diverifikasi.
 
-Langkah saat kredensial tersedia:
+Selama `PUSH_DRIVER=null` (default) atau `FIREBASE_PROJECT_ID` kosong, halaman tidak memuat meta `push-enabled` dan APK tidak memanggil Firebase sehingga aman tanpa konfigurasi.
+
+Langkah aktivasi saat kredensial tersedia:
 
 1. Buat Firebase project dan Android app `id.mom.notulensi`.
 2. Unduh `google-services.json` ke `android/app/`.
-3. Tambahkan `@capacitor/push-notifications`.
-4. Tambahkan endpoint device token (`/api/v1/devices`) dengan autentikasi dan rate limit.
-5. Kirim FCM HTTP v1 dari backend untuk mention/tenggat; deep link ke `/notulen/{id}`.
-6. Uji pada perangkat Android 13+ (izin `POST_NOTIFICATIONS`).
+3. Isi `.env` server: `PUSH_DRIVER=fcm`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (atau `FIREBASE_CREDENTIALS_PATH`).
+4. Rebuild APK dengan `CAPACITOR_SERVER_URL` HTTPS produksi.
+5. Uji pada perangkat Android 13+ (izin `POST_NOTIFICATIONS`), termasuk notifikasi approval dan tanda tangan dokumen serta deep link ke `/notulen/{id}#approval` atau `#timeline`.
 
 ## Keamanan
 

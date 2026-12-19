@@ -112,7 +112,22 @@ class PageSmokeTest extends TestCase
 
         $response->assertRedirect(route('meetings.show', $meeting));
         $this->assertSame(3, $meeting->tags()->count());
-        $this->assertSame(1, $meeting->participants()->count());
+
+        $expectedParticipants = \App\Models\User::query()
+            ->where('division_id', $division->id)
+            ->where('is_active', true)
+            ->count();
+
+        $this->assertSame($expectedParticipants, $meeting->participants()->count());
+        $this->assertDatabaseHas('meeting_participants', [
+            'meeting_id' => $meeting->id,
+            'user_id' => $manager->id,
+            'source' => 'manual',
+        ]);
+        $this->assertSame(
+            $expectedParticipants - 1,
+            $meeting->participants()->where('source', 'division_mention')->count(),
+        );
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'meeting.created',
             'meeting_id' => $meeting->id,

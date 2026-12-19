@@ -61,6 +61,10 @@ class AiSummaryService
 
             $summary->update([
                 'content' => $content,
+                'original_content' => $content,
+                'is_manually_edited' => false,
+                'edited_by' => null,
+                'edited_at' => null,
                 'sources' => [['meeting_id' => $meeting->id, 'title' => $meeting->title, 'url' => route('meetings.show', $meeting->id)]],
                 'usage' => [
                     'content_hash' => $contentHash,
@@ -74,6 +78,13 @@ class AiSummaryService
                 'generation_status' => 'completed',
                 'error_message' => null,
                 'completed_at' => now(),
+            ]);
+
+            $summary->revisions()->create([
+                'version' => ((int) $summary->revisions()->max('version')) + 1,
+                'content' => $content,
+                'source' => 'ai',
+                'edited_by' => null,
             ]);
 
             if (config('ai.auto_apply', true) && $meeting->status === MeetingStatus::Draft) {

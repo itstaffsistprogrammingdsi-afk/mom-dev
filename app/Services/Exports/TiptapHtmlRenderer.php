@@ -39,7 +39,7 @@ class TiptapHtmlRenderer
             'blockquote' => '<blockquote>'.$content.'</blockquote>',
             'codeBlock' => '<pre><code>'.e($this->plainText($node)).'</code></pre>',
             'table' => $this->table($node),
-            'tableRow' => '<tr>'.$content.'</tr>',
+            'tableRow' => $this->tableRow($node, $content),
             'tableHeader' => $this->tableHeader($node),
             'tableCell' => '<td>'.$content.'</td>',
             'mention' => $this->mention($node),
@@ -73,7 +73,7 @@ class TiptapHtmlRenderer
         $align = $node['attrs']['textAlign'] ?? null;
         $style = in_array($align, ['left', 'center', 'right', 'justify'], true) ? ' style="text-align:'.$align.'"' : '';
 
-        return '<p'.$style.'>'.($content === '' ? '&nbsp;' : $content).'</p>';
+        return '<p'.$this->blockIdAttr($node).$style.'>'.($content === '' ? '&nbsp;' : $content).'</p>';
     }
 
     /**
@@ -85,7 +85,29 @@ class TiptapHtmlRenderer
         $align = $node['attrs']['textAlign'] ?? null;
         $style = in_array($align, ['left', 'center', 'right', 'justify'], true) ? ' style="text-align:'.$align.'"' : '';
 
-        return "<h{$level}{$style}>{$content}</h{$level}>";
+        return "<h{$level}{$this->blockIdAttr($node)}{$style}>{$content}</h{$level}>";
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function tableRow(array $node, string $content): string
+    {
+        return '<tr'.$this->blockIdAttr($node).'>'.$content.'</tr>';
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     */
+    private function blockIdAttr(array $node): string
+    {
+        $id = $node['attrs']['blockId'] ?? null;
+
+        if (! is_string($id) || ! preg_match('/^[A-Za-z0-9_-]{6,80}$/', $id)) {
+            return '';
+        }
+
+        return ' data-block-id="'.e($id).'"';
     }
 
     /**

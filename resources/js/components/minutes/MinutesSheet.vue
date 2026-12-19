@@ -14,6 +14,7 @@ import {
     type SheetCellBlocks,
     type SheetFormatState,
 } from '@/lib/sheetRichText';
+import { newBlockId } from '@/lib/tiptap';
 import type { Division } from '@/types';
 import type { JSONContent } from '@tiptap/core';
 import { Bold, Italic, List, ListOrdered, ListTodo, Minus, Plus, Redo2, Undo2 } from 'lucide-vue-next';
@@ -30,6 +31,7 @@ interface TableCellNode {
 
 interface TableRowNode {
     type?: string;
+    attrs?: Record<string, unknown>;
     content?: TableCellNode[];
 }
 
@@ -106,16 +108,25 @@ const headers =
           })
         : defaultHeaders.value;
 
+const initialRows = (table?.content ?? []).slice(1);
 const rows = ref<SheetCellBlocks[][]>(
-    (table?.content ?? []).slice(1).map((row) => {
+    initialRows.map((row) => {
         const cells = row.content ?? [];
 
         return headers.map((_header, index) => normalizeCellBlocks(cells[index]?.content));
     }),
 );
+const rowBlockIds = ref<string[]>(
+    initialRows.map((row) => {
+        const existing = row.attrs?.blockId;
+
+        return typeof existing === 'string' && existing.length >= 6 ? existing : newBlockId();
+    }),
+);
 
 if (rows.value.length === 0) {
     rows.value = Array.from({ length: 5 }, () => headers.map(() => [emptyParagraph()]));
+    rowBlockIds.value = Array.from({ length: 5 }, () => newBlockId());
 }
 
 const rowsCount = computed(() => rows.value.length);
@@ -314,8 +325,9 @@ function syncContent() {
         attrs: { ...(cell.attrs ?? {}), colwidth: [columnWidths.value[index] ?? 150] },
     }));
 
-    const dataRows: TableRowNode[] = rows.value.map((row) => ({
+    const dataRows: TableRowNode[] = rows.value.map((row, rowIndex) => ({
         type: 'tableRow',
+        attrs: { blockId: rowBlockIds.value[rowIndex] ?? newBlockId() },
         content: row.map((blocks, index) => ({
             type: 'tableCell',
             attrs: { colwidth: [columnWidths.value[index] ?? 150] },
@@ -367,6 +379,7 @@ function onResizeEnd() {
 
 function addRow() {
     rows.value = [...rows.value, headers.map(() => [emptyParagraph()])];
+    rowBlockIds.value = [...rowBlockIds.value, newBlockId()];
     syncContent();
 }
 
@@ -376,6 +389,7 @@ function removeRow() {
     }
 
     rows.value = rows.value.slice(0, -1);
+    rowBlockIds.value = rowBlockIds.value.slice(0, -1);
     clearActiveCell();
     syncContent();
 }

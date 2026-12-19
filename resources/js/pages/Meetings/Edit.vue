@@ -8,6 +8,7 @@ import RoleBadge from '@/components/RoleBadge.vue';
 import TagChip from '@/components/TagChip.vue';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -15,19 +16,21 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, encryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, attendanceLabels, confidentialityLabels } from '@/lib/labels';
+import { createClientId, heartbeatPresence, leavePresence, type PresenceUser } from '@/lib/presence';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
     type BreadcrumbItem,
     type Division,
     type E2eKeyMaterial,
     type E2eWrapper,
+    type Location,
     type Meeting,
     type MeetingSignatures,
     type Participant,
     type SharedData,
     type Tag,
 } from '@/types';
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
 import {
     AlertCircle,
@@ -39,10 +42,13 @@ import {
     LockKeyhole,
     Maximize2,
     Minimize2,
+    Plus,
+    Search,
     Settings2,
     UserRound,
     Users,
     Wifi,
+    X,
 } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -60,6 +66,7 @@ const props = defineProps<{
     encryption?: E2eKeyMaterial | null;
     users: { id: number; name: string; job_title?: string | null; role?: string }[];
     divisions: Division[];
+    locations: Location[];
     topics: { id: number; name: string }[];
     collab?: { url: string; document: string; token: string; user: string } | null;
     creatorName: string;
@@ -83,25 +90,138 @@ interface EditForm {
     title: string;
     nomor_notulensi: string;
     editor_mode: 'docs' | 'sheet';
+    location_id: string;
     agenda: string;
     notetaker_name: string;
     confidentiality: string;
     priority: string;
     content: JSONContent;
+    content_revision: number;
 }
 
 const form = useForm<EditForm>({
     title: props.meeting.title,
     nomor_notulensi: props.meeting.nomor_notulensi ?? '',
     editor_mode: (props.meeting.editor_mode ?? 'docs') as 'docs' | 'sheet',
+    location_id: props.meeting.location_id ? String(props.meeting.location_id) : '',
     agenda: props.meeting.agenda ?? '',
     notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
     confidentiality: props.meeting.confidentiality,
     priority: props.meeting.priority ?? 'medium',
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
+    content_revision: props.meeting.content_revision ?? 0,
 });
 
 const autosaveState = ref<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('idle');
+const clientId = createClientId();
+const activeSection = ref('content');
+const activePresences = ref<PresenceUser[]>([]);
+let presenceTimer: ReturnType<typeof setInterval> | null = null;
+let presentChannel: BroadcastChannel | null = null;
+
+const conflictOpen = ref(false);
+const conflictData = ref<{ message?: string; current_revision?: number; current_updated_at?: string | null; editor?: { id?: number; name?: string } | null } | null>(null);
+const conflictError = ref('');
+const conflictCopyBusy = ref(false);
+
+function sectionLabel(section: string | null | undefined): string {
+    if (!section) {
+        return '';
+    }
+
+    const key = `presence.sections.${section}`;
+    const translated = t(key);
+
+    return translated === key ? section : translated;
+}
+
+function sectionEditors(section: string): PresenceUser[] {
+    return activePresences.value.filter((presence) => !presence.is_self && presence.status === 'editing' && presence.section === section);
+}
+
+function sectionEditorsLabel(section: string): string {
+    return sectionEditors(section)
+        .map((presence) => presence.name)
+        .join(', ');
+}
+
+async function sendPresenceHeartbeat() {
+    if (document.visibilityState !== 'visible') {
+        return;
+    }
+
+    activePresences.value = await heartbeatPresence(props.meeting.id, clientId, {
+        status: 'editing',
+        section: activeSection.value,
+        context: { label: sectionLabel(activeSection.value) },
+    });
+}
+
+function setActiveSection(section: string) {
+    if (activeSection.value === section) {
+        return;
+    }
+
+    activeSection.value = section;
+    void sendPresenceHeartbeat();
+}
+
+function handlePresenceVisibility() {
+    if (document.visibilityState === 'visible') {
+        void sendPresenceHeartbeat();
+    } else {
+        leavePresence(props.meeting.id, clientId);
+    }
+}
+
+function handlePresencePageHide() {
+    leavePresence(props.meeting.id, clientId);
+}
+
+function openConflict(payload: { message?: string; current_revision?: number; current_updated_at?: string | null; editor?: { id?: number; name?: string } | null }) {
+    conflictData.value = payload;
+    conflictError.value = '';
+    conflictOpen.value = true;
+}
+
+function reloadLatestVersion() {
+    window.location.reload();
+}
+
+function saveConflictCopy() {
+    if (!conflictOpen.value || isEncrypted.value || conflictCopyBusy.value) {
+        return;
+    }
+
+    conflictCopyBusy.value = true;
+    conflictError.value = '';
+
+    router.post(
+        route('meetings.store'),
+        {
+            title: `${form.title} (Salinan)`,
+            meeting_type: props.meeting.meeting_type,
+            division_id: props.meeting.division?.id ?? null,
+            location_id: form.location_id || null,
+            scheduled_at: props.meeting.scheduled_at,
+            confidentiality: form.confidentiality,
+            priority: form.priority,
+            notetaker_name: form.notetaker_name,
+            agenda: form.agenda,
+            content: form.content,
+            participant_ids: [],
+        },
+        {
+            onError: (errors) => {
+                const first = Object.values(errors)[0];
+                conflictError.value = Array.isArray(first) ? first[0] : (first ?? t('presence.conflictError'));
+            },
+            onFinish: () => {
+                conflictCopyBusy.value = false;
+            },
+        },
+    );
+}
 const lastSavedAt = ref<string | null>(null);
 const isDirty = ref(false);
 const isOffline = ref(false);
@@ -179,13 +299,71 @@ const collabActive = computed(() => Boolean(props.collab));
 const participants = computed(() =>
     props.meeting.participants.map((participant) => ({
         id: participant.id,
+        userId: participant.user_id,
         name: participant.user?.name ?? participant.name ?? participant.email ?? 'Tanpa nama',
         attendance: participant.attendance,
+        source: participant.source ?? 'manual',
         email: participant.user?.email ?? participant.email ?? null,
         jobTitle: participant.user?.job_title ?? null,
         role: participant.user?.role ?? null,
     })),
 );
+
+const memberQuery = ref('');
+const memberBusy = ref(false);
+
+const addableUsers = computed(() => {
+    const existingIds = new Set(
+        props.meeting.participants.map((participant) => participant.user_id).filter((id): id is number => id !== null),
+    );
+    const query = memberQuery.value.trim().toLowerCase();
+
+    return props.users
+        .filter((user) => !existingIds.has(user.id))
+        .filter((user) => {
+            if (!query) {
+                return true;
+            }
+
+            return [user.name, user.job_title ?? '', user.role ?? ''].join(' ').toLowerCase().includes(query);
+        })
+        .slice(0, 8);
+});
+
+function addMember(userId: number) {
+    if (memberBusy.value) {
+        return;
+    }
+
+    memberBusy.value = true;
+    router.post(
+        route('meetings.members.store', props.meeting.id),
+        { user_id: userId },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                memberQuery.value = '';
+            },
+            onFinish: () => {
+                memberBusy.value = false;
+            },
+        },
+    );
+}
+
+function removeMember(userId: number | null) {
+    if (!userId || memberBusy.value) {
+        return;
+    }
+
+    memberBusy.value = true;
+    router.delete(route('meetings.members.destroy', { meeting: props.meeting.id, user: userId }), {
+        preserveScroll: true,
+        onFinish: () => {
+            memberBusy.value = false;
+        },
+    });
+}
 
 function initials(name: string): string {
     return name
@@ -364,7 +542,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.agenda, form.notetaker_name, form.confidentiality, form.priority, form.content],
+    () => [form.title, form.nomor_notulensi, form.editor_mode, form.location_id, form.agenda, form.notetaker_name, form.confidentiality, form.priority, form.content],
     () => {
         if (!autosaveReady) {
             return;
@@ -437,19 +615,40 @@ async function runAutosave() {
                 title: form.title,
                 nomor_notulensi: form.nomor_notulensi,
                 editor_mode: form.editor_mode,
+                location_id: form.location_id || null,
                 agenda: form.agenda,
                 notetaker_name: form.notetaker_name,
                 confidentiality: form.confidentiality,
                 priority: form.priority,
                 content: payloadContent,
+                content_revision: form.content_revision,
             }),
         });
+
+        if (response.status === 409) {
+            const conflict = (await response.json()) as {
+                message?: string;
+                current_revision?: number;
+                current_updated_at?: string | null;
+                editor?: { id?: number; name?: string } | null;
+            };
+            autosaveState.value = 'idle';
+            openConflict(conflict);
+
+            return;
+        }
 
         if (!response.ok) {
             throw new Error(await response.text());
         }
 
         const data = await response.json();
+
+        if (typeof data.content_revision === 'number') {
+            form.content_revision = data.content_revision;
+            presentChannel?.postMessage({ type: 'updated', revision: data.content_revision });
+        }
+
         lastSavedAt.value = new Date(data.saved_at).toLocaleTimeString(locale.value, {
             hour: '2-digit',
             minute: '2-digit',
@@ -510,12 +709,40 @@ async function submit() {
         onSuccess: () => {
             isDirty.value = false;
         },
-        onError: () => form.transform((data) => data),
+        onError: (errors) => {
+            form.transform((data) => data);
+
+            if (errors.content_revision) {
+                openConflict({ message: errors.content_revision });
+            }
+        },
         onFinish: () => {
             encrypting.value = false;
         },
     });
 }
+
+onMounted(() => {
+    void sendPresenceHeartbeat();
+    presenceTimer = setInterval(() => void sendPresenceHeartbeat(), 10_000);
+    document.addEventListener('visibilitychange', handlePresenceVisibility);
+    window.addEventListener('pagehide', handlePresencePageHide);
+
+    if (typeof BroadcastChannel !== 'undefined') {
+        presentChannel = new BroadcastChannel(`meeting-present-${props.meeting.id}`);
+    }
+});
+
+onBeforeUnmount(() => {
+    if (presenceTimer) {
+        clearInterval(presenceTimer);
+    }
+
+    document.removeEventListener('visibilitychange', handlePresenceVisibility);
+    window.removeEventListener('pagehide', handlePresencePageHide);
+    leavePresence(props.meeting.id, clientId);
+    presentChannel?.close();
+});
 </script>
 
 <template>
@@ -555,16 +782,20 @@ async function submit() {
                 :class="form.editor_mode === 'sheet' ? 'min-[1800px]:grid-cols-1' : 'min-[1800px]:grid-cols-[minmax(0,1fr)_340px]'"
             >
                 <div class="min-w-0 space-y-6">
-                    <Collapsible v-model:open="settingsOpen" class="rounded-lg border border-border bg-card">
+                    <Collapsible v-model:open="settingsOpen" class="rounded-lg border border-border bg-card" @focusin="setActiveSection('settings')">
                         <CollapsibleTrigger
                             type="button"
                             class="flex w-full items-start justify-between gap-3 rounded-lg p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:p-6"
                             :title="t('editor.settingsToggle')"
                         >
                             <div class="min-w-0">
-                                <h2 class="flex items-center gap-2 text-sm font-semibold">
+                                <h2 class="flex flex-wrap items-center gap-2 text-sm font-semibold">
                                     <Settings2 class="size-4 text-muted-foreground" aria-hidden="true" />
                                     {{ t('editor.settings') }}
+                                    <span v-if="sectionEditors('settings').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                        <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                                        {{ t('presence.sectionEditing', { name: sectionEditorsLabel('settings') }) }}
+                                    </span>
                                 </h2>
                                 <p v-if="!settingsOpen && settingsSummary" class="mt-1 truncate text-xs text-muted-foreground">
                                     {{ settingsSummary }}
@@ -579,7 +810,17 @@ async function submit() {
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                             <div class="grid gap-4 border-t border-border/60 px-5 pb-5 pt-4 sm:grid-cols-2 md:px-6 md:pb-6 xl:grid-cols-3">
-                                <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5 sm:col-span-2 xl:col-span-1">
+                                <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5">
+                                    <Label for="edit-location_id">{{ t('editor.businessLocation') }}</Label>
+                                    <Select id="edit-location_id" v-model="form.location_id">
+                                        <option value="">{{ t('meetings.create.noBusinessLocation') }}</option>
+                                        <option v-for="location in props.locations" :key="location.id" :value="String(location.id)">
+                                            {{ location.name }}{{ location.branch ? ` — ${location.branch.name}` : '' }}
+                                        </option>
+                                    </Select>
+                                    <p v-if="form.errors.location_id" class="text-xs font-medium text-destructive">{{ form.errors.location_id }}</p>
+                                </div>
+                                <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5">
                                     <Label for="notetaker_name" class="flex items-center gap-2">
                                         <UserRound class="size-4 text-muted-foreground" />
                                         {{ t('editor.notetaker') }}
@@ -625,8 +866,14 @@ async function submit() {
                     </Collapsible>
 
                     <section class="rounded-lg border border-border bg-card p-5 md:p-6">
-                        <div class="space-y-1.5">
-                            <Label for="title">{{ t('editor.titleField') }}</Label>
+                        <div class="space-y-1.5" @focusin="setActiveSection('title')">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <Label for="title">{{ t('editor.titleField') }}</Label>
+                                <span v-if="sectionEditors('title').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                    <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                                    {{ t('presence.sectionEditing', { name: sectionEditorsLabel('title') }) }}
+                                </span>
+                            </div>
                             <Input
                                 id="title"
                                 v-model="form.title"
@@ -637,8 +884,14 @@ async function submit() {
                             <p v-if="form.errors.title" id="edit-title-error" class="text-xs font-medium text-destructive">{{ form.errors.title }}</p>
                         </div>
 
-                        <div class="mt-4 space-y-1.5">
-                            <Label for="agenda">{{ t('editor.agenda') }}</Label>
+                        <div class="mt-4 space-y-1.5" @focusin="setActiveSection('agenda')">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <Label for="agenda">{{ t('editor.agenda') }}</Label>
+                                <span v-if="sectionEditors('agenda').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                    <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                                    {{ t('presence.sectionEditing', { name: sectionEditorsLabel('agenda') }) }}
+                                </span>
+                            </div>
                             <textarea
                                 id="agenda"
                                 v-model="form.agenda"
@@ -649,9 +902,19 @@ async function submit() {
                         </div>
                     </section>
 
-                    <section class="space-y-2" :class="contentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : ''">
+                    <section
+                        class="space-y-2"
+                        :class="contentWide ? 'fixed inset-0 z-[70] overflow-y-auto bg-background p-4 md:p-8' : ''"
+                        @focusin="setActiveSection('content')"
+                    >
                         <div class="flex flex-wrap items-end justify-between gap-2">
-                            <Label>{{ t('editor.content') }}</Label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <Label>{{ t('editor.content') }}</Label>
+                                <span v-if="sectionEditors('content').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                    <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                                    {{ t('presence.sectionEditing', { name: sectionEditorsLabel('content') }) }}
+                                </span>
+                            </div>
                             <div class="flex items-center gap-2">
                                 <p class="text-xs text-muted-foreground">{{ t('editor.autosaveHint') }}</p>
                                 <Button
@@ -752,13 +1015,32 @@ async function submit() {
                                 :class="collabActive ? 'bg-success' : 'bg-muted-foreground/50'"
                                 aria-hidden="true"
                             ></span>
-                            <div>
+                            <div class="min-w-0">
                                 <p class="text-sm font-medium">
                                     {{ collabActive ? t('editor.collabActive') : t('editor.collabInactive') }}
                                 </p>
                                 <p class="mt-1 text-xs leading-5 text-muted-foreground">
                                     {{ collabActive ? t('editor.collabActiveBody') : t('editor.collabInactiveBody') }}
                                 </p>
+                            </div>
+                        </div>
+                        <div v-if="activePresences.length" class="mt-3 space-y-1.5 border-t border-border/60 pt-3">
+                            <div v-for="presence in activePresences" :key="presence.user_id" class="flex items-center gap-2 text-xs">
+                                <span class="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                                    {{ presence.initials }}
+                                    <span
+                                        class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-card"
+                                        :class="presence.status === 'editing' ? 'bg-success' : 'bg-info'"
+                                        aria-hidden="true"
+                                    ></span>
+                                </span>
+                                <span class="truncate font-medium">{{ presence.is_self ? t('presence.you') : presence.name }}</span>
+                                <span class="truncate text-muted-foreground">
+                                    {{ presence.status === 'editing' ? t('presence.editing') : t('presence.viewing') }}
+                                    <template v-if="presence.status === 'editing' && (presence.section || presence.context?.label)">
+                                        · {{ presence.context?.label ?? sectionLabel(presence.section) }}
+                                    </template>
+                                </span>
                             </div>
                         </div>
                     </section>
@@ -795,15 +1077,65 @@ async function submit() {
                                     >
                                         {{ initials(participant.name) }}
                                     </span>
-                                    <span class="flex min-w-0 flex-1 items-center gap-1.5">
-                                        <span class="truncate">{{ participant.name }}</span>
-                                        <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span class="flex min-w-0 items-center gap-1.5">
+                                            <span class="truncate">{{ participant.name }}</span>
+                                            <RoleBadge :job-title="participant.jobTitle" :role="participant.role" />
+                                        </span>
+                                        <span class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                            {{ attendanceLabels[participant.attendance] }}
+                                            <span v-if="participant.source === 'division_mention'" class="rounded-full bg-division-soft px-1.5 py-0.5 text-[10px] font-medium text-division">
+                                                {{ t('editor.memberAuto') }}
+                                            </span>
+                                        </span>
                                     </span>
-                                    <span class="shrink-0 text-xs text-muted-foreground">{{ attendanceLabels[participant.attendance] }}</span>
+                                    <button
+                                        v-if="participant.userId"
+                                        type="button"
+                                        class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive-soft hover:text-destructive-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                        :disabled="memberBusy"
+                                        :aria-label="t('editor.removeMember', { name: participant.name })"
+                                        @click="removeMember(participant.userId)"
+                                    >
+                                        <X class="size-3.5" aria-hidden="true" />
+                                    </button>
                                 </li>
                             </ul>
                         </div>
                         <p v-else class="mt-3 text-sm text-muted-foreground">{{ t('editor.noParticipants') }}</p>
+
+                        <div class="mt-4 space-y-2 border-t border-border/60 pt-4">
+                            <div class="relative">
+                                <label for="edit-member-search" class="sr-only">{{ t('editor.searchMember') }}</label>
+                                <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Input
+                                    id="edit-member-search"
+                                    v-model="memberQuery"
+                                    class="pl-9"
+                                    :placeholder="t('editor.searchMemberPlaceholder')"
+                                    autocomplete="off"
+                                />
+                            </div>
+                            <div v-if="memberQuery.trim() !== ''" class="space-y-1 rounded-lg border border-border/70 bg-muted/10 p-1.5">
+                                <button
+                                    v-for="user in addableUsers"
+                                    :key="user.id"
+                                    type="button"
+                                    class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                    :disabled="memberBusy"
+                                    @click="addMember(user.id)"
+                                >
+                                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                                        {{ initials(user.name) }}
+                                    </span>
+                                    <span class="min-w-0 flex-1 truncate">{{ user.name }}</span>
+                                    <Plus class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                </button>
+                                <p v-if="addableUsers.length === 0" class="px-2 py-2 text-center text-xs text-muted-foreground">
+                                    {{ t('editor.noMemberMatch') }}
+                                </p>
+                            </div>
+                        </div>
                     </section>
                 </aside>
             </div>
@@ -826,5 +1158,43 @@ async function submit() {
             :encryption="props.encryption"
             @update:open="passwordChangeOpen = $event"
         />
+
+        <Dialog :open="conflictOpen" @update:open="(open) => !open && !conflictCopyBusy && (conflictOpen = false)">
+            <DialogContent class="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>{{ t('presence.conflictTitle') }}</DialogTitle>
+                    <DialogDescription>{{ t('presence.conflictDescription') }}</DialogDescription>
+                </DialogHeader>
+
+                <div class="space-y-3">
+                    <p v-if="conflictData?.editor?.name" class="rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                        {{ t('presence.conflictEditor', { name: conflictData.editor.name }) }}
+                    </p>
+                    <p v-if="conflictData?.message" class="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs leading-5 text-warning-strong">
+                        {{ conflictData.message }}
+                    </p>
+
+                    <div class="rounded-lg border border-border/70 bg-card p-3">
+                        <p class="text-sm font-medium">{{ t('presence.conflictCopy') }}</p>
+                        <p class="mt-1 text-xs leading-5 text-muted-foreground">
+                            {{ isEncrypted ? t('presence.conflictCopyEncrypted') : t('presence.conflictCopyHint') }}
+                        </p>
+                    </div>
+                    <p v-if="conflictError" role="alert" class="text-xs font-medium text-destructive-strong">{{ conflictError }}</p>
+                </div>
+
+                <DialogFooter class="flex-col gap-2 sm:flex-row">
+                    <Button type="button" variant="outline" :disabled="conflictCopyBusy" @click="conflictOpen = false">
+                        {{ t('presence.conflictClose') }}
+                    </Button>
+                    <Button type="button" variant="outline" :disabled="conflictCopyBusy" @click="reloadLatestVersion">
+                        {{ t('presence.conflictReload') }}
+                    </Button>
+                    <Button v-if="!isEncrypted" type="button" :loading="conflictCopyBusy" @click="saveConflictCopy">
+                        {{ t('presence.conflictCopy') }}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     </AppLayout>
 </template>

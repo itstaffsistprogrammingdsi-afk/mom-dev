@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Meeting;
 use App\Models\MeetingSignature;
+use App\Notifications\MeetingSignatureNotification;
 use App\Services\AuditLogger;
+use App\Services\MeetingDocumentMemberResolver;
+use App\Services\MeetingTimelineService;
 use App\Services\SignatureImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,8 +16,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MeetingSignatureController extends Controller
 {
-    public function store(Request $request, Meeting $meeting, string $role, AuditLogger $audit): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        Meeting $meeting,
+        string $role,
+        AuditLogger $audit,
+        MeetingTimelineService $timeline,
+        MeetingDocumentMemberResolver $members,
+    ): RedirectResponse {
         $role = $this->validatedRole($role);
         $this->authorize($role === MeetingSignature::ROLE_CREATOR ? 'signCreator' : 'signApprover', $meeting);
 
@@ -47,6 +56,16 @@ class MeetingSignatureController extends Controller
             Storage::disk('local')->delete($existing->signature_path);
         }
 
+        if ($role === MeetingSignature::ROLE_APPROVER) {
+            $meeting->approvals()
+                ->where('user_id', $request->user()->id)
+                ->update([
+                    'signature_path' => $path,
+                    'signature_original_name' => $file->getClientOriginalName(),
+                    'signed_at' => $signature->signed_at,
+                ]);
+        }
+
         $audit->log(
             'meeting.signature_uploaded',
             $signature,
@@ -55,11 +74,37 @@ class MeetingSignatureController extends Controller
             $meeting->id,
         );
 
+        $roleLabel = $role === MeetingSignature::ROLE_CREATOR ? 'Notulis' : 'Pemberi Persetujuan';
+        $signerName = $signature->name ?: ($role === MeetingSignature::ROLE_CREATOR ? 'Notulis' : 'Pemberi Persetujuan');
+        $signedAt = $signature->signed_at?->toIso8601String() ?? now()->toIso8601String();
+
+        $timeline->log(
+            $meeting,
+            'signature.signed',
+            $request->user(),
+            $signature,
+            "{$signerName} menandatangani dokumen sebagai {$roleLabel}.",
+            [
+                'role' => $role,
+                'signer_name' => $signerName,
+                'signed_at' => $signedAt,
+                'status' => 'signed',
+            ],
+        );
+
+        $members->resolve($meeting, $request->user())->each(function ($member) use ($meeting, $signerName, $role, $signedAt) {
+            $member->notify(new MeetingSignatureNotification($meeting, $signerName, $role, $signedAt));
+        });
+
         return back()->with('success', 'Tanda tangan berhasil disimpan.');
     }
 
-    public function destroy(Meeting $meeting, string $role, AuditLogger $audit): RedirectResponse
-    {
+    public function destroy(
+        Meeting $meeting,
+        string $role,
+        AuditLogger $audit,
+        MeetingTimelineService $timeline,
+    ): RedirectResponse {
         $role = $this->validatedRole($role);
         $this->authorize($role === MeetingSignature::ROLE_CREATOR ? 'signCreator' : 'signApprover', $meeting);
 
@@ -75,8 +120,20 @@ class MeetingSignatureController extends Controller
             return back()->with('error', 'Tanda tangan tidak ditemukan.');
         }
 
-        Storage::disk('local')->delete($signature->signature_path);
+        $signatureName = $signature->name;
+        $signaturePath = $signature->signature_path;
+        Storage::disk('local')->delete($signaturePath);
         $signature->delete();
+
+        if ($role === MeetingSignature::ROLE_APPROVER) {
+            $meeting->approvals()
+                ->where('signature_path', $signaturePath)
+                ->update([
+                    'signature_path' => null,
+                    'signature_original_name' => null,
+                    'signed_at' => null,
+                ]);
+        }
 
         $audit->log(
             'meeting.signature_removed',
@@ -84,6 +141,15 @@ class MeetingSignatureController extends Controller
             'Menghapus tanda tangan '.$role,
             ['role' => $role],
             $meeting->id,
+        );
+
+        $timeline->log(
+            $meeting,
+            'signature.removed',
+            null,
+            null,
+            ($signatureName ?: 'Tanda tangan').' dihapus dari dokumen.',
+            ['role' => $role, 'signer_name' => $signatureName],
         );
 
         return back()->with('success', 'Tanda tangan dihapus.');
