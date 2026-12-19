@@ -224,7 +224,7 @@
         }
 
         .signature-block {
-            margin-top: 6px;
+            margin-top: 2px;
             page-break-inside: avoid;
         }
 
@@ -236,7 +236,7 @@
 
         .signature-table td {
             border: 1px solid #4b5563;
-            padding: 4px 7px;
+            padding: 3px 7px;
             font-size: 8.5pt;
             vertical-align: top;
         }
@@ -244,7 +244,7 @@
         .signature-title {
             font-size: 8.5pt;
             font-weight: bold;
-            line-height: 1.3;
+            line-height: 1.2;
         }
 
         .signature-slot {
@@ -253,7 +253,7 @@
         }
 
         .signature-table .signature-slot td {
-            height: 36px;
+            height: 32px;
             padding: 0;
             border: 0;
             text-align: center;
@@ -261,19 +261,19 @@
         }
 
         .signature-image {
-            max-height: 36px;
+            max-height: 32px;
             max-width: 320px;
             vertical-align: middle;
         }
 
         .signature-name {
             font-size: 8.5pt;
-            line-height: 1.3;
+            line-height: 1.2;
         }
 
         .signature-role {
             font-size: 7pt;
-            line-height: 1.3;
+            line-height: 1.2;
             color: #4b5563;
         }
 
@@ -290,8 +290,8 @@
         }
 
         .note {
-            margin-top: 4px;
-            font-size: 7.5pt;
+            margin-top: 2px;
+            font-size: 7.2pt;
             font-style: italic;
             color: #374151;
         }
