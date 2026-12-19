@@ -363,6 +363,7 @@
             <td>
                 @php
                     $participantEntries = $meeting->participants
+                        ->filter(fn ($participant) => $participant->attendance?->value === \App\Enums\AttendanceStatus::Present->value)
                         ->map(function ($participant) {
                             $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
 
@@ -370,13 +371,9 @@
                                 return null;
                             }
 
-                            $status = $participant->attendance;
-
                             return [
                                 'name' => $name,
                                 'division' => $participant->user?->division?->name ?? 'Tanpa Divisi',
-                                'status_value' => $status?->value ?? 'invited',
-                                'status_label' => $status?->label() ?? '-',
                             ];
                         })
                         ->filter()
@@ -388,22 +385,6 @@
                             'names' => $rows->pluck('name')->implode(', '),
                         ])
                         ->values();
-                    $statusGroups = collect([
-                        \App\Enums\AttendanceStatus::Present,
-                        \App\Enums\AttendanceStatus::Excused,
-                        \App\Enums\AttendanceStatus::Absent,
-                        \App\Enums\AttendanceStatus::Invited,
-                    ])
-                        ->map(fn (\App\Enums\AttendanceStatus $status) => [
-                            'value' => $status->value,
-                            'label' => $status->label(),
-                            'names' => $participantEntries
-                                ->where('status_value', $status->value)
-                                ->pluck('name')
-                                ->implode(', '),
-                        ])
-                        ->filter(fn (array $group) => $group['names'] !== '')
-                        ->values();
                 @endphp
                 @if ($participantEntries->isEmpty())
                     -
@@ -414,13 +395,6 @@
                                 <span class="participant-division">{{ $group['label'] }}</span> ({{ $group['names'] }})
                             </div>
                         @endforeach
-                        @if ($statusGroups->isNotEmpty())
-                            <div class="participant-status-line">
-                                @foreach ($statusGroups as $group)
-                                    <span class="attendance-status attendance-{{ $group['value'] }}">{{ $group['label'] }}</span> ({{ $group['names'] }})@if (! $loop->last), @endif
-                                @endforeach
-                            </div>
-                        @endif
                     </div>
                 @endif
             </td>

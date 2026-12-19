@@ -147,6 +147,44 @@ class MeetingExportTest extends TestCase
         $this->assertStringContainsString('w:orient="portrait"', $documentXml);
     }
 
+    public function test_word_export_lists_only_present_attendees_grouped_by_division(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $division = \App\Models\Division::factory()->create(['name' => 'Information Technology']);
+        $present = User::factory()->create(['name' => 'Peserta Hadir', 'division_id' => $division->id]);
+        $absent = User::factory()->create(['name' => 'Peserta Tidak Hadir', 'division_id' => $division->id]);
+        $invited = User::factory()->create(['name' => 'Peserta Belum Diabsen', 'division_id' => $division->id]);
+
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        foreach ([[$present, 'present'], [$absent, 'absent'], [$invited, 'invited']] as [$user, $attendance]) {
+            $meeting->participants()->create([
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'attendance' => $attendance,
+            ]);
+        }
+
+        $response = $this->actingAs($notulis)->get(route('meetings.export.word', $meeting));
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'mom_docx_test_');
+        file_put_contents($path, $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $documentXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($path);
+
+        $this->assertStringContainsString('Information Technology (Peserta Hadir)', $documentXml);
+        $this->assertStringNotContainsString('Peserta Tidak Hadir', $documentXml);
+        $this->assertStringNotContainsString('Peserta Belum Diabsen', $documentXml);
+    }
+
     public function test_unrelated_user_cannot_export_restricted_meeting(): void
     {
         $owner = User::factory()->create(['role' => 'notulis']);

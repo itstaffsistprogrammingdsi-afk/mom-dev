@@ -262,6 +262,7 @@ class MeetingExportService
         );
 
         $participantEntries = $meeting->participants
+            ->filter(fn ($participant) => $participant->attendance?->value === AttendanceStatus::Present->value)
             ->map(function ($participant) {
                 $name = trim((string) ($participant->user?->name ?? $participant->name ?? $participant->email ?? ''));
 
@@ -269,36 +270,17 @@ class MeetingExportService
                     return null;
                 }
 
-                $status = $participant->attendance;
-
                 return [
                     'name' => $name,
                     'division' => $participant->user?->division?->name ?? 'Tanpa Divisi',
-                    'status_value' => $status?->value ?? AttendanceStatus::Invited->value,
                 ];
             })
             ->filter()
             ->values();
 
-        $divisionLines = $participantEntries
+        $participantLines = $participantEntries
             ->groupBy('division')
             ->map(fn ($rows, $division) => "{$division} (".$rows->pluck('name')->implode(', ').')')
-            ->values();
-
-        $statusLine = collect([AttendanceStatus::Present, AttendanceStatus::Excused, AttendanceStatus::Absent, AttendanceStatus::Invited])
-            ->map(function (AttendanceStatus $status) use ($participantEntries) {
-                $names = $participantEntries
-                    ->where('status_value', $status->value)
-                    ->pluck('name')
-                    ->implode(', ');
-
-                return $names !== '' ? $status->label().' ('.$names.')' : null;
-            })
-            ->filter()
-            ->implode(', ');
-
-        $participantLines = $divisionLines
-            ->concat($statusLine !== '' ? [$statusLine] : [])
             ->values()
             ->all();
 
