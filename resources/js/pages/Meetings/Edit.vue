@@ -117,13 +117,14 @@ const form = useForm<EditForm>({
 
 const eligibleApprovers = computed(() => props.users.filter((userOption) => userOption.can_approve === true));
 const approverListOpen = ref(false);
+const approverEdited = ref(false);
 const approverActiveIndex = ref(-1);
+const approverWrapper = ref<HTMLElement | null>(null);
+const approverDropdown = ref<HTMLElement | null>(null);
+const approverDropdownStyle = ref<Record<string, string>>({});
 const filteredApprovers = computed(() => {
-    const tokens = form.approver_name
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean);
+    const query = approverEdited.value ? form.approver_name.trim().toLowerCase() : '';
+    const tokens = query.split(/\s+/).filter(Boolean);
     const eligible = eligibleApprovers.value;
     const matches =
         tokens.length === 0
@@ -141,28 +142,72 @@ const filteredApprovers = computed(() => {
                   return tokens.every((token) => haystack.includes(token));
               });
 
-    return matches.slice(0, 8);
+    return matches.slice(0, 20);
 });
+
+function positionApproverDropdown(): void {
+    const input = approverWrapper.value?.querySelector('input');
+
+    if (!input) {
+        return;
+    }
+
+    const rect = input.getBoundingClientRect();
+    const gap = 4;
+    const margin = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const spaceAbove = rect.top - margin;
+    const openAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxHeight = Math.min(256, Math.max(96, openAbove ? spaceAbove : spaceBelow));
+    const style: Record<string, string> = {
+        position: 'fixed',
+        left: `${Math.round(rect.left)}px`,
+        width: `${Math.round(rect.width)}px`,
+        maxHeight: `${Math.round(maxHeight)}px`,
+    };
+
+    if (openAbove) {
+        style.bottom = `${Math.round(window.innerHeight - rect.top + gap)}px`;
+    } else {
+        style.top = `${Math.round(rect.bottom + gap)}px`;
+    }
+
+    approverDropdownStyle.value = style;
+}
+
+function openApproverList(): void {
+    positionApproverDropdown();
+    approverListOpen.value = true;
+}
+
+function closeApproverList(): void {
+    approverListOpen.value = false;
+    approverActiveIndex.value = -1;
+}
+
+function handleApproverInput(): void {
+    approverEdited.value = true;
+    openApproverList();
+}
 
 function selectApprover(userOption: { id: number; name: string; job_title?: string | null; role?: string }): void {
     form.approver_name = userOption.name;
-    approverListOpen.value = false;
-    approverActiveIndex.value = -1;
+    approverEdited.value = false;
+    closeApproverList();
 }
 
 function onApproverKeydown(event: KeyboardEvent): void {
     const items = filteredApprovers.value;
 
     if (event.key === 'Escape') {
-        approverListOpen.value = false;
-        approverActiveIndex.value = -1;
+        closeApproverList();
 
         return;
     }
 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         if (!approverListOpen.value) {
-            approverListOpen.value = true;
+            openApproverList();
         }
 
         if (items.length === 0) {
@@ -186,13 +231,23 @@ function onApproverKeydown(event: KeyboardEvent): void {
     }
 }
 
-function handleApproverFocusOut(event: FocusEvent): void {
-    const wrapper = event.currentTarget as HTMLElement | null;
-    const next = event.relatedTarget as Node | null;
+function handleApproverOutsidePointer(event: PointerEvent): void {
+    if (!approverListOpen.value) {
+        return;
+    }
 
-    if (!wrapper || !next || !wrapper.contains(next)) {
-        approverListOpen.value = false;
-        approverActiveIndex.value = -1;
+    const target = event.target as Node | null;
+
+    if (target && (approverWrapper.value?.contains(target) || approverDropdown.value?.contains(target))) {
+        return;
+    }
+
+    closeApproverList();
+}
+
+function handleApproverViewportChange(): void {
+    if (approverListOpen.value) {
+        positionApproverDropdown();
     }
 }
 
@@ -817,7 +872,10 @@ onMounted(() => {
     void sendPresenceHeartbeat();
     presenceTimer = setInterval(() => void sendPresenceHeartbeat(), 10_000);
     document.addEventListener('visibilitychange', handlePresenceVisibility);
+    document.addEventListener('pointerdown', handleApproverOutsidePointer);
     window.addEventListener('pagehide', handlePresencePageHide);
+    window.addEventListener('resize', handleApproverViewportChange);
+    window.addEventListener('scroll', handleApproverViewportChange, true);
 
     if (typeof BroadcastChannel !== 'undefined') {
         presentChannel = new BroadcastChannel(`meeting-present-${props.meeting.id}`);
@@ -830,7 +888,10 @@ onBeforeUnmount(() => {
     }
 
     document.removeEventListener('visibilitychange', handlePresenceVisibility);
+    document.removeEventListener('pointerdown', handleApproverOutsidePointer);
     window.removeEventListener('pagehide', handlePresencePageHide);
+    window.removeEventListener('resize', handleApproverViewportChange);
+    window.removeEventListener('scroll', handleApproverViewportChange, true);
     leavePresence(props.meeting.id, clientId);
     presentChannel?.close();
 });
@@ -942,7 +1003,7 @@ onBeforeUnmount(() => {
                                         <PenLine class="size-4 text-muted-foreground" />
                                         {{ t('editor.approver') }}
                                     </Label>
-                                    <div class="relative" @focusin="approverListOpen = true" @focusout="handleApproverFocusOut">
+                                    <div ref="approverWrapper" class="relative" @focusin="openApproverList">
                                         <Input
                                             id="approver_name"
                                             v-model="form.approver_name"
@@ -959,44 +1020,50 @@ onBeforeUnmount(() => {
                                             :placeholder="t('editor.approverPlaceholder')"
                                             :aria-invalid="Boolean(form.errors.approver_name)"
                                             aria-describedby="edit-approver-hint edit-approver-error"
-                                            @click="approverListOpen = true"
+                                            @click="openApproverList"
+                                            @input="handleApproverInput"
                                             @keydown="onApproverKeydown"
                                         />
-                                        <div
-                                            v-if="approverListOpen"
-                                            id="edit-approver-listbox"
-                                            role="listbox"
-                                            class="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1.5 shadow-card"
-                                        >
-                                            <p
-                                                v-if="filteredApprovers.length === 0"
-                                                class="px-2 py-3 text-xs text-muted-foreground"
+                                        <Teleport to="body">
+                                            <div
+                                                v-if="approverListOpen"
+                                                id="edit-approver-listbox"
+                                                ref="approverDropdown"
+                                                role="listbox"
+                                                :style="approverDropdownStyle"
+                                                class="z-[80] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 shadow-card"
+                                                @pointerdown.stop
                                             >
-                                                {{ t('editor.approverNoMatch') }}
-                                            </p>
-                                            <button
-                                                v-for="(userOption, index) in filteredApprovers"
-                                                :id="`edit-approver-option-${userOption.id}`"
-                                                :key="userOption.id"
-                                                type="button"
-                                                role="option"
-                                                :aria-selected="form.approver_name === userOption.name"
-                                                class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                                :class="index === approverActiveIndex ? 'bg-muted' : 'hover:bg-muted/60'"
-                                                @mousedown.prevent
-                                                @click="selectApprover(userOption)"
-                                            >
-                                                <span
-                                                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
+                                                <p
+                                                    v-if="filteredApprovers.length === 0"
+                                                    class="px-2 py-3 text-xs text-muted-foreground"
                                                 >
-                                                    {{ initials(userOption.name) }}
-                                                </span>
-                                                <span class="min-w-0 flex-1 truncate font-medium">{{ userOption.name }}</span>
-                                                <span class="max-w-32 truncate text-xs text-muted-foreground">
-                                                    {{ userOption.job_title || (userOption.role ? (roleLabels[userOption.role] ?? userOption.role) : '') }}
-                                                </span>
-                                            </button>
-                                        </div>
+                                                    {{ t('editor.approverNoMatch') }}
+                                                </p>
+                                                <button
+                                                    v-for="(userOption, index) in filteredApprovers"
+                                                    :id="`edit-approver-option-${userOption.id}`"
+                                                    :key="userOption.id"
+                                                    type="button"
+                                                    role="option"
+                                                    :aria-selected="form.approver_name === userOption.name"
+                                                    class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                                    :class="index === approverActiveIndex ? 'bg-muted' : 'hover:bg-muted/60'"
+                                                    @mousedown.prevent
+                                                    @click="selectApprover(userOption)"
+                                                >
+                                                    <span
+                                                        class="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
+                                                    >
+                                                        {{ initials(userOption.name) }}
+                                                    </span>
+                                                    <span class="min-w-0 flex-1 truncate font-medium">{{ userOption.name }}</span>
+                                                    <span class="max-w-32 truncate text-xs text-muted-foreground">
+                                                        {{ userOption.job_title || (userOption.role ? (roleLabels[userOption.role] ?? userOption.role) : '') }}
+                                                    </span>
+                                                </button>
+                                            </div>
+                                        </Teleport>
                                     </div>
                                     <p id="edit-approver-hint" class="text-xs text-muted-foreground">{{ t('editor.approverHint') }}</p>
                                     <p
