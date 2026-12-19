@@ -118,7 +118,21 @@ class MeetingController extends Controller
             'templates' => $templates,
             'divisions' => $this->availableDivisions($request->user()),
             'locations' => $this->activeLocations(),
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'email', 'division_id', 'job_title', 'role']),
+            'users' => User::query()
+                ->where('is_active', true)
+                ->with('division:id,name')
+                ->orderBy('name')
+                ->get(['id', 'name', 'email', 'division_id', 'job_title', 'role'])
+                ->map(fn (User $candidate) => [
+                    'id' => $candidate->id,
+                    'name' => $candidate->name,
+                    'email' => $candidate->email,
+                    'division_id' => $candidate->division_id,
+                    'division_name' => $candidate->division?->name,
+                    'job_title' => $candidate->job_title,
+                    'role' => $candidate->role?->value,
+                ])
+                ->values(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
             'defaultContent' => $contentFactory->default(DocumentType::Meeting),
             'documentTypes' => collect(DocumentType::cases())->map(fn (DocumentType $type) => [
@@ -127,6 +141,7 @@ class MeetingController extends Controller
                 'description' => $type->description(),
             ]),
             'creatorName' => $request->user()->name,
+            'creatorDivisionName' => $request->user()->division?->name,
             'approverName' => config('app.default_approver_name'),
             'signatures' => [],
         ]);
@@ -192,13 +207,19 @@ class MeetingController extends Controller
             $contentText = $parser->parse($content)['text'];
         }
 
-        $division = Division::query()->find($validated['division_id'] ?? null);
-        $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
-            ?: app(MeetingNumberGenerator::class)->generate($division, $validated['scheduled_at'] ?? null);
-
-        $validated['notetaker_name'] = filled($validated['notetaker_name'] ?? null)
+        $notetakerName = filled($validated['notetaker_name'] ?? null)
             ? trim($validated['notetaker_name'])
             : $request->user()->name;
+        $division = Division::query()->find($validated['division_id'] ?? null);
+        $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
+            ?: app(MeetingNumberGenerator::class)->generateForNotetaker(
+                $notetakerName,
+                $request->user(),
+                $division,
+                $validated['scheduled_at'] ?? null,
+            );
+
+        $validated['notetaker_name'] = $notetakerName;
 
         $meeting = Meeting::create([
             ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content', 'e2e'])->all(),
@@ -390,7 +411,7 @@ class MeetingController extends Controller
     {
         $this->authorize('update', $meeting);
 
-        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'businessLocation:id,name,type,address,city,branch_id', 'businessLocation.branch:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
+        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'businessLocation:id,name,type,address,city,branch_id', 'businessLocation.branch:id,name', 'creator:id,name,division_id', 'creator.division:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
 
         if (! $meeting->isE2eEncrypted()) {
             app(MeetingContentAnchorService::class)->ensureMeeting($meeting);
@@ -412,13 +433,16 @@ class MeetingController extends Controller
             ],
             'users' => User::query()
                 ->where('is_active', true)
+                ->with('division:id,name')
                 ->orderBy('name')
-                ->get(['id', 'name', 'job_title', 'role'])
+                ->get(['id', 'name', 'job_title', 'role', 'division_id'])
                 ->map(fn (User $candidate) => [
                     'id' => $candidate->id,
                     'name' => $candidate->name,
                     'job_title' => $candidate->job_title,
                     'role' => $candidate->role?->value,
+                    'division_id' => $candidate->division_id,
+                    'division_name' => $candidate->division?->name,
                     'can_approve' => $candidate->isEligibleApprover(),
                 ])
                 ->values(),
@@ -432,6 +456,7 @@ class MeetingController extends Controller
                 'user' => $request->user()->name,
             ] : null,
             'creatorName' => $meeting->creator?->name ?? $request->user()->name,
+            'creatorDivisionName' => $meeting->creator?->division?->name,
             'approverName' => $meeting->approver_name
                 ?: ($meeting->approver?->name
                     ?? $meeting->approvedBy?->name
@@ -512,11 +537,13 @@ class MeetingController extends Controller
             ], 409);
         }
 
-        $nomor = trim((string) ($validated['nomor_notulensi'] ?? $meeting->nomor_notulensi));
-
-        if ($nomor === '') {
-            $nomor = app(MeetingNumberGenerator::class)->generate($meeting->division, $meeting->scheduled_at);
-        }
+        $nomor = $this->resolveMeetingNumber(
+            $meeting,
+            $notetakerName,
+            array_key_exists('nomor_notulensi', $validated)
+                ? (string) ($validated['nomor_notulensi'] ?? '')
+                : null,
+        );
 
         $confidentiality = $this->resolveConfidentiality($request, $meeting, $validated['confidentiality'] ?? null);
 
@@ -562,6 +589,7 @@ class MeetingController extends Controller
         return response()->json([
             'saved_at' => now()->toIso8601String(),
             'content_revision' => $nextRevision,
+            'nomor_notulensi' => $nomor,
         ]);
     }
 
@@ -624,9 +652,13 @@ class MeetingController extends Controller
             ]);
         }
 
-        $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
-            ?: $meeting->nomor_notulensi
-            ?: app(MeetingNumberGenerator::class)->generate($meeting->division, $meeting->scheduled_at);
+        $nomor = $this->resolveMeetingNumber(
+            $meeting,
+            $notetakerName,
+            array_key_exists('nomor_notulensi', $validated)
+                ? (string) ($validated['nomor_notulensi'] ?? '')
+                : null,
+        );
 
         $confidentiality = $this->resolveConfidentiality($request, $meeting, $validated['confidentiality']);
 
@@ -1023,6 +1055,44 @@ class MeetingController extends Controller
                 'division_id' => 'Anda hanya dapat membuat notulen untuk divisi yang Anda kelola.',
             ]);
         }
+    }
+
+    private function resolveMeetingNumber(Meeting $meeting, ?string $notetakerName, ?string $requestedNumber): string
+    {
+        $meeting->loadMissing(['creator:id,name,division_id', 'creator.division:id,name', 'division:id,name']);
+
+        $generator = app(MeetingNumberGenerator::class);
+        $oldStoredNumber = trim((string) $meeting->nomor_notulensi);
+        $notetakerName = filled($notetakerName) ? trim($notetakerName) : null;
+        $candidate = $requestedNumber === null ? $oldStoredNumber : trim($requestedNumber);
+
+        if ($candidate === '') {
+            return $generator->generateForNotetaker(
+                $notetakerName,
+                $meeting->creator,
+                $meeting->division,
+                $meeting->scheduled_at,
+            );
+        }
+
+        if ($notetakerName !== $meeting->notetaker_name
+            && $candidate === $oldStoredNumber
+            && $generator->wasAutoGenerated(
+                $oldStoredNumber,
+                $meeting->notetaker_name,
+                $meeting->creator,
+                $meeting->division,
+                $meeting->scheduled_at,
+            )) {
+            return $generator->generateForNotetaker(
+                $notetakerName,
+                $meeting->creator,
+                $meeting->division,
+                $meeting->scheduled_at,
+            );
+        }
+
+        return $candidate;
     }
 
     /**

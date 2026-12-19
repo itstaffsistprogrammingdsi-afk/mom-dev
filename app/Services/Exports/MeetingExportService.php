@@ -511,7 +511,8 @@ class MeetingExportService
         return $meeting->loadMissing([
             'division:id,name,head_id',
             'division.head:id,name',
-            'creator:id,name',
+            'creator:id,name,division_id',
+            'creator.division:id,name',
             'template:id,name',
             'participants.user:id,name,job_title,division_id',
             'participants.user.division:id,name',
@@ -557,6 +558,11 @@ class MeetingExportService
 
     private function effectiveNumber(Meeting $meeting): string
     {
-        return $meeting->nomor_notulensi ?: $this->numbers->generate($meeting->division, $meeting->scheduled_at);
+        return $meeting->nomor_notulensi ?: $this->numbers->generateForNotetaker(
+            $meeting->notetaker_name,
+            $meeting->creator,
+            $meeting->division,
+            $meeting->scheduled_at,
+        );
     }
 }

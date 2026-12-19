@@ -13,6 +13,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { createEncryption, encryptContent, isCryptoAvailable } from '@/lib/e2e';
 import { clearPendingDek, setDek, setPendingDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, confidentialityLabels, documentTypeClasses, documentTypeLabels, formatDateTime, meetingTypeLabels } from '@/lib/labels';
+import { generateMeetingNumber, resolveNotetakerDivisionName } from '@/lib/meetingNumber';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import { type BreadcrumbItem, type Division, type E2eDraft, type Location, type SharedData, type User } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
@@ -47,11 +48,17 @@ const props = defineProps<{
     templates: Template[];
     divisions: Division[];
     locations: Location[];
-    users: (Pick<User, 'id' | 'name' | 'email'> & { division_id: number | null; job_title?: string | null; role?: string })[];
+    users: (Pick<User, 'id' | 'name' | 'email'> & {
+        division_id: number | null;
+        division_name?: string | null;
+        job_title?: string | null;
+        role?: string;
+    })[];
     topics: { id: number; name: string }[];
     defaultContent: JSONContent;
     documentTypes: { value: string; label: string; description: string }[];
     creatorName: string;
+    creatorDivisionName?: string | null;
     approverName: string;
 }>();
 
@@ -100,6 +107,47 @@ const form = useForm<CreateForm>({
     participant_ids: [],
     content: props.defaultContent as JSONContent,
 });
+
+const nomorAuto = ref(true);
+
+function resolveCreateDivisionName(): string | null {
+    return resolveNotetakerDivisionName({
+        notetakerName: form.notetaker_name,
+        users: props.users,
+        divisions: props.divisions,
+        creatorDivisionName: props.creatorDivisionName,
+        meetingDivisionName: props.divisions.find((division) => String(division.id) === String(form.division_id))?.name ?? null,
+    });
+}
+
+function syncAutoNumber(): void {
+    if (!nomorAuto.value) {
+        return;
+    }
+
+    form.nomor_notulensi = generateMeetingNumber(form.scheduled_at, resolveCreateDivisionName());
+}
+
+const nomorModel = computed({
+    get: () => form.nomor_notulensi,
+    set: (value: string) => {
+        if (value === form.nomor_notulensi) {
+            return;
+        }
+
+        nomorAuto.value = false;
+        form.nomor_notulensi = value;
+    },
+});
+
+syncAutoNumber();
+
+watch(
+    () => [form.notetaker_name, form.scheduled_at, form.division_id],
+    () => {
+        syncAutoNumber();
+    },
+);
 
 const e2e = ref<E2eDraft>({ enabled: false, password: '', confirm: '' });
 const e2eError = ref('');
@@ -743,7 +791,7 @@ onBeforeUnmount(() => {
                             v-if="isMeetingDocument"
                             v-model:content="form.content"
                             v-model:mode="form.editor_mode"
-                            v-model:nomor="form.nomor_notulensi"
+                            v-model:nomor="nomorModel"
                             :title="form.title"
                             :agenda="form.agenda"
                             :scheduled-at="form.scheduled_at"

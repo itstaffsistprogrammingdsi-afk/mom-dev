@@ -16,6 +16,7 @@ import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, encryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek } from '@/lib/e2e-key-store';
 import { actionPriorityLabels, confidentialityLabels, roleLabels } from '@/lib/labels';
+import { generateMeetingNumber, isGeneratedMeetingNumber, replaceMeetingNumberDivision, resolveNotetakerDivisionName } from '@/lib/meetingNumber';
 import { createClientId, heartbeatPresence, leavePresence, type PresenceUser } from '@/lib/presence';
 import { sanitizeE2eContent } from '@/lib/tiptap';
 import {
@@ -65,12 +66,21 @@ interface EditableMeeting extends Meeting {
 const props = defineProps<{
     meeting: EditableMeeting;
     encryption?: E2eKeyMaterial | null;
-    users: { id: number; name: string; job_title?: string | null; role?: string; can_approve?: boolean }[];
+    users: {
+        id: number;
+        name: string;
+        job_title?: string | null;
+        role?: string;
+        division_id?: number | null;
+        division_name?: string | null;
+        can_approve?: boolean;
+    }[];
     divisions: Division[];
     locations: Location[];
     topics: { id: number; name: string }[];
     collab?: { url: string; document: string; token: string; user: string } | null;
     creatorName: string;
+    creatorDivisionName?: string | null;
     approverName: string;
     defaultApproverName?: string;
     signatures: MeetingSignatures;
@@ -115,6 +125,46 @@ const form = useForm<EditForm>({
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
     content_revision: props.meeting.content_revision ?? 0,
 });
+
+const nomorAuto = ref(isGeneratedMeetingNumber(form.nomor_notulensi) || form.nomor_notulensi.trim() === '');
+
+function resolveEditDivisionName(notetakerName: string): string | null {
+    return resolveNotetakerDivisionName({
+        notetakerName,
+        users: props.users,
+        divisions: props.divisions,
+        creatorDivisionName: props.creatorDivisionName,
+        meetingDivisionName: props.meeting.division?.name ?? null,
+    });
+}
+
+const nomorModel = computed({
+    get: () => form.nomor_notulensi,
+    set: (value: string) => {
+        if (value === form.nomor_notulensi) {
+            return;
+        }
+
+        nomorAuto.value = false;
+        form.nomor_notulensi = value;
+    },
+});
+
+watch(
+    () => form.notetaker_name,
+    (notetakerName, previous) => {
+        if (!nomorAuto.value || notetakerName === previous) {
+            return;
+        }
+
+        const divisionName = resolveEditDivisionName(notetakerName);
+
+        form.nomor_notulensi =
+            form.nomor_notulensi.trim() === ''
+                ? generateMeetingNumber(props.meeting.scheduled_at, divisionName)
+                : replaceMeetingNumberDivision(form.nomor_notulensi, divisionName);
+    },
+);
 
 const eligibleApprovers = computed(() => {
     const eligible = props.users.filter((userOption) => userOption.can_approve === true);
@@ -814,6 +864,10 @@ async function runAutosave() {
             presentChannel?.postMessage({ type: 'updated', revision: data.content_revision });
         }
 
+        if (typeof data.nomor_notulensi === 'string' && data.nomor_notulensi !== form.nomor_notulensi) {
+            form.nomor_notulensi = data.nomor_notulensi;
+        }
+
         lastSavedAt.value = new Date(data.saved_at).toLocaleTimeString(locale.value, {
             hour: '2-digit',
             minute: '2-digit',
@@ -1185,7 +1239,7 @@ onBeforeUnmount(() => {
                                 v-if="props.meeting.document_type === 'meeting'"
                                 v-model:content="form.content"
                                 v-model:mode="form.editor_mode"
-                                v-model:nomor="form.nomor_notulensi"
+                                v-model:nomor="nomorModel"
                                 :title="form.title"
                                 :agenda="form.agenda"
                                 :scheduled-at="props.meeting.scheduled_at"
