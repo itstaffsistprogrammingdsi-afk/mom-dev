@@ -756,7 +756,12 @@ const canManage = computed(() => props.can.manage ?? props.can.update);
 const canManageAttendance = computed(() => props.can.manageAttendance ?? props.can.manage ?? props.can.update);
 const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
 const approverDisplayName = computed(
-    () => props.meeting.approver?.name ?? props.signatures.approver?.name ?? props.approverName ?? t('minutes.chair'),
+    () =>
+        props.meeting.approver_name?.trim() ||
+        props.meeting.approver?.name ||
+        props.signatures.approver?.name ||
+        props.approverName ||
+        t('minutes.chair'),
 );
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));

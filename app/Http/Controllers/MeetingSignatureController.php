@@ -182,6 +182,7 @@ class MeetingSignatureController extends Controller
             return $meeting->notetaker_name ?: ($meeting->creator?->name ?? 'Notulis');
         }
 
-        return $meeting->approver?->name ?? (string) config('app.default_approver_name');
+        return $meeting->approver_name
+            ?: ($meeting->approver?->name ?? (string) config('app.default_approver_name'));
     }
 }

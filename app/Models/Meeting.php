@@ -43,6 +43,7 @@ class Meeting extends Model
         'location_id',
         'created_by',
         'notetaker_name',
+        'approver_name',
         'scheduled_at',
         'started_at',
         'ended_at',

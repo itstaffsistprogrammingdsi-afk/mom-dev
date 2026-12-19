@@ -337,10 +337,11 @@ class MeetingController extends Controller
             'communicationMembers' => $communicationMembers,
             'branchHead' => $branchHead,
             'comments' => $commentPayload,
-            'approverName' => $approvalSummary['approvers'][0]['name']
-                ?? $meeting->approver?->name
-                ?? $meeting->approvedBy?->name
-                ?? config('app.default_approver_name'),
+            'approverName' => $meeting->approver_name
+                ?: ($approvalSummary['approvers'][0]['name']
+                    ?? $meeting->approver?->name
+                    ?? $meeting->approvedBy?->name
+                    ?? config('app.default_approver_name')),
             'can' => [
                 'update' => $canManage,
                 'manageAttendance' => $user->can('manageAttendance', $meeting),
@@ -409,7 +410,18 @@ class MeetingController extends Controller
                 'changeConfidentiality' => $request->user()->can('changeConfidentiality', $meeting),
                 'changeEncryptionPassword' => $request->user()->can('changeEncryptionPassword', $meeting),
             ],
-            'users' => User::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'job_title', 'role']),
+            'users' => User::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'job_title', 'role'])
+                ->map(fn (User $candidate) => [
+                    'id' => $candidate->id,
+                    'name' => $candidate->name,
+                    'job_title' => $candidate->job_title,
+                    'role' => $candidate->role?->value,
+                    'can_approve' => $candidate->isEligibleApprover(),
+                ])
+                ->values(),
             'divisions' => Division::query()->with('branch:id,name')->orderBy('name')->get(['id', 'name', 'branch_id']),
             'locations' => $this->activeLocations(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
@@ -420,9 +432,10 @@ class MeetingController extends Controller
                 'user' => $request->user()->name,
             ] : null,
             'creatorName' => $meeting->creator?->name ?? $request->user()->name,
-            'approverName' => $meeting->approver?->name
-                ?? $meeting->approvedBy?->name
-                ?? config('app.default_approver_name'),
+            'approverName' => $meeting->approver_name
+                ?: ($meeting->approver?->name
+                    ?? $meeting->approvedBy?->name
+                    ?? config('app.default_approver_name')),
         ]);
     }
 
@@ -444,6 +457,7 @@ class MeetingController extends Controller
             'location_id' => ['sometimes', 'nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'approver_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
             'priority' => ['sometimes', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
@@ -453,6 +467,9 @@ class MeetingController extends Controller
         $notetakerName = array_key_exists('notetaker_name', $validated)
             ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
             : $meeting->notetaker_name;
+        $approverName = array_key_exists('approver_name', $validated)
+            ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
+            : $meeting->approver_name;
 
         $incoming = $validated['content'] ?? null;
         $isE2e = $meeting->isE2eEncrypted();
@@ -518,6 +535,7 @@ class MeetingController extends Controller
             'location_id' => array_key_exists('location_id', $validated) ? $validated['location_id'] : $meeting->location_id,
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
             'notetaker_name' => $notetakerName,
+            'approver_name' => $approverName,
             'confidentiality' => $confidentiality['value'],
             'priority' => $validated['priority'] ?? $meeting->priority,
             'content' => $content,
@@ -564,6 +582,7 @@ class MeetingController extends Controller
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
+            'approver_name' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
             'priority' => ['nullable', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
@@ -573,6 +592,9 @@ class MeetingController extends Controller
         $notetakerName = array_key_exists('notetaker_name', $validated)
             ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
             : $meeting->notetaker_name;
+        $approverName = array_key_exists('approver_name', $validated)
+            ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
+            : $meeting->approver_name;
 
         $incoming = $validated['content'] ?? null;
         $isE2e = $meeting->isE2eEncrypted();
@@ -616,8 +638,9 @@ class MeetingController extends Controller
         $nextRevision = ((int) $meeting->content_revision) + 1;
 
         $meeting->update([
-            ...collect($validated)->except(['notetaker_name', 'content', 'content_revision'])->all(),
+            ...collect($validated)->except(['notetaker_name', 'approver_name', 'content', 'content_revision'])->all(),
             'notetaker_name' => $notetakerName,
+            'approver_name' => $approverName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'confidentiality' => $confidentiality['value'],
@@ -784,6 +807,7 @@ class MeetingController extends Controller
                 'finalized_at' => now(),
                 'approved_by' => $request->user()->id,
                 'approver_id' => $resolvedApproverId,
+                'approver_name' => $resolvedApproverId ? null : $meeting->approver_name,
             ]);
 
             $versions->snapshot($meeting, 'finalized', $request->user()->id);

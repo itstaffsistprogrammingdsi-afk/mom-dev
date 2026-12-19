@@ -6,6 +6,7 @@ use App\Enums\Confidentiality;
 use App\Models\Meeting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class MeetingExportTest extends TestCase
@@ -183,6 +184,57 @@ class MeetingExportTest extends TestCase
         $this->assertStringContainsString('Information Technology (Peserta Hadir)', $documentXml);
         $this->assertStringNotContainsString('Peserta Tidak Hadir', $documentXml);
         $this->assertStringNotContainsString('Peserta Belum Diabsen', $documentXml);
+    }
+
+    public function test_manual_approver_name_is_saved_and_used_in_edit_prop_and_exports(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $notulis->id,
+            'status' => 'draft',
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($notulis)
+            ->patchJson(route('meetings.autosave', $meeting), ['approver_name' => 'dr. Ayu Dwinanti'])
+            ->assertOk();
+
+        $meeting->refresh();
+        $this->assertSame('dr. Ayu Dwinanti', $meeting->approver_name);
+
+        $this->actingAs($notulis)
+            ->get(route('meetings.edit', $meeting))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Meetings/Edit')
+                ->where('meeting.approver_name', 'dr. Ayu Dwinanti')
+                ->where('approverName', 'dr. Ayu Dwinanti')
+            );
+
+        $response = $this->actingAs($notulis)->get(route('meetings.export.word', $meeting));
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'mom_docx_test_');
+        file_put_contents($path, $response->getContent());
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+        $documentXml = (string) $zip->getFromName('word/document.xml');
+        $zip->close();
+        @unlink($path);
+
+        $this->assertStringContainsString('dr. Ayu Dwinanti', $documentXml);
+
+        $meeting->load(['creator:id,name', 'approvedBy:id,name', 'participants.user:id,name,job_title', 'actionItems']);
+        $html = view('exports.meeting-minutes-pdf', [
+            'meeting' => $meeting,
+            'contentHtml' => '',
+            'nomor' => '01/I/TI/2026',
+            'logoPath' => public_path('company-logo.png'),
+            'hasTable' => false,
+            'hasResultHeading' => false,
+            'hasAgendaHeading' => false,
+        ])->render();
+
+        $this->assertStringContainsString('dr. Ayu Dwinanti', $html);
     }
 
     public function test_unrelated_user_cannot_export_restricted_meeting(): void

@@ -42,6 +42,7 @@ import {
     LockKeyhole,
     Maximize2,
     Minimize2,
+    PenLine,
     Plus,
     Search,
     Settings2,
@@ -64,7 +65,7 @@ interface EditableMeeting extends Meeting {
 const props = defineProps<{
     meeting: EditableMeeting;
     encryption?: E2eKeyMaterial | null;
-    users: { id: number; name: string; job_title?: string | null; role?: string }[];
+    users: { id: number; name: string; job_title?: string | null; role?: string; can_approve?: boolean }[];
     divisions: Division[];
     locations: Location[];
     topics: { id: number; name: string }[];
@@ -93,6 +94,7 @@ interface EditForm {
     location_id: string;
     agenda: string;
     notetaker_name: string;
+    approver_name: string;
     confidentiality: string;
     priority: string;
     content: JSONContent;
@@ -106,11 +108,14 @@ const form = useForm<EditForm>({
     location_id: props.meeting.location_id ? String(props.meeting.location_id) : '',
     agenda: props.meeting.agenda ?? '',
     notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
+    approver_name: props.meeting.approver_name?.trim() || props.approverName || '',
     confidentiality: props.meeting.confidentiality,
     priority: props.meeting.priority ?? 'medium',
     content: (props.meeting.content ?? { type: 'doc', content: [{ type: 'paragraph' }] }) as JSONContent,
     content_revision: props.meeting.content_revision ?? 0,
 });
+
+const eligibleApprovers = computed(() => props.users.filter((userOption) => userOption.can_approve === true));
 
 const autosaveState = ref<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('idle');
 const clientId = createClientId();
@@ -541,7 +546,7 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.location_id, form.agenda, form.notetaker_name, form.confidentiality, form.priority, form.content],
+    () => [form.title, form.nomor_notulensi, form.editor_mode, form.location_id, form.agenda, form.notetaker_name, form.approver_name, form.confidentiality, form.priority, form.content],
     () => {
         if (!autosaveReady) {
             return;
@@ -617,6 +622,7 @@ async function runAutosave() {
                 location_id: form.location_id || null,
                 agenda: form.agenda,
                 notetaker_name: form.notetaker_name,
+                approver_name: form.approver_name,
                 confidentiality: form.confidentiality,
                 priority: form.priority,
                 content: payloadContent,
@@ -845,6 +851,32 @@ onBeforeUnmount(() => {
                                         {{ form.errors.notetaker_name }}
                                     </p>
                                 </div>
+                                <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5">
+                                    <Label for="approver_name" class="flex items-center gap-2">
+                                        <PenLine class="size-4 text-muted-foreground" />
+                                        {{ t('editor.approver') }}
+                                    </Label>
+                                    <Input
+                                        id="approver_name"
+                                        v-model="form.approver_name"
+                                        list="edit-approver-options"
+                                        :placeholder="t('editor.approverPlaceholder')"
+                                        :aria-invalid="Boolean(form.errors.approver_name)"
+                                        aria-describedby="edit-approver-hint edit-approver-error"
+                                    />
+                                    <datalist id="edit-approver-options">
+                                        <option v-for="userOption in eligibleApprovers" :key="userOption.id" :value="userOption.name" />
+                                    </datalist>
+                                    <p id="edit-approver-hint" class="text-xs text-muted-foreground">{{ t('editor.approverHint') }}</p>
+                                    <p
+                                        v-if="form.errors.approver_name"
+                                        id="edit-approver-error"
+                                        role="alert"
+                                        class="text-xs font-medium text-destructive"
+                                    >
+                                        {{ form.errors.approver_name }}
+                                    </p>
+                                </div>
                                 <div class="space-y-1.5">
                                     <Label for="confidentiality">{{ t('editor.confidentiality') }}</Label>
                                     <Select id="confidentiality" v-model="form.confidentiality" :disabled="!props.can.changeConfidentiality">
@@ -942,7 +974,7 @@ onBeforeUnmount(() => {
                                 :scheduled-at="props.meeting.scheduled_at"
                                 :participants="participants"
                                 :creator-name="form.notetaker_name || props.creatorName"
-                                :approver-name="props.approverName"
+                                :approver-name="form.approver_name.trim() || props.approverName"
                                 :signatures="props.signatures"
                                 :users="props.users"
                                 :divisions="props.divisions"

@@ -117,7 +117,10 @@ class MeetingApprovalService
                 ]));
             }
 
-            $lockedMeeting->update(['approver_id' => $ids->first()]);
+            $lockedMeeting->update([
+                'approver_id' => $ids->first(),
+                'approver_name' => null,
+            ]);
 
             $this->audit->log(
                 'meeting.approvals_configured',
@@ -201,7 +204,12 @@ class MeetingApprovalService
             ]);
 
             if (! $lockedMeeting->approver_id) {
-                $lockedMeeting->update(['approver_id' => $approver->id]);
+                $lockedMeeting->update([
+                    'approver_id' => $approver->id,
+                    'approver_name' => null,
+                ]);
+            } else {
+                $lockedMeeting->update(['approver_name' => null]);
             }
 
             $this->audit->log(

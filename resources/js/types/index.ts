@@ -142,6 +142,7 @@ export interface Meeting {
     agenda: string | null;
     content: Record<string, unknown> | null;
     division?: Division | null;
+    approver_name?: string | null;
     creator?: { id: number; name: string } | null;
     approved_by?: { id: number; name: string } | null;
     notetaker_name: string | null;

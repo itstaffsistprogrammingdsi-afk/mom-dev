@@ -437,7 +437,7 @@ class MeetingExportService
             $approverCell->addText(' ');
         }
 
-        $approverCell->addText($this->esc($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')), ['size' => 8.5, 'bold' => true]);
+        $approverCell->addText($this->esc($meeting->approver_name ?: ($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name'))), ['size' => 8.5, 'bold' => true]);
 
         $signatureBlockCell->addText(
             'Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.',

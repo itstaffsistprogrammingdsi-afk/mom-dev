@@ -520,7 +520,7 @@
                         </tr>
                     </table>
                     <div class="signature-name">
-                        <strong>{{ $meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name') }}</strong>
+                        <strong>{{ $meeting->approver_name ?: ($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')) }}</strong>
                         <span class="signature-role">Pemberi Persetujuan</span>
                     </div>
                 </td>
