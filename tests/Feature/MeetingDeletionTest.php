@@ -47,7 +47,10 @@ class MeetingDeletionTest extends TestCase
     public function test_show_page_exposes_delete_permission_for_admin(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $meeting = Meeting::factory()->create();
+        $meeting = Meeting::factory()->create([
+            'created_by' => $admin->id,
+            'confidentiality' => \App\Enums\Confidentiality::Open->value,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('meetings.show', $meeting))
