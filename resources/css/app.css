@@ -271,6 +271,29 @@
         text-align: left;
     }
 
+    .meeting-editor .ProseMirror th:has(.table-heading) {
+        background: hsl(var(--warning-soft) / 0.7);
+    }
+
+    .meeting-editor .ProseMirror th .table-heading p {
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.35;
+    }
+
+    .meeting-editor .ProseMirror th .table-subheading {
+        margin-top: 0.3rem;
+    }
+
+    .meeting-editor .ProseMirror th .table-subheading p,
+    .meeting-editor .ProseMirror th .table-subheading em {
+        font-size: 0.6875rem;
+        font-weight: 400;
+        font-style: italic;
+        line-height: 1.45;
+        color: hsl(var(--muted-foreground));
+    }
+
     .meeting-editor .ProseMirror p.is-editor-empty:first-child::before {
         content: attr(data-placeholder);
         float: left;
