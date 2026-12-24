@@ -14,7 +14,9 @@ const props = withDefaults(
         meetingId: number;
         signatures: MeetingSignatures;
         creatorName: string;
+        creatorJobTitle?: string | null;
         approverName: string;
+        approverJobTitle?: string | null;
         canSignCreator: boolean;
         canSignApprover: boolean;
         showApproverSlot?: boolean;
@@ -82,6 +84,7 @@ function remove(role: 'creator' | 'approver'): void {
                 <div>
                     <p class="text-sm font-semibold">{{ t('signatures.notetaker') }}</p>
                     <p class="text-xs text-muted-foreground">{{ props.signatures.creator?.name ?? props.creatorName }}</p>
+                    <p v-if="props.creatorJobTitle" class="text-xs text-muted-foreground">{{ props.creatorJobTitle }}</p>
                 </div>
                 <span
                     v-if="props.signatures.creator"
@@ -150,6 +153,7 @@ function remove(role: 'creator' | 'approver'): void {
                 <div>
                     <p class="text-sm font-semibold">{{ t('signatures.chair') }}</p>
                     <p class="text-xs text-muted-foreground">{{ props.signatures.approver?.name ?? props.approverName }}</p>
+                    <p v-if="props.approverJobTitle" class="text-xs text-muted-foreground">{{ props.approverJobTitle }}</p>
                 </div>
                 <span
                     v-if="props.signatures.approver"

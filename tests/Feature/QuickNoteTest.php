@@ -37,7 +37,7 @@ class QuickNoteTest extends TestCase
 
         $note = QuickNote::query()->firstOrFail();
 
-        $response->assertRedirect(route('quick-notes.show', $note));
+        $response->assertRedirect(route('quick-notes.edit', $note));
 
         $this->assertSame($creator->id, $note->user_id);
         $this->assertDatabaseHas('quick_note_mentions', [
@@ -142,6 +142,82 @@ class QuickNoteTest extends TestCase
             'action' => 'quick_note.confidentiality_changed',
             'auditable_id' => $note->id,
         ]);
+    }
+
+    public function test_quick_note_autosave_updates_content_title_mentions_and_returns_json(): void
+    {
+        Notification::fake();
+
+        $creator = User::factory()->create(['role' => 'member']);
+        $recipient = User::factory()->create(['role' => 'member']);
+        $note = $this->makeNote($creator);
+        $content = $this->contentMentioning($recipient, 'Isi catatan tersimpan otomatis');
+
+        $this->actingAs($creator)
+            ->patchJson(route('quick-notes.autosave', $note), [
+                'title' => 'Catatan autosave',
+                'confidentiality' => Confidentiality::Division->value,
+                'content' => $content,
+                'mentions' => [
+                    ['user_id' => $recipient->id, 'response_hours' => 4],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['saved_at', 'note' => ['id', 'title', 'content', 'mentions']]);
+
+        $note->refresh();
+
+        $this->assertSame('Catatan autosave', $note->title);
+        $this->assertSame(Confidentiality::Division, $note->confidentiality);
+        $this->assertStringContainsString('Isi catatan tersimpan otomatis', $note->content_text);
+        $this->assertDatabaseHas('quick_note_mentions', [
+            'quick_note_id' => $note->id,
+            'user_id' => $recipient->id,
+            'response_hours' => 4,
+        ]);
+        Notification::assertSentTo($recipient, QuickNoteMentionNotification::class);
+    }
+
+    public function test_unrelated_user_cannot_autosave_quick_note(): void
+    {
+        $creator = User::factory()->create(['role' => 'member']);
+        $stranger = User::factory()->create(['role' => 'member']);
+        $note = $this->makeNote($creator);
+
+        $this->actingAs($stranger)
+            ->patchJson(route('quick-notes.autosave', $note), ['title' => 'Tidak boleh'])
+            ->assertForbidden();
+    }
+
+    public function test_quick_note_autosave_accepts_json_form_data_and_replaces_blob_photos(): void
+    {
+        Storage::fake('local');
+
+        $creator = User::factory()->create(['role' => 'member']);
+        $note = $this->makeNote($creator);
+        $content = [
+            'type' => 'doc',
+            'content' => [
+                ['type' => 'image', 'attrs' => ['src' => 'blob:http://localhost/new-photo']],
+            ],
+        ];
+
+        $this->actingAs($creator)
+            ->patch(route('quick-notes.autosave', $note), [
+                'title' => 'Dengan foto',
+                'content' => json_encode($content, JSON_THROW_ON_ERROR),
+                'mentions' => json_encode([], JSON_THROW_ON_ERROR),
+                'photos' => [UploadedFile::fake()->image('autosave.jpg')],
+            ])
+            ->assertOk()
+            ->assertJsonPath('note.title', 'Dengan foto');
+
+        $note->refresh();
+        $photoId = array_key_first($note->photos ?? []);
+
+        $this->assertNotNull($photoId);
+        $this->assertSame($photoId, data_get($note->content, 'content.0.attrs.photoId'));
+        Storage::disk('local')->assertExists($note->photos[$photoId]['path']);
     }
 
     public function test_mentioned_user_can_respond_and_creator_is_notified(): void

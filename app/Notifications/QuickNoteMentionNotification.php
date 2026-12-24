@@ -14,7 +14,7 @@ class QuickNoteMentionNotification extends Notification implements ShouldQueueAf
 
     public function __construct(public QuickNote $quickNote)
     {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

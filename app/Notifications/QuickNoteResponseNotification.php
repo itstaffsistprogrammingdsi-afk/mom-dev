@@ -19,7 +19,7 @@ class QuickNoteResponseNotification extends Notification implements ShouldQueueA
         public QuickNoteMention $mention,
         public User $responder,
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

@@ -5,6 +5,7 @@ import LocaleSwitcher from '@/components/LocaleSwitcher.vue';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { SidebarTrigger } from '@/components/ui/sidebar';
+import { useUnreadNotifications } from '@/composables/useUnreadNotifications';
 import type { BreadcrumbItemType, SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { Bell, ChevronLeft, Keyboard, Search } from 'lucide-vue-next';
@@ -22,7 +23,7 @@ const props = withDefaults(
 
 const page = usePage<SharedData>();
 const { t } = useI18n();
-const unread = computed(() => page.props.notifications?.unread ?? 0);
+const { unread } = useUnreadNotifications();
 const shortcutsOpen = ref(false);
 const paletteOpen = ref(false);
 
@@ -93,7 +94,7 @@ function goBack() {
 
             <button
                 type="button"
-                class="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-ui hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden max-sm:size-11"
+                class="inline-flex size-9 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-ui hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 max-sm:size-11 md:hidden"
                 :aria-label="t('common.globalSearch')"
                 @click="paletteOpen = true"
             >
@@ -115,7 +116,13 @@ function goBack() {
                 :aria-label="unread > 0 ? t('notifications.ariaUnread', { n: unread }) : t('nav.notifications')"
             >
                 <Bell class="size-4" aria-hidden="true" />
-                <span v-if="unread > 0" class="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary ring-2 ring-background" />
+                <span
+                    v-if="unread > 0"
+                    class="absolute -right-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground ring-2 ring-background"
+                    aria-hidden="true"
+                >
+                    {{ unread > 99 ? '99+' : unread }}
+                </span>
             </Link>
 
             <div class="hidden items-center gap-1 md:flex">

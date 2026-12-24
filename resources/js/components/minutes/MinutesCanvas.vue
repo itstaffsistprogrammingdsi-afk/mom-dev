@@ -24,7 +24,9 @@ const props = withDefaults(
         participants: { id: number; name: string }[];
         content: JSONContent;
         creatorName: string;
+        creatorJobTitle?: string | null;
         approverName: string;
+        approverJobTitle?: string | null;
         signatures?: MeetingSignatures;
         users?: { id: number; name: string; division_id?: number | null; job_title?: string | null }[];
         divisions?: Division[];
@@ -182,7 +184,9 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 <div class="mt-5">
                     <SignatureBlock
                         :creator-name="props.creatorName"
+                        :creator-job-title="props.creatorJobTitle"
                         :approver-name="props.approverName"
+                        :approver-job-title="props.approverJobTitle"
                         :creator-signature="props.signatures?.creator ?? null"
                         :approver-signature="props.signatures?.approver ?? null"
                     />
@@ -249,7 +253,9 @@ const displayedAgenda = computed(() => (agendaLines.value.length > 0 ? agendaLin
                 <div class="p-3 sm:p-4">
                     <SignatureBlock
                         :creator-name="props.creatorName"
+                        :creator-job-title="props.creatorJobTitle"
                         :approver-name="props.approverName"
+                        :approver-job-title="props.approverJobTitle"
                         :creator-signature="props.signatures?.creator ?? null"
                         :approver-signature="props.signatures?.approver ?? null"
                     />

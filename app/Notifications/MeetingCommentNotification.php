@@ -20,7 +20,7 @@ class MeetingCommentNotification extends Notification implements ShouldQueueAfte
         public MeetingComment $comment,
         public string $reason = 'mention',
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

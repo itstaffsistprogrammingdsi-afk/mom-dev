@@ -14,8 +14,8 @@ import { saveFileToDevice } from '@/mobile/native';
 import type { Division, QuickNote } from '@/types';
 import { Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
-import { Camera, Clock3, ImagePlus, ShieldCheck, StickyNote, Trash2, Users } from 'lucide-vue-next';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { AlertCircle, Camera, CheckCircle2, Clock3, ImagePlus, Loader2, ShieldCheck, StickyNote, Trash2, Users, Wifi } from 'lucide-vue-next';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Props {
@@ -47,6 +47,15 @@ const form = useForm<QuickNoteForm>({
     mentions: [],
     photos: [],
 });
+
+const autosaveState = ref<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('idle');
+const lastSavedAt = ref<string | null>(null);
+const isDirty = ref(false);
+const isOffline = ref(false);
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+let autosaveInFlight = false;
+let changeVersion = 0;
+let applyingServerState = false;
 
 const responseHours = ref<Record<number, number>>(
     Object.fromEntries(
@@ -202,8 +211,217 @@ function clearPhotos() {
     }
 }
 
+function clearUploadedPhotoState() {
+    form.photos = [];
+    selectedPhotoUrls.value.forEach((url) => URL.revokeObjectURL(url));
+    selectedPhotoUrls.value = [];
+
+    if (cameraInput.value) {
+        cameraInput.value.value = '';
+    }
+
+    if (galleryInput.value) {
+        galleryInput.value.value = '';
+    }
+}
+
+const autosaveLabel = computed(() => {
+    if (autosaveState.value === 'saving') {
+        return t('quickNotes.composer.autosave.saving');
+    }
+
+    if (autosaveState.value === 'saved') {
+        return t('quickNotes.composer.autosave.saved', { time: lastSavedAt.value ?? '' }).trim();
+    }
+
+    if (autosaveState.value === 'error') {
+        return t('quickNotes.composer.autosave.failed');
+    }
+
+    if (autosaveState.value === 'offline') {
+        return t('quickNotes.composer.autosave.offline');
+    }
+
+    return t('quickNotes.composer.autosave.idle');
+});
+
+const autosaveTone = computed(() => {
+    if (autosaveState.value === 'error') {
+        return 'text-destructive';
+    }
+
+    if (autosaveState.value === 'offline') {
+        return 'text-warning-strong';
+    }
+
+    if (autosaveState.value === 'saved') {
+        return 'text-success-strong';
+    }
+
+    return 'text-muted-foreground';
+});
+
+function csrfToken(): string {
+    return document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+}
+
+function scheduleAutosave(): void {
+    if (!isEdit.value) {
+        return;
+    }
+
+    if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+    }
+
+    if (isOffline.value) {
+        autosaveState.value = 'offline';
+
+        return;
+    }
+
+    autosaveTimer = setTimeout(() => {
+        void autosave();
+    }, 1500);
+}
+
+function markDirty(): void {
+    if (!isEdit.value || applyingServerState) {
+        return;
+    }
+
+    changeVersion += 1;
+    isDirty.value = true;
+
+    if (!navigator.onLine) {
+        isOffline.value = true;
+        autosaveState.value = 'offline';
+
+        return;
+    }
+
+    isOffline.value = false;
+    autosaveState.value = 'idle';
+    scheduleAutosave();
+}
+
+function handleOffline(): void {
+    isOffline.value = true;
+
+    if (isEdit.value && isDirty.value) {
+        autosaveState.value = 'offline';
+    }
+}
+
+function handleOnline(): void {
+    isOffline.value = false;
+
+    if (isEdit.value && isDirty.value) {
+        autosaveState.value = 'idle';
+        scheduleAutosave();
+    }
+}
+
+function handleBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!isEdit.value || (!isDirty.value && !autosaveInFlight)) {
+        return;
+    }
+
+    event.preventDefault();
+    event.returnValue = '';
+}
+
+async function autosave(): Promise<void> {
+    if (!isEdit.value || !props.note || !isDirty.value || autosaveInFlight) {
+        return;
+    }
+
+    if (!navigator.onLine) {
+        isOffline.value = true;
+        autosaveState.value = 'offline';
+
+        return;
+    }
+
+    const requestedVersion = changeVersion;
+    const payload = new FormData();
+    payload.append('_method', 'PATCH');
+    payload.append('title', form.title);
+    payload.append('confidentiality', form.confidentiality);
+    payload.append('content', JSON.stringify(form.content));
+    payload.append(
+        'mentions',
+        JSON.stringify(
+            mentionedPeople.value.map((person) => ({
+                user_id: person.id,
+                response_hours: responseHours.value[person.id] ?? 24,
+            })),
+        ),
+    );
+    form.photos.forEach((photo) => payload.append('photos[]', photo));
+
+    autosaveInFlight = true;
+    autosaveState.value = 'saving';
+
+    try {
+        const response = await fetch(route('quick-notes.autosave', props.note.id), {
+            method: 'POST',
+            body: payload,
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken(),
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`Autosave failed with status ${response.status}`);
+        }
+
+        const data = (await response.json()) as {
+            saved_at: string;
+            note: QuickNote;
+        };
+
+        if (requestedVersion !== changeVersion) {
+            scheduleAutosave();
+
+            return;
+        }
+
+        applyingServerState = true;
+        form.title = data.note.title;
+        form.confidentiality = data.note.confidentiality;
+        form.content = data.note.content as JSONContent;
+        responseHours.value = Object.fromEntries(
+            (data.note.mentions ?? []).filter((mention) => mention.user_id).map((mention) => [mention.user_id as number, mention.response_hours]),
+        );
+        clearUploadedPhotoState();
+        await nextTick();
+        applyingServerState = false;
+
+        isDirty.value = false;
+        isOffline.value = false;
+        lastSavedAt.value = new Date(data.saved_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        autosaveState.value = 'saved';
+    } catch {
+        autosaveState.value = isOffline.value ? 'offline' : 'error';
+    } finally {
+        autosaveInFlight = false;
+    }
+}
+
 onBeforeUnmount(() => {
     stopCamera();
+
+    if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+    }
+
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('beforeunload', handleBeforeUnload);
 
     const urls = selectedPhotoUrls.value;
     setTimeout(() => urls.forEach((url) => URL.revokeObjectURL(url)), 1000);
@@ -237,18 +455,37 @@ function setHours(userId: number, value: string | number) {
 }
 
 function submit() {
+    if (props.note) {
+        return;
+    }
+
     form.mentions = mentionedPeople.value.map((person) => ({
         user_id: person.id,
         response_hours: responseHours.value[person.id] ?? 24,
     }));
 
-    if (props.note) {
-        form.patch(route('quick-notes.update', props.note.id), { forceFormData: true });
-        return;
-    }
-
     form.post(route('quick-notes.store'), { forceFormData: true });
 }
+
+watch(
+    () => [form.title, form.confidentiality, form.content, responseHours.value, form.photos],
+    () => {
+        markDirty();
+    },
+    { deep: true },
+);
+
+onMounted(() => {
+    isOffline.value = !navigator.onLine;
+
+    if (isEdit.value && isOffline.value) {
+        autosaveState.value = 'offline';
+    }
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+});
 </script>
 
 <template>
@@ -439,8 +676,21 @@ function submit() {
                     t('quickNotes.composer.cancel')
                 }}</Link>
             </Button>
-            <Button type="submit" :loading="form.processing">
-                {{ isEdit ? t('quickNotes.composer.save') : t('quickNotes.composer.saveNew') }}
+            <span
+                v-if="isEdit"
+                class="inline-flex items-center gap-2 text-xs font-medium transition-colors duration-fast"
+                :class="autosaveTone"
+                role="status"
+                aria-live="polite"
+            >
+                <Loader2 v-if="autosaveState === 'saving'" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                <CheckCircle2 v-else-if="autosaveState === 'saved'" class="size-3.5" aria-hidden="true" />
+                <AlertCircle v-else-if="autosaveState === 'error'" class="size-3.5" aria-hidden="true" />
+                <Wifi v-else-if="autosaveState === 'offline'" class="size-3.5" aria-hidden="true" />
+                {{ autosaveLabel }}
+            </span>
+            <Button v-else type="submit" :loading="form.processing">
+                {{ t('quickNotes.composer.createNote') }}
             </Button>
         </div>
 

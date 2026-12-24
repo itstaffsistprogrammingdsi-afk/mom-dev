@@ -131,6 +131,7 @@ class MeetingController extends Controller
                     'division_name' => $candidate->division?->name,
                     'job_title' => $candidate->job_title,
                     'role' => $candidate->role?->value,
+                    'can_approve' => $candidate->isEligibleApprover(),
                 ])
                 ->values(),
             'topics' => Topic::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
@@ -140,6 +141,7 @@ class MeetingController extends Controller
                 'label' => $type->label(),
                 'description' => $type->description(),
             ]),
+            'creatorId' => $request->user()->id,
             'creatorName' => $request->user()->name,
             'creatorDivisionName' => $request->user()->division?->name,
             'approverName' => config('app.default_approver_name'),
@@ -166,6 +168,8 @@ class MeetingController extends Controller
             'division_id' => ['nullable', 'exists:divisions,id'],
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
+            'notetaker_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
+            'approver_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'scheduled_at' => ['nullable', 'date'],
             'location' => ['nullable', 'string', 'max:255'],
             'meeting_link' => ['nullable', 'url', 'max:255'],
@@ -207,9 +211,22 @@ class MeetingController extends Controller
             $contentText = $parser->parse($content)['text'];
         }
 
-        $notetakerName = filled($validated['notetaker_name'] ?? null)
-            ? trim($validated['notetaker_name'])
-            : $request->user()->name;
+        $notetaker = $this->activeUser($validated['notetaker_id'] ?? null);
+        $approver = $this->activeUser($validated['approver_id'] ?? null);
+
+        if ($approver !== null && ! $approver->isEligibleApprover()) {
+            throw ValidationException::withMessages([
+                'approver_id' => 'Approver harus berjabatan minimal SPV, Manager, atau Kepala Cabang.',
+            ]);
+        }
+
+        $notetakerName = $notetaker?->name
+            ?? (filled($validated['notetaker_name'] ?? null) ? trim($validated['notetaker_name']) : $request->user()->name);
+        $notetakerId = $notetaker?->id;
+
+        if ($notetaker === null && ! filled($validated['notetaker_name'] ?? null)) {
+            $notetakerId = $request->user()->id;
+        }
         $division = Division::query()->find($validated['division_id'] ?? null);
         $nomor = trim((string) ($validated['nomor_notulensi'] ?? ''))
             ?: app(MeetingNumberGenerator::class)->generateForNotetaker(
@@ -228,6 +245,8 @@ class MeetingController extends Controller
             'document_type' => $documentType->value,
             'priority' => $validated['priority'] ?? DocumentPriority::Medium->value,
             'created_by' => $request->user()->id,
+            'notetaker_id' => $notetakerId,
+            'approver_id' => $approver?->id,
             'content' => $content,
             'content_text' => $contentText,
             'is_e2e_encrypted' => $isE2e,
@@ -262,8 +281,8 @@ class MeetingController extends Controller
             $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
         }
 
-        return redirect()->route('meetings.show', $meeting)
-            ->with('success', 'Notulen berhasil dibuat.');
+        return redirect()->route('meetings.edit', $meeting)
+            ->with('success', 'Dokumen berhasil dibuat.');
     }
 
     public function show(Request $request, Meeting $meeting, AuditLogger $audit, TiptapHtmlRenderer $renderer): Response|RedirectResponse
@@ -284,9 +303,10 @@ class MeetingController extends Controller
             'division:id,name',
             'businessLocation:id,name,type,address,city,branch_id',
             'businessLocation.branch:id,name,code',
-            'creator:id,name',
-            'approvedBy:id,name',
-            'approver:id,name',
+            'creator:id,name,job_title',
+            'approvedBy:id,name,job_title',
+            'notetaker:id,name,job_title',
+            'approver:id,name,job_title',
             'template:id,name,document_type',
             'participants.user:id,name,email,job_title,role',
             'tags',
@@ -411,7 +431,20 @@ class MeetingController extends Controller
     {
         $this->authorize('update', $meeting);
 
-        $meeting->load(['division:id,name,head_id', 'division.head:id,name', 'businessLocation:id,name,type,address,city,branch_id', 'businessLocation.branch:id,name', 'creator:id,name,division_id', 'creator.division:id,name', 'approvedBy:id,name', 'approver:id,name', 'participants.user:id,name', 'tags', 'signatures']);
+        $meeting->load([
+            'division:id,name,head_id',
+            'division.head:id,name',
+            'businessLocation:id,name,type,address,city,branch_id',
+            'businessLocation.branch:id,name',
+            'creator:id,name,division_id,job_title',
+            'creator.division:id,name',
+            'approvedBy:id,name,job_title',
+            'notetaker:id,name,job_title',
+            'approver:id,name,job_title',
+            'participants.user:id,name',
+            'tags',
+            'signatures',
+        ]);
 
         if (! $meeting->isE2eEncrypted()) {
             app(MeetingContentAnchorService::class)->ensureMeeting($meeting);
@@ -483,19 +516,44 @@ class MeetingController extends Controller
             'location_id' => ['sometimes', 'nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'notetaker_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'approver_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'approver_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'confidentiality' => ['sometimes', Rule::enum(Confidentiality::class)],
             'priority' => ['sometimes', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
             'content_revision' => ['sometimes', 'nullable', 'integer'],
         ]);
 
-        $notetakerName = array_key_exists('notetaker_name', $validated)
-            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
-            : $meeting->notetaker_name;
-        $approverName = array_key_exists('approver_name', $validated)
-            ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
-            : $meeting->approver_name;
+        $notetakerId = array_key_exists('notetaker_id', $validated)
+            ? ($validated['notetaker_id'] !== null ? (int) $validated['notetaker_id'] : null)
+            : $meeting->notetaker_id;
+        $notetaker = array_key_exists('notetaker_id', $validated)
+            ? $this->activeUser($notetakerId)
+            : $meeting->notetaker;
+        $notetakerName = $notetaker?->name
+            ?? (array_key_exists('notetaker_name', $validated)
+                ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+                : $meeting->notetaker_name);
+
+        $approverId = array_key_exists('approver_id', $validated)
+            ? ($validated['approver_id'] !== null ? (int) $validated['approver_id'] : null)
+            : $meeting->approver_id;
+        $approver = array_key_exists('approver_id', $validated)
+            ? $this->activeUser($approverId)
+            : $meeting->approver;
+
+        if ($approver !== null && ! $approver->isEligibleApprover()) {
+            throw ValidationException::withMessages([
+                'approver_id' => 'Approver harus berjabatan minimal SPV, Manager, atau Kepala Cabang.',
+            ]);
+        }
+
+        $approverName = $approver !== null
+            ? null
+            : (array_key_exists('approver_name', $validated)
+                ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
+                : $meeting->approver_name);
 
         $incoming = $validated['content'] ?? null;
         $isE2e = $meeting->isE2eEncrypted();
@@ -562,7 +620,9 @@ class MeetingController extends Controller
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
             'location_id' => array_key_exists('location_id', $validated) ? $validated['location_id'] : $meeting->location_id,
             'agenda' => $validated['agenda'] ?? $meeting->agenda,
+            'notetaker_id' => $notetakerId,
             'notetaker_name' => $notetakerName,
+            'approver_id' => $approverId,
             'approver_name' => $approverName,
             'confidentiality' => $confidentiality['value'],
             'priority' => $validated['priority'] ?? $meeting->priority,
@@ -611,19 +671,44 @@ class MeetingController extends Controller
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['nullable', 'string', 'max:255'],
+            'notetaker_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'approver_name' => ['nullable', 'string', 'max:255'],
+            'approver_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'confidentiality' => ['required', Rule::enum(Confidentiality::class)],
             'priority' => ['nullable', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
             'content_revision' => ['nullable', 'integer'],
         ]);
 
-        $notetakerName = array_key_exists('notetaker_name', $validated)
-            ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
-            : $meeting->notetaker_name;
-        $approverName = array_key_exists('approver_name', $validated)
-            ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
-            : $meeting->approver_name;
+        $notetakerId = array_key_exists('notetaker_id', $validated)
+            ? ($validated['notetaker_id'] !== null ? (int) $validated['notetaker_id'] : null)
+            : $meeting->notetaker_id;
+        $notetaker = array_key_exists('notetaker_id', $validated)
+            ? $this->activeUser($notetakerId)
+            : $meeting->notetaker;
+        $notetakerName = $notetaker?->name
+            ?? (array_key_exists('notetaker_name', $validated)
+                ? (filled($validated['notetaker_name']) ? trim($validated['notetaker_name']) : null)
+                : $meeting->notetaker_name);
+
+        $approverId = array_key_exists('approver_id', $validated)
+            ? ($validated['approver_id'] !== null ? (int) $validated['approver_id'] : null)
+            : $meeting->approver_id;
+        $approver = array_key_exists('approver_id', $validated)
+            ? $this->activeUser($approverId)
+            : $meeting->approver;
+
+        if ($approver !== null && ! $approver->isEligibleApprover()) {
+            throw ValidationException::withMessages([
+                'approver_id' => 'Approver harus berjabatan minimal SPV, Manager, atau Kepala Cabang.',
+            ]);
+        }
+
+        $approverName = $approver !== null
+            ? null
+            : (array_key_exists('approver_name', $validated)
+                ? (filled($validated['approver_name']) ? trim($validated['approver_name']) : null)
+                : $meeting->approver_name);
 
         $incoming = $validated['content'] ?? null;
         $isE2e = $meeting->isE2eEncrypted();
@@ -671,8 +756,10 @@ class MeetingController extends Controller
         $nextRevision = ((int) $meeting->content_revision) + 1;
 
         $meeting->update([
-            ...collect($validated)->except(['notetaker_name', 'approver_name', 'content', 'content_revision'])->all(),
+            ...collect($validated)->except(['notetaker_name', 'notetaker_id', 'approver_name', 'approver_id', 'content', 'content_revision'])->all(),
+            'notetaker_id' => $notetakerId,
             'notetaker_name' => $notetakerName,
+            'approver_id' => $approverId,
             'approver_name' => $approverName,
             'nomor_notulensi' => $nomor,
             'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
@@ -767,7 +854,9 @@ class MeetingController extends Controller
             'approvers.*.user_id' => ['required', 'integer', 'distinct', 'exists:users,id'],
         ]);
 
-        $approverId = $validated['approver_id'] ?? null;
+        $approverId = array_key_exists('approver_id', $validated)
+            ? $validated['approver_id']
+            : $meeting->approver_id;
 
         if ($approverId) {
             $approver = User::query()->find($approverId);
@@ -1093,6 +1182,17 @@ class MeetingController extends Controller
         }
 
         return $candidate;
+    }
+
+    private function activeUser(?int $userId): ?User
+    {
+        if ($userId === null) {
+            return null;
+        }
+
+        return User::query()
+            ->where('is_active', true)
+            ->find($userId);
     }
 
     /**

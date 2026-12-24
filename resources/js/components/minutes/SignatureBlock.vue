@@ -10,7 +10,9 @@ const dateLocale = computed(() => (locale.value === 'id' ? 'id-ID' : 'en-US'));
 withDefaults(
     defineProps<{
         creatorName: string;
+        creatorJobTitle?: string | null;
         approverName: string;
+        approverJobTitle?: string | null;
         creatorSignature?: MeetingSignature | null;
         approverSignature?: MeetingSignature | null;
     }>(),
@@ -45,7 +47,7 @@ withDefaults(
                         />
                     </div>
                     <p class="font-semibold">{{ creatorSignature?.name ?? creatorName }}</p>
-                    <p class="text-xs text-muted-foreground">{{ t('minutes.notetaker') }}</p>
+                    <p class="text-xs text-muted-foreground">{{ creatorJobTitle || t('minutes.notetaker') }}</p>
                     <p v-if="creatorSignature?.signed_at" class="text-[10px] text-muted-foreground">
                         {{ t('minutes.signedAt', { date: new Date(creatorSignature.signed_at).toLocaleDateString(dateLocale) }) }}
                     </p>
@@ -61,6 +63,7 @@ withDefaults(
                         />
                     </div>
                     <p class="font-semibold">{{ approverSignature?.name ?? approverName }}</p>
+                    <p class="text-xs text-muted-foreground">{{ approverJobTitle || t('minutes.approverRole') }}</p>
                     <p v-if="approverSignature?.signed_at" class="text-[10px] text-muted-foreground">
                         {{ t('minutes.signedAt', { date: new Date(approverSignature.signed_at).toLocaleDateString(dateLocale) }) }}
                     </p>

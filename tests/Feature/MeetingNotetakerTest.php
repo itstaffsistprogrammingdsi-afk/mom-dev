@@ -7,6 +7,7 @@ use App\Enums\MeetingStatus;
 use App\Models\Meeting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class MeetingNotetakerTest extends TestCase
@@ -26,7 +27,7 @@ class MeetingNotetakerTest extends TestCase
 
         $meeting = Meeting::query()->firstOrFail();
 
-        $response->assertRedirect(route('meetings.show', $meeting));
+        $response->assertRedirect(route('meetings.edit', $meeting));
         $this->assertSame('Tika', $meeting->notetaker_name);
         $this->assertSame($user->id, $meeting->created_by);
     }
@@ -60,5 +61,43 @@ class MeetingNotetakerTest extends TestCase
         ])->assertRedirect(route('meetings.show', $meeting));
 
         $this->assertSame('Tika', $meeting->fresh()->notetaker_name);
+    }
+
+    public function test_creation_can_select_active_notetaker_and_approver_users(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $notetaker = User::factory()->create(['role' => 'notulis', 'job_title' => 'Notulis']);
+        $approver = User::factory()->create(['role' => 'manager', 'job_title' => 'Manager']);
+
+        $response = $this->actingAs($creator)->post(route('meetings.store'), [
+            'title' => 'Rapat Dengan Penanggung Jawab',
+            'meeting_type' => 'weekly',
+            'confidentiality' => 'open',
+            'notetaker_id' => $notetaker->id,
+            'approver_id' => $approver->id,
+        ]);
+
+        $meeting = Meeting::query()->firstOrFail();
+
+        $response->assertRedirect(route('meetings.edit', $meeting));
+        $this->assertSame($notetaker->id, $meeting->notetaker_id);
+        $this->assertSame($notetaker->name, $meeting->notetaker_name);
+        $this->assertSame($approver->id, $meeting->approver_id);
+        $this->assertNull($meeting->approver_name);
+    }
+
+    public function test_create_page_contains_all_active_templates_and_user_picker_data(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $notetaker = User::factory()->create(['role' => 'notulis']);
+
+        $this->actingAs($creator)
+            ->get(route('meetings.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Meetings/Create')
+                ->has('templates')
+                ->where('users', fn ($users) => collect($users)->contains(fn ($user) => $user['id'] === $notetaker->id))
+            );
     }
 }

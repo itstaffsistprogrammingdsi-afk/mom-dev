@@ -499,8 +499,8 @@
                         </tr>
                     </table>
                     <div class="signature-name">
-                        <strong>{{ $meeting->notetaker_name ?: ($meeting->creator?->name ?? '-') }}</strong>
-                        <span class="signature-role">Notulis <span class="signature-hint">(wajib diisi nama penyusun notulen)</span></span>
+                        <strong>{{ $meeting->notetaker_name ?: ($meeting->notetaker?->name ?? $meeting->creator?->name ?? '-') }}</strong>
+                        <span class="signature-role">{{ $meeting->notetaker?->job_title ?: ($meeting->creator?->job_title ?? 'Notulis') }} <span class="signature-hint">(wajib diisi nama penyusun notulen)</span></span>
                     </div>
                 </td>
                 <td style="width: 50%;">
@@ -521,7 +521,7 @@
                     </table>
                     <div class="signature-name">
                         <strong>{{ $meeting->approver_name ?: ($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name')) }}</strong>
-                        <span class="signature-role">Pemberi Persetujuan</span>
+                        <span class="signature-role">{{ $meeting->approver?->job_title ?: ($meeting->approvedBy?->job_title ?? 'Pemberi Persetujuan') }}</span>
                     </div>
                 </td>
             </tr>

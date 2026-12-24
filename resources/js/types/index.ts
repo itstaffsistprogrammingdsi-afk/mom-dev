@@ -143,8 +143,12 @@ export interface Meeting {
     content: Record<string, unknown> | null;
     division?: Division | null;
     approver_name?: string | null;
-    creator?: { id: number; name: string } | null;
-    approved_by?: { id: number; name: string } | null;
+    approver_id?: number | null;
+    creator?: { id: number; name: string; job_title?: string | null } | null;
+    approved_by?: { id: number; name: string; job_title?: string | null } | null;
+    approver?: { id: number; name: string; job_title?: string | null } | null;
+    notetaker?: { id: number; name: string; job_title?: string | null } | null;
+    notetaker_id?: number | null;
     notetaker_name: string | null;
     created_by: number;
     finalized_at: string | null;

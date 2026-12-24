@@ -8,20 +8,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@/lib/labels';
 import { router } from '@inertiajs/vue3';
-import {
-    ArrowDown,
-    ArrowUp,
-    CheckCircle2,
-    Clock3,
-    PenLine,
-    Plus,
-    RefreshCw,
-    Search,
-    Settings2,
-    Upload,
-    X,
-    XCircle,
-} from 'lucide-vue-next';
+import { ArrowDown, ArrowUp, CheckCircle2, Clock3, PenLine, Plus, RefreshCw, Search, Settings2, Upload, X, XCircle } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -29,6 +16,7 @@ interface ApprovalRow {
     id: number;
     user_id: number | null;
     name: string;
+    job_title: string | null;
     stage: number;
     status: 'pending' | 'approved' | 'rejected' | 'revision_requested';
     status_label: string;
@@ -70,9 +58,7 @@ const stages = computed(() => {
         grouped.set(approval.stage, rows);
     }
 
-    return [...grouped.entries()]
-        .sort(([stageA], [stageB]) => stageA - stageB)
-        .map(([stage, items]) => ({ stage, items }));
+    return [...grouped.entries()].sort(([stageA], [stageB]) => stageA - stageB).map(([stage, items]) => ({ stage, items }));
 });
 
 const canConfigureApprovers = computed(() => props.canConfigure && props.approvals.can_configure);
@@ -161,9 +147,7 @@ const availableUsers = computed(() => {
 });
 
 const selectedUsers = computed(() =>
-    selectedIds.value
-        .map((id) => props.users.find((user) => user.id === id) ?? { id, name: `#${id}` })
-        .filter(Boolean),
+    selectedIds.value.map((id) => props.users.find((user) => user.id === id) ?? { id, name: `#${id}` }).filter(Boolean),
 );
 
 function addApprover(userId: number) {
@@ -362,17 +346,19 @@ function onSignatureSelected(event: Event) {
             <div class="flex flex-wrap items-center gap-2">
                 <span
                     class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                    :class="statusClass(props.approvals.overall_status === 'in_progress' ? 'pending' : props.approvals.overall_status === 'none' ? 'pending' : props.approvals.overall_status)"
+                    :class="
+                        statusClass(
+                            props.approvals.overall_status === 'in_progress'
+                                ? 'pending'
+                                : props.approvals.overall_status === 'none'
+                                  ? 'pending'
+                                  : props.approvals.overall_status,
+                        )
+                    "
                 >
                     {{ overallLabel(props.approvals.overall_status === 'none' ? 'none' : props.approvals.overall_status) }}
                 </span>
-                <Button
-                    v-if="canConfigureApprovers"
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    @click="openConfigure"
-                >
+                <Button v-if="canConfigureApprovers" type="button" size="sm" variant="outline" @click="openConfigure">
                     <Settings2 class="size-4" aria-hidden="true" />
                     {{ configureLabel }}
                 </Button>
@@ -388,14 +374,15 @@ function onSignatureSelected(event: Event) {
                 <span class="rounded-full bg-muted px-2.5 py-1 font-medium">
                     {{ props.approvals.mode === 'sequential' ? t('approvals.modeSequential') : t('approvals.modeParallel') }}
                 </span>
-                <span>{{ t('approvals.progress', { done: props.approvals.approvers.filter((row) => row.status === 'approved').length, total: props.approvals.approvers.length }) }}</span>
+                <span>{{
+                    t('approvals.progress', {
+                        done: props.approvals.approvers.filter((row) => row.status === 'approved').length,
+                        total: props.approvals.approvers.length,
+                    })
+                }}</span>
             </div>
 
-            <section
-                v-for="group in stages"
-                :key="group.stage"
-                class="space-y-2.5 rounded-lg border border-border/70 bg-muted/10 p-3"
-            >
+            <section v-for="group in stages" :key="group.stage" class="space-y-2.5 rounded-lg border border-border/70 bg-muted/10 p-3">
                 <p v-if="props.approvals.mode === 'sequential'" class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     {{ t('approvals.stage', { n: group.stage }) }}
                 </p>
@@ -407,12 +394,15 @@ function onSignatureSelected(event: Event) {
                 >
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <div class="flex min-w-0 items-start gap-2.5">
-                            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
+                            <span
+                                class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
+                            >
                                 {{ initials(approval.name) }}
                             </span>
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
                                     <p class="truncate text-sm font-medium">{{ approval.name }}</p>
+                                    <p v-if="approval.job_title" class="mt-0.5 text-xs text-muted-foreground">{{ approval.job_title }}</p>
                                     <span
                                         class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
                                         :class="statusClass(approval.status)"
@@ -420,7 +410,10 @@ function onSignatureSelected(event: Event) {
                                         <component :is="statusIcon(approval.status)" class="size-3" aria-hidden="true" />
                                         {{ approval.status_label }}
                                     </span>
-                                    <span v-if="approval.is_active_stage && approval.status === 'pending'" class="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                                    <span
+                                        v-if="approval.is_active_stage && approval.status === 'pending'"
+                                        class="inline-flex items-center gap-1 text-[11px] font-medium text-primary"
+                                    >
                                         <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                         {{ t('approvals.activeStage') }}
                                     </span>
@@ -440,21 +433,30 @@ function onSignatureSelected(event: Event) {
                                 <RefreshCw class="size-3.5" aria-hidden="true" />
                                 {{ t('approvals.actions.revision') }}
                             </Button>
-                            <Button type="button" size="sm" variant="outline" class="text-destructive-strong" @click="openResponse(approval, 'rejected')">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                class="text-destructive-strong"
+                                @click="openResponse(approval, 'rejected')"
+                            >
                                 <XCircle class="size-3.5" aria-hidden="true" />
                                 {{ t('approvals.actions.reject') }}
                             </Button>
                         </div>
-                        <Button v-else-if="approval.can_sign && !approval.has_signature" type="button" size="sm" variant="outline" @click="openSignature(approval)">
+                        <Button
+                            v-else-if="approval.can_sign && !approval.has_signature"
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            @click="openSignature(approval)"
+                        >
                             <PenLine class="size-3.5" aria-hidden="true" />
                             {{ t('approvals.sign') }}
                         </Button>
                     </div>
 
-                    <p
-                        v-if="approval.reason"
-                        class="mt-2 rounded-md border border-border/70 bg-muted/30 p-2 text-xs leading-5 text-foreground"
-                    >
+                    <p v-if="approval.reason" class="mt-2 rounded-md border border-border/70 bg-muted/30 p-2 text-xs leading-5 text-foreground">
                         {{ approval.reason }}
                     </p>
 
@@ -506,7 +508,9 @@ function onSignatureSelected(event: Event) {
                                 :key="user.id"
                                 class="flex items-center gap-2 rounded-md bg-card px-2.5 py-2 text-sm ring-1 ring-border/70"
                             >
-                                <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                                <span
+                                    class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
+                                >
                                     {{ index + 1 }}
                                 </span>
                                 <span class="min-w-0 flex-1 truncate">{{ user.name }}</span>
@@ -545,7 +549,10 @@ function onSignatureSelected(event: Event) {
                     <div class="space-y-2">
                         <Label for="approver-search">{{ t('approvals.addApprover') }}</Label>
                         <div class="relative">
-                            <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                            <Search
+                                class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden="true"
+                            />
                             <Input
                                 id="approver-search"
                                 v-model="userQuery"
@@ -562,18 +569,26 @@ function onSignatureSelected(event: Event) {
                                 class="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 @click="addApprover(user.id)"
                             >
-                                <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground">
+                                <span
+                                    class="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
+                                >
                                     {{ initials(user.name) }}
                                 </span>
                                 <span class="min-w-0 flex-1 truncate">{{ user.name }}</span>
                                 <span class="truncate text-xs text-muted-foreground">{{ user.job_title ?? user.email ?? '' }}</span>
                                 <Plus class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                             </button>
-                            <p v-if="availableUsers.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">{{ t('approvals.noUsers') }}</p>
+                            <p v-if="availableUsers.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
+                                {{ t('approvals.noUsers') }}
+                            </p>
                         </div>
                     </div>
 
-                    <p v-if="configureError" role="alert" class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong">
+                    <p
+                        v-if="configureError"
+                        role="alert"
+                        class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong"
+                    >
                         {{ configureError }}
                     </p>
                 </div>
@@ -589,9 +604,7 @@ function onSignatureSelected(event: Event) {
             <DialogContent class="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{{ responseTitle }}</DialogTitle>
-                    <DialogDescription>
-                        {{ responseTarget?.name }} · {{ t('approvals.reasonHint') }}
-                    </DialogDescription>
+                    <DialogDescription> {{ responseTarget?.name }} · {{ t('approvals.reasonHint') }} </DialogDescription>
                 </DialogHeader>
 
                 <div class="space-y-2">
@@ -617,7 +630,13 @@ function onSignatureSelected(event: Event) {
                         :loading="responseBusy"
                         @click="submitResponse"
                     >
-                        {{ responseStatus === 'approved' ? t('approvals.actions.approve') : responseStatus === 'rejected' ? t('approvals.actions.reject') : t('approvals.actions.revision') }}
+                        {{
+                            responseStatus === 'approved'
+                                ? t('approvals.actions.approve')
+                                : responseStatus === 'rejected'
+                                  ? t('approvals.actions.reject')
+                                  : t('approvals.actions.revision')
+                        }}
                     </Button>
                 </DialogFooter>
             </DialogContent>

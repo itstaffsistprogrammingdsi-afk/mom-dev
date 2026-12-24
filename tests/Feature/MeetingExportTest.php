@@ -306,6 +306,43 @@ class MeetingExportTest extends TestCase
         $this->assertStringNotContainsString('Admin Sistem', $html);
     }
 
+    public function test_official_meeting_pdf_includes_notetaker_and_approver_job_titles(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis', 'name' => 'Admin Sistem']);
+        $notetaker = User::factory()->create(['role' => 'notulis', 'name' => 'Tika', 'job_title' => 'Notulis Senior']);
+        $approver = User::factory()->create(['role' => 'manager', 'name' => 'Budi', 'job_title' => 'Manajer Operasional']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'notetaker_id' => $notetaker->id,
+            'notetaker_name' => $notetaker->name,
+            'approver_id' => $approver->id,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $meeting->load([
+            'creator:id,name,job_title',
+            'notetaker:id,name,job_title',
+            'approver:id,name,job_title',
+            'approvedBy:id,name,job_title',
+            'participants.user:id,name,job_title',
+            'actionItems',
+        ]);
+
+        $html = view('exports.meeting-minutes-pdf', [
+            'meeting' => $meeting,
+            'contentHtml' => '',
+            'nomor' => '01/I/TI/2026',
+            'logoPath' => public_path('company-logo.png'),
+            'hasTable' => false,
+            'hasResultHeading' => false,
+            'hasAgendaHeading' => false,
+        ])->render();
+
+        $this->assertStringContainsString('Tika', $html);
+        $this->assertStringContainsString('Notulis Senior', $html);
+        $this->assertStringContainsString('Budi', $html);
+        $this->assertStringContainsString('Manajer Operasional', $html);
+    }
+
     public function test_pdf_can_be_opened_inline_for_printing(): void
     {
         $notulis = User::factory()->create(['role' => 'notulis']);

@@ -2,6 +2,7 @@
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { useUnreadNotifications } from '@/composables/useUnreadNotifications';
 import { can } from '@/lib/permissions';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/vue3';
@@ -26,6 +27,7 @@ import AppLogo from './AppLogo.vue';
 
 const page = usePage<SharedData>();
 const { t } = useI18n();
+const { unread } = useUnreadNotifications();
 const permissions = computed(() => page.props.auth.user?.permissions);
 
 const mainNavItems = computed<NavItem[]>(() => [
@@ -39,7 +41,7 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: t('nav.notifications'),
         url: '/notifikasi',
         icon: Bell,
-        badge: page.props.notifications?.unread || undefined,
+        badge: unread.value || undefined,
     },
 ]);
 

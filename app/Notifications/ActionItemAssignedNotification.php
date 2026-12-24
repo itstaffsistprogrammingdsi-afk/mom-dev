@@ -15,7 +15,7 @@ class ActionItemAssignedNotification extends Notification implements ShouldQueue
 
     public function __construct(public ActionItem $actionItem)
     {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

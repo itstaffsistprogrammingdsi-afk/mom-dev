@@ -135,7 +135,7 @@ class QuickNoteController extends Controller
         $this->notifyMentions($quickNote, $createdMentions);
 
         return redirect()
-            ->route('quick-notes.show', $quickNote)
+            ->route('quick-notes.edit', $quickNote)
             ->with('success', 'Quick Note berhasil dibuat.');
     }
 
@@ -181,71 +181,30 @@ class QuickNoteController extends Controller
         $this->authorize('update', $quickNote);
 
         $validated = $this->validatePayload($request);
-        $previousConfidentiality = $quickNote->confidentiality?->value;
-        $newConfidentiality = $validated['confidentiality'] ?? $previousConfidentiality;
-        $content = $sanitizer->sanitize($validated['content'] ?? $quickNote->content);
-        $existingPhotos = $quickNote->photos ?? [];
-        $content = $this->replaceLegacyCoverImages($quickNote, $content, $existingPhotos);
-
-        $photoFiles = array_slice($request->file('photos', []), 0, $this->blobImageCount($content));
-        $newPhotos = $this->storePhotoFiles($photoFiles);
-        $content = $this->replaceBlobImageSources($content, $this->photoReplacements($quickNote, $newPhotos));
-
-        $allPhotos = [...$existingPhotos, ...$newPhotos];
-        $referencedIds = $this->referencedPhotoIds($content);
-        $keptPhotos = array_intersect_key($allPhotos, array_flip($referencedIds));
-        $removedPhotos = array_diff_key($allPhotos, $keptPhotos);
-        $cover = $keptPhotos === [] ? null : reset($keptPhotos);
-
-        $oldCoverPath = $quickNote->photo_path;
-        $newCoverPath = $cover['path'] ?? null;
-        $contentText = $parser->parse($content)['text'];
-
-        $photoAttributes = [
-            'photos' => $keptPhotos === [] ? null : $keptPhotos,
-            'photo_path' => $newCoverPath,
-            'photo_original_name' => $cover['original_name'] ?? null,
-        ];
-
-        $createdMentions = DB::transaction(function () use ($quickNote, $validated, $content, $contentText, $newConfidentiality, $synchronizer, $photoAttributes) {
-            $quickNote->update([
-                'title' => $this->resolveTitle($validated['title'] ?? null, $contentText, $quickNote->title),
-                'confidentiality' => $newConfidentiality,
-                'content' => $content,
-                'content_text' => $contentText,
-                ...$photoAttributes,
-            ]);
-
-            return $synchronizer->sync($quickNote, $content, $this->responseHours($validated['mentions'] ?? []));
-        });
-
-        if ($previousConfidentiality !== $newConfidentiality) {
-            $audit->log(
-                'quick_note.confidentiality_changed',
-                $quickNote,
-                'Mengubah visibilitas Quick Note',
-                ['from' => $previousConfidentiality, 'to' => $newConfidentiality],
-            );
-        }
-
-        $keptPaths = collect($keptPhotos)->pluck('path')->filter();
-        $removedPaths = collect($removedPhotos)->pluck('path')->filter();
-
-        if ($oldCoverPath && $oldCoverPath !== $newCoverPath && ! $keptPaths->contains($oldCoverPath)) {
-            $removedPaths->push($oldCoverPath);
-        }
-
-        if ($removedPaths->isNotEmpty()) {
-            $paths = $removedPaths->unique()->values()->all();
-            Storage::disk('local')->delete($paths);
-            Storage::disk('public')->delete($paths);
-        }
-
-        $this->notifyMentions($quickNote, $createdMentions);
+        $this->persistUpdate($request, $quickNote, $validated, $parser, $synchronizer, $sanitizer, $audit);
 
         return redirect()
             ->route('quick-notes.show', $quickNote)
             ->with('success', 'Quick Note diperbarui.');
+    }
+
+    public function autosave(
+        Request $request,
+        QuickNote $quickNote,
+        MeetingContentParser $parser,
+        QuickNoteMentionSynchronizer $synchronizer,
+        TipTapContentSanitizer $sanitizer,
+        AuditLogger $audit,
+    ): \Illuminate\Http\JsonResponse {
+        $this->authorize('update', $quickNote);
+
+        $validated = $this->validatePayload($request);
+        $this->persistUpdate($request, $quickNote, $validated, $parser, $synchronizer, $sanitizer, $audit);
+
+        return response()->json([
+            'saved_at' => now()->toIso8601String(),
+            'note' => $quickNote->load('mentions'),
+        ]);
     }
 
     public function destroy(Request $request, QuickNote $quickNote): RedirectResponse
@@ -320,6 +279,9 @@ class QuickNoteController extends Controller
      */
     private function validatePayload(Request $request): array
     {
+        $this->normalizeJsonInput($request, 'content');
+        $this->normalizeJsonInput($request, 'mentions');
+
         return $request->validate([
             'title' => ['nullable', 'string', 'max:255'],
             'confidentiality' => ['nullable', Rule::enum(Confidentiality::class)],
@@ -330,6 +292,106 @@ class QuickNoteController extends Controller
             'photos' => ['nullable', 'array', 'max:10'],
             'photos.*' => ['image', 'mimes:jpeg,png,jpg,webp,gif', 'max:5120'],
         ]);
+    }
+
+    private function normalizeJsonInput(Request $request, string $key): void
+    {
+        $value = $request->input($key);
+
+        if (! is_string($value)) {
+            return;
+        }
+
+        try {
+            $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                $key => 'Format data tidak valid.',
+            ]);
+        }
+
+        $request->merge([$key => $decoded]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array{quickNote: QuickNote, createdMentions: array<int, QuickNoteMention>}
+     */
+    private function persistUpdate(
+        Request $request,
+        QuickNote $quickNote,
+        array $validated,
+        MeetingContentParser $parser,
+        QuickNoteMentionSynchronizer $synchronizer,
+        TipTapContentSanitizer $sanitizer,
+        AuditLogger $audit,
+    ): array {
+        $previousConfidentiality = $quickNote->confidentiality?->value;
+        $newConfidentiality = $validated['confidentiality'] ?? $previousConfidentiality;
+        $content = $sanitizer->sanitize($validated['content'] ?? $quickNote->content);
+        $existingPhotos = $quickNote->photos ?? [];
+        $content = $this->replaceLegacyCoverImages($quickNote, $content, $existingPhotos);
+
+        $photoFiles = array_slice($request->file('photos', []), 0, $this->blobImageCount($content));
+        $newPhotos = $this->storePhotoFiles($photoFiles);
+        $content = $this->replaceBlobImageSources($content, $this->photoReplacements($quickNote, $newPhotos));
+
+        $allPhotos = [...$existingPhotos, ...$newPhotos];
+        $referencedIds = $this->referencedPhotoIds($content);
+        $keptPhotos = array_intersect_key($allPhotos, array_flip($referencedIds));
+        $removedPhotos = array_diff_key($allPhotos, $keptPhotos);
+        $cover = $keptPhotos === [] ? null : reset($keptPhotos);
+
+        $oldCoverPath = $quickNote->photo_path;
+        $newCoverPath = $cover['path'] ?? null;
+        $contentText = $parser->parse($content)['text'];
+        $photoAttributes = [
+            'photos' => $keptPhotos === [] ? null : $keptPhotos,
+            'photo_path' => $newCoverPath,
+            'photo_original_name' => $cover['original_name'] ?? null,
+        ];
+
+        $createdMentions = DB::transaction(function () use ($quickNote, $validated, $content, $contentText, $newConfidentiality, $synchronizer, $photoAttributes) {
+            $quickNote->update([
+                'title' => $this->resolveTitle($validated['title'] ?? null, $contentText, $quickNote->title),
+                'confidentiality' => $newConfidentiality,
+                'content' => $content,
+                'content_text' => $contentText,
+                ...$photoAttributes,
+            ]);
+
+            return $synchronizer->sync($quickNote, $content, $this->responseHours($validated['mentions'] ?? []));
+        });
+
+        if ($previousConfidentiality !== $newConfidentiality) {
+            $audit->log(
+                'quick_note.confidentiality_changed',
+                $quickNote,
+                'Mengubah visibilitas Quick Note',
+                ['from' => $previousConfidentiality, 'to' => $newConfidentiality],
+            );
+        }
+
+        $keptPaths = collect($keptPhotos)->pluck('path')->filter();
+        $removedPaths = collect($removedPhotos)->pluck('path')->filter();
+
+        if ($oldCoverPath && $oldCoverPath !== $newCoverPath && ! $keptPaths->contains($oldCoverPath)) {
+            $removedPaths->push($oldCoverPath);
+        }
+
+        if ($removedPaths->isNotEmpty()) {
+            $paths = $removedPaths->unique()->values()->all();
+            Storage::disk('local')->delete($paths);
+            Storage::disk('public')->delete($paths);
+        }
+
+        $this->notifyMentions($quickNote, $createdMentions);
+        $quickNote->load('mentions');
+
+        return [
+            'quickNote' => $quickNote,
+            'createdMentions' => $createdMentions,
+        ];
     }
 
     /**

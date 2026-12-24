@@ -17,7 +17,7 @@ class ActionItemDueSoonNotification extends Notification implements ShouldQueueA
         public ActionItem $actionItem,
         public string $kind = 'h1',
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

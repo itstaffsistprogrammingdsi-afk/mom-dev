@@ -68,4 +68,31 @@ class MeetingAutosaveTest extends TestCase
             ->patchJson(route('meetings.autosave', $meeting), ['title' => 'Hack'])
             ->assertForbidden();
     }
+
+    public function test_autosave_persists_selected_notetaker_and_approver_ids_with_snapshots(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $notetaker = User::factory()->create(['role' => 'notulis', 'job_title' => 'Notulis']);
+        $approver = User::factory()->create(['role' => 'manager', 'job_title' => 'Manager']);
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $this->actingAs($creator)
+            ->patchJson(route('meetings.autosave', $meeting), [
+                'notetaker_id' => $notetaker->id,
+                'approver_id' => $approver->id,
+                'content' => $meeting->content,
+            ])
+            ->assertOk();
+
+        $meeting->refresh();
+
+        $this->assertSame($notetaker->id, $meeting->notetaker_id);
+        $this->assertSame($notetaker->name, $meeting->notetaker_name);
+        $this->assertSame($approver->id, $meeting->approver_id);
+        $this->assertNull($meeting->approver_name);
+    }
 }

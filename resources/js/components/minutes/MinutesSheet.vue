@@ -147,6 +147,7 @@ const cellRefs = new Map<string, HTMLElement | FocusableCell>();
 const richEditors = new Map<string, RichCellHandle>();
 const activeCell = ref<ActiveCell | null>(null);
 const formatState = ref<SheetFormatState>(defaultSheetFormatState());
+const rowCountInput = ref(1);
 
 function setCellRef(el: HTMLElement | FocusableCell | null, rowIndex: number, colIndex: number) {
     if (el) {
@@ -377,10 +378,26 @@ function onResizeEnd() {
     syncContent();
 }
 
-function addRow() {
-    rows.value = [...rows.value, headers.map(() => [emptyParagraph()])];
-    rowBlockIds.value = [...rowBlockIds.value, newBlockId()];
+function addRow(count = 1): number {
+    const normalizedCount = Math.min(50, Math.max(1, Math.floor(Number(count) || 1)));
+    const firstNewRow = rows.value.length;
+
+    rows.value = [...rows.value, ...Array.from({ length: normalizedCount }, () => headers.map(() => [emptyParagraph()]))];
+    rowBlockIds.value = [...rowBlockIds.value, ...Array.from({ length: normalizedCount }, () => newBlockId())];
     syncContent();
+
+    return firstNewRow;
+}
+
+function addRowsFromInput(): void {
+    addRow(rowCountInput.value);
+    rowCountInput.value = 1;
+}
+
+function addRowAndFocus(): void {
+    const newRowIndex = addRow(1);
+
+    nextTick(() => focusCell(newRowIndex, 0));
 }
 
 function removeRow() {
@@ -405,9 +422,20 @@ function columnLetter(index: number): string {
             <p class="text-xs text-muted-foreground">{{ t('minutes.sheetHint') }} · {{ t('minutes.sheetPicHint') }}</p>
             <div class="flex items-center gap-2">
                 <span class="text-xs tabular-nums text-muted-foreground">{{ t('minutes.rows', { n: rowsCount }) }}</span>
-                <Button type="button" size="sm" variant="outline" @click="addRow">
+                <label for="sheet-row-count" class="sr-only">{{ t('minutes.rowCountAria') }}</label>
+                <input
+                    id="sheet-row-count"
+                    v-model.number="rowCountInput"
+                    type="number"
+                    min="1"
+                    max="50"
+                    inputmode="numeric"
+                    class="h-8 w-16 rounded-md border border-input bg-card px-2 text-center text-xs text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    :aria-label="t('minutes.rowCountAria')"
+                />
+                <Button type="button" size="sm" variant="outline" @click="addRowsFromInput">
                     <Plus class="size-3.5" />
-                    {{ t('minutes.addRow') }}
+                    {{ t('minutes.addRows') }}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" :disabled="rowsCount <= 1" @click="removeRow">
                     <Minus class="size-3.5" />
@@ -645,6 +673,26 @@ function columnLetter(index: number): string {
                         </td>
                     </tr>
                 </tbody>
+                <tfoot>
+                    <tr>
+                        <th class="border border-border bg-muted px-1 py-2" aria-hidden="true"></th>
+                        <td :colspan="headers.length" class="border border-border bg-muted/30 p-1">
+                            <div class="flex justify-end">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    class="size-8"
+                                    :aria-label="t('minutes.addOneRowAria')"
+                                    :title="t('minutes.addOneRowAria')"
+                                    @click="addRowAndFocus"
+                                >
+                                    <Plus class="size-4" aria-hidden="true" />
+                                </Button>
+                            </div>
+                        </td>
+                    </tr>
+                </tfoot>
             </table>
         </div>
     </div>

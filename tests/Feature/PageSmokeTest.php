@@ -110,7 +110,7 @@ class PageSmokeTest extends TestCase
 
         $meeting = Meeting::query()->where('title', 'Rapat Uji Coba Tag')->firstOrFail();
 
-        $response->assertRedirect(route('meetings.show', $meeting));
+        $response->assertRedirect(route('meetings.edit', $meeting));
         $this->assertSame(3, $meeting->tags()->count());
 
         $expectedParticipants = \App\Models\User::query()

@@ -173,6 +173,7 @@ interface ApprovalRow {
     id: number;
     user_id: number | null;
     name: string;
+    job_title: string | null;
     stage: number;
     status: 'pending' | 'approved' | 'rejected' | 'revision_requested';
     status_label: string;
@@ -288,8 +289,8 @@ interface FullMeeting extends Meeting {
     summaries: Summary[];
     attachments: Attachment[];
     versions: Version[];
-    approved_by?: { id: number; name: string } | null;
-    approver?: { id: number; name: string } | null;
+    approved_by?: { id: number; name: string; job_title?: string | null } | null;
+    approver?: { id: number; name: string; job_title?: string | null } | null;
     admins?: { id: number; name: string }[];
     template?: { id: number; name: string } | null;
     finalized_at: string | null;
@@ -754,7 +755,8 @@ const finalizeApproverId = ref('');
 
 const canManage = computed(() => props.can.manage ?? props.can.update);
 const canManageAttendance = computed(() => props.can.manageAttendance ?? props.can.manage ?? props.can.update);
-const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.creator?.name || '-');
+const notetakerName = computed(() => props.meeting.notetaker_name?.trim() || props.meeting.notetaker?.name || props.meeting.creator?.name || '-');
+const notetakerJobTitle = computed(() => props.meeting.notetaker?.job_title || props.meeting.creator?.job_title || null);
 const approverDisplayName = computed(
     () =>
         props.meeting.approver_name?.trim() ||
@@ -763,6 +765,7 @@ const approverDisplayName = computed(
         props.approverName ||
         t('minutes.chair'),
 );
+const approverJobTitle = computed(() => props.meeting.approver?.job_title || props.meeting.approved_by?.job_title || null);
 const selectedFeedbackTask = computed(() => props.meeting.action_items.find((task) => task.id === feedbackTaskId.value) ?? null);
 const requiresShareConfirmation = computed(() => ['restricted', 'secret'].includes(props.meeting.confidentiality));
 const isSecretDocument = computed(() => props.meeting.confidentiality === 'secret');
@@ -2020,7 +2023,17 @@ function restoreVersion(version: Version) {
                             <span class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-card bg-info" aria-hidden="true"></span>
                         </span>
                     </span>
-                    <span class="text-xs">{{ t('presence.activeUsers', { names: otherShowPresences.slice(0, 2).map((presence) => presence.name).join(', '), activity: otherShowPresences.some((presence) => presence.status === 'editing') ? t('presence.editing') : t('presence.viewing') }) }}</span>
+                    <span class="text-xs">{{
+                        t('presence.activeUsers', {
+                            names: otherShowPresences
+                                .slice(0, 2)
+                                .map((presence) => presence.name)
+                                .join(', '),
+                            activity: otherShowPresences.some((presence) => presence.status === 'editing')
+                                ? t('presence.editing')
+                                : t('presence.viewing'),
+                        })
+                    }}</span>
                 </span>
             </div>
 
@@ -2099,7 +2112,9 @@ function restoreVersion(version: Version) {
                         <div v-if="props.meeting.document_type === 'meeting'" class="mt-4">
                             <SignatureBlock
                                 :creator-name="notetakerName"
+                                :creator-job-title="notetakerJobTitle"
                                 :approver-name="approverDisplayName"
+                                :approver-job-title="approverJobTitle"
                                 :creator-signature="props.signatures.creator ?? null"
                                 :approver-signature="props.signatures.approver ?? null"
                             />
@@ -2336,12 +2351,7 @@ function restoreVersion(version: Version) {
                                             <History class="size-3.5" aria-hidden="true" />
                                             {{ t('ai.history') }}
                                         </Button>
-                                        <Button
-                                            v-if="summary.is_manually_edited"
-                                            size="sm"
-                                            variant="ghost"
-                                            @click="revertSummary(summary)"
-                                        >
+                                        <Button v-if="summary.is_manually_edited" size="sm" variant="ghost" @click="revertSummary(summary)">
                                             <RotateCcw class="size-3.5" aria-hidden="true" />
                                             {{ t('ai.revert') }}
                                         </Button>
@@ -2783,11 +2793,7 @@ function restoreVersion(version: Version) {
                             <CardTitle class="text-base">{{ t('meetings.detail.attachments') }}</CardTitle>
                         </CardHeader>
                         <CardContent class="space-y-4">
-                            <AttachmentManager
-                                :meeting-id="props.meeting.id"
-                                :attachments="props.meeting.attachments"
-                                :can-manage="canManage"
-                            />
+                            <AttachmentManager :meeting-id="props.meeting.id" :attachments="props.meeting.attachments" :can-manage="canManage" />
                         </CardContent>
                     </Card>
                 </div>
@@ -2930,7 +2936,9 @@ function restoreVersion(version: Version) {
                                 :meeting-id="props.meeting.id"
                                 :signatures="props.signatures"
                                 :creator-name="notetakerName"
+                                :creator-job-title="notetakerJobTitle"
                                 :approver-name="approverDisplayName"
+                                :approver-job-title="approverJobTitle"
                                 :can-sign-creator="props.can.signCreator ?? false"
                                 :can-sign-approver="props.can.signApprover ?? false"
                                 :show-approver-slot="!props.approvals.configured"
@@ -3010,19 +3018,27 @@ function restoreVersion(version: Version) {
                         </CardHeader>
                         <CardContent class="space-y-4">
                             <div v-if="participants.length" class="flex flex-wrap gap-1.5">
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success-strong">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                     {{ attendanceLabels.present }}: {{ attendanceCounts.present }}
                                 </span>
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning-strong">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-medium text-warning-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-warning" aria-hidden="true"></span>
                                     {{ attendanceLabels.excused }}: {{ attendanceCounts.excused }}
                                 </span>
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-destructive-soft px-2.5 py-1 text-xs font-medium text-destructive-strong">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-destructive-soft px-2.5 py-1 text-xs font-medium text-destructive-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-destructive" aria-hidden="true"></span>
                                     {{ attendanceLabels.absent }}: {{ attendanceCounts.absent }}
                                 </span>
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                                <span
+                                    class="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                                >
                                     <span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"></span>
                                     {{ attendanceLabels.invited }}: {{ attendanceCounts.invited }}
                                 </span>
@@ -3380,13 +3396,19 @@ function restoreVersion(version: Version) {
                         </div>
                     </div>
                     <p class="text-xs text-muted-foreground">{{ t('ai.editHint') }}</p>
-                    <p v-if="editSummaryError" role="alert" class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong">
+                    <p
+                        v-if="editSummaryError"
+                        role="alert"
+                        class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong"
+                    >
                         {{ editSummaryError }}
                     </p>
                 </div>
 
                 <DialogFooter>
-                    <Button type="button" variant="outline" :disabled="editSummaryBusy" @click="editingSummary = null">{{ t('common.cancel') }}</Button>
+                    <Button type="button" variant="outline" :disabled="editSummaryBusy" @click="editingSummary = null">{{
+                        t('common.cancel')
+                    }}</Button>
                     <Button type="button" :loading="editSummaryBusy" @click="submitSummaryEdit">{{ t('common.save') }}</Button>
                 </DialogFooter>
             </DialogContent>
@@ -3400,7 +3422,10 @@ function restoreVersion(version: Version) {
                 </DialogHeader>
 
                 <p v-if="historyLoading" class="py-4 text-sm text-muted-foreground">{{ t('common.loading') }}</p>
-                <p v-else-if="historyError" class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong">
+                <p
+                    v-else-if="historyError"
+                    class="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs font-medium text-destructive-strong"
+                >
                     {{ historyError }}
                 </p>
                 <p v-else-if="historyRevisions.length === 0" class="py-4 text-sm text-muted-foreground">{{ t('ai.historyEmpty') }}</p>
@@ -3425,7 +3450,8 @@ function restoreVersion(version: Version) {
                         </div>
                         <p v-if="revision.content.ringkasan" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ revision.content.ringkasan }}</p>
                         <p v-if="revision.content.poin?.length" class="mt-1.5 text-xs leading-5 text-muted-foreground">
-                            {{ t('ai.pointsCount', { n: revision.content.poin.length }) }} · {{ t('ai.decisionsCount', { n: revision.content.keputusan?.length ?? 0 }) }}
+                            {{ t('ai.pointsCount', { n: revision.content.poin.length }) }} ·
+                            {{ t('ai.decisionsCount', { n: revision.content.keputusan?.length ?? 0 }) }}
                         </p>
                     </article>
                 </div>

@@ -14,7 +14,7 @@ class AiSummaryReadyNotification extends Notification implements ShouldQueueAfte
 
     public function __construct(public AiSummary $summary)
     {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

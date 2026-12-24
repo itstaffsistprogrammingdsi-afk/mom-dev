@@ -210,6 +210,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('quick-notes/{quickNote}/foto', [QuickNoteController::class, 'photo'])->name('quick-notes.photo');
     Route::get('quick-notes/{quickNote}', [QuickNoteController::class, 'show'])->name('quick-notes.show');
     Route::get('quick-notes/{quickNote}/sunting', [QuickNoteController::class, 'edit'])->name('quick-notes.edit');
+    Route::patch('quick-notes/{quickNote}/autosave', [QuickNoteController::class, 'autosave'])->name('quick-notes.autosave');
     Route::patch('quick-notes/{quickNote}', [QuickNoteController::class, 'update'])->name('quick-notes.update');
     Route::delete('quick-notes/{quickNote}', [QuickNoteController::class, 'destroy'])->name('quick-notes.destroy');
     Route::post('quick-notes/{quickNote}/respons', [QuickNoteController::class, 'respond'])->name('quick-notes.respond');
@@ -249,6 +250,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('meetings.tracko.retry');
 
     Route::get('notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('notifikasi/unread-count', [NotificationController::class, 'unreadCount'])
+        ->middleware('throttle:120,1')
+        ->name('notifications.unread-count');
     Route::post('notifikasi/baca-semua', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::post('notifikasi/{notification}/baca', [NotificationController::class, 'markRead'])->name('notifications.read');
 

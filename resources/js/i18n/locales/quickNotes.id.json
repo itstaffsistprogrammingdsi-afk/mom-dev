@@ -122,6 +122,14 @@
         "cancel": "Batal",
         "save": "Simpan perubahan",
         "saveNew": "Simpan Quick Note",
+        "createNote": "Buat catatan",
+        "autosave": {
+            "saving": "Menyimpan...",
+            "saved": "Tersimpan otomatis {time}",
+            "offline": "Offline — perubahan akan disinkronkan",
+            "failed": "Gagal menyimpan",
+            "idle": "Perubahan tersimpan otomatis"
+        },
         "cameraTitle": "Ambil foto ide",
         "cameraDescription": "Posisikan objek di depan kamera, lalu tekan Jepret. Foto akan langsung masuk ke Quick Note ini.",
         "capture": "Jepret",

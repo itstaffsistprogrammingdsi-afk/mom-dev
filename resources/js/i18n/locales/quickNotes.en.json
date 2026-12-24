@@ -122,6 +122,14 @@
         "cancel": "Cancel",
         "save": "Save changes",
         "saveNew": "Save quick note",
+        "createNote": "Create note",
+        "autosave": {
+            "saving": "Saving...",
+            "saved": "Saved automatically {time}",
+            "offline": "Offline — changes will sync",
+            "failed": "Save failed",
+            "idle": "Changes save automatically"
+        },
         "cameraTitle": "Capture an idea",
         "cameraDescription": "Place the subject in front of the camera, then capture. The photo is inserted into this quick note.",
         "capture": "Capture",

@@ -20,7 +20,7 @@ class MeetingSignatureNotification extends Notification implements ShouldQueueAf
         public string $role,
         public string $signedAt,
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

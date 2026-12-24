@@ -43,6 +43,7 @@ class Meeting extends Model
         'location_id',
         'created_by',
         'notetaker_name',
+        'notetaker_id',
         'approver_name',
         'scheduled_at',
         'started_at',
@@ -134,6 +135,11 @@ class Meeting extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function notetaker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'notetaker_id');
     }
 
     public function approvedBy(): BelongsTo

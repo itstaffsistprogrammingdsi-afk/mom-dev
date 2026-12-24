@@ -82,6 +82,13 @@ class User extends Authenticatable
                 $user->role_id = Role::forBase($user->role)->id;
             }
 
+            if ($user->role === UserRole::SuperAdmin) {
+                $user->branch_id = null;
+                $user->division_id = null;
+
+                return;
+            }
+
             if ($user->division_id) {
                 $branchId = Division::query()->whereKey($user->division_id)->value('branch_id');
 

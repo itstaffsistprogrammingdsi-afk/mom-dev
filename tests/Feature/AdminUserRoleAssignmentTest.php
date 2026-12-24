@@ -106,6 +106,58 @@ class AdminUserRoleAssignmentTest extends TestCase
         $this->assertSame($role->id, $user->role_id);
     }
 
+    public function test_super_admin_is_created_without_branch_or_division_scope(): void
+    {
+        $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
+        $branch = \App\Models\Branch::factory()->create();
+        $division = \App\Models\Division::factory()->create(['branch_id' => $branch->id]);
+        $role = Role::forBase(UserRole::SuperAdmin);
+
+        $this->actingAs($superAdmin)
+            ->post(route('admin.users.store'), $this->userPayload([
+                'role_id' => $role->id,
+                'branch_id' => $branch->id,
+                'division_id' => $division->id,
+            ]))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $user = User::query()->where('email', 'user.baru@example.test')->firstOrFail();
+
+        $this->assertSame(UserRole::SuperAdmin, $user->role);
+        $this->assertNull($user->branch_id);
+        $this->assertNull($user->division_id);
+    }
+
+    public function test_promoting_a_user_to_super_admin_clears_branch_and_division_scope(): void
+    {
+        $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
+        $branch = \App\Models\Branch::factory()->create();
+        $division = \App\Models\Division::factory()->create(['branch_id' => $branch->id]);
+        $user = User::factory()->create([
+            'role' => UserRole::Member,
+            'branch_id' => $branch->id,
+            'division_id' => $division->id,
+        ]);
+        $role = Role::forBase(UserRole::SuperAdmin);
+
+        $this->actingAs($superAdmin)
+            ->patch(route('admin.users.update', $user), [
+                'role_id' => $role->id,
+                'branch_id' => $branch->id,
+                'division_id' => $division->id,
+                'is_active' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $user->refresh();
+
+        $this->assertSame(UserRole::SuperAdmin, $user->role);
+        $this->assertNull($user->branch_id);
+        $this->assertNull($user->division_id);
+    }
+
     public function test_tracko_imported_user_gets_member_role_id(): void
     {
         config()->set('services.tracko.base_url', 'https://tracko.test/api');

@@ -15,7 +15,7 @@ import { Select } from '@/components/ui/select';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { decryptContent, encryptContent, isCryptoAvailable, isE2eWrapper, notifyEncryptionUnlocked } from '@/lib/e2e';
 import { clearDek, getDek } from '@/lib/e2e-key-store';
-import { actionPriorityLabels, confidentialityLabels, roleLabels } from '@/lib/labels';
+import { actionPriorityLabels, confidentialityLabels } from '@/lib/labels';
 import { generateMeetingNumber, isGeneratedMeetingNumber, replaceMeetingNumberDivision, resolveNotetakerDivisionName } from '@/lib/meetingNumber';
 import { createClientId, heartbeatPresence, leavePresence, type PresenceUser } from '@/lib/presence';
 import { sanitizeE2eContent } from '@/lib/tiptap';
@@ -104,7 +104,9 @@ interface EditForm {
     editor_mode: 'docs' | 'sheet';
     location_id: string;
     agenda: string;
+    notetaker_id: string;
     notetaker_name: string;
+    approver_id: string;
     approver_name: string;
     confidentiality: string;
     priority: string;
@@ -118,7 +120,9 @@ const form = useForm<EditForm>({
     editor_mode: (props.meeting.editor_mode ?? 'docs') as 'docs' | 'sheet',
     location_id: props.meeting.location_id ? String(props.meeting.location_id) : '',
     agenda: props.meeting.agenda ?? '',
-    notetaker_name: props.meeting.notetaker_name ?? props.creatorName,
+    notetaker_id: props.meeting.notetaker_id ? String(props.meeting.notetaker_id) : '',
+    notetaker_name: props.meeting.notetaker?.name ?? props.meeting.notetaker_name ?? props.creatorName,
+    approver_id: props.meeting.approver_id ? String(props.meeting.approver_id) : '',
     approver_name: props.meeting.approver_name?.trim() || props.approverName || '',
     confidentiality: props.meeting.confidentiality,
     priority: props.meeting.priority ?? 'medium',
@@ -150,10 +154,29 @@ const nomorModel = computed({
     },
 });
 
+const selectedNotetaker = computed(() => props.users.find((userOption) => String(userOption.id) === String(form.notetaker_id)) ?? null);
+const eligibleApprovers = computed(() => props.users.filter((userOption) => userOption.can_approve === true));
+const selectedApprover = computed(() => eligibleApprovers.value.find((userOption) => String(userOption.id) === String(form.approver_id)) ?? null);
+
 watch(
-    () => form.notetaker_name,
-    (notetakerName, previous) => {
-        if (!nomorAuto.value || notetakerName === previous) {
+    () => form.approver_id,
+    (approverId) => {
+        if (approverId) {
+            form.approver_name = selectedApprover.value?.name ?? form.approver_name;
+        } else {
+            form.approver_name = '';
+        }
+    },
+);
+
+watch(
+    () => form.notetaker_id,
+    (notetakerId, previous) => {
+        const notetakerName = selectedNotetaker.value?.name ?? form.notetaker_name;
+
+        form.notetaker_name = notetakerName;
+
+        if (!nomorAuto.value || notetakerId === previous) {
             return;
         }
 
@@ -166,167 +189,6 @@ watch(
     },
 );
 
-const eligibleApprovers = computed(() => {
-    const eligible = props.users.filter((userOption) => userOption.can_approve === true);
-    const defaultName = props.defaultApproverName?.trim();
-
-    if (!defaultName || eligible.some((userOption) => userOption.name.trim().toLowerCase() === defaultName.toLowerCase())) {
-        return eligible;
-    }
-
-    return [
-        {
-            id: -1,
-            name: defaultName,
-            job_title: t('editor.defaultApproverRole'),
-            role: '',
-            can_approve: true,
-        },
-        ...eligible,
-    ];
-});
-const approverListOpen = ref(false);
-const approverEdited = ref(false);
-const approverActiveIndex = ref(-1);
-const approverWrapper = ref<HTMLElement | null>(null);
-const approverDropdown = ref<HTMLElement | null>(null);
-const approverDropdownStyle = ref<Record<string, string>>({});
-const filteredApprovers = computed(() => {
-    const query = approverEdited.value ? form.approver_name.trim().toLowerCase() : '';
-    const tokens = query.split(/\s+/).filter(Boolean);
-    const eligible = eligibleApprovers.value;
-    const matches =
-        tokens.length === 0
-            ? eligible
-            : eligible.filter((userOption) => {
-                  const haystack = [
-                      userOption.name,
-                      userOption.job_title ?? '',
-                      userOption.role ?? '',
-                      userOption.role ? (roleLabels[userOption.role] ?? '') : '',
-                  ]
-                      .join(' ')
-                      .toLowerCase();
-
-                  return tokens.every((token) => haystack.includes(token));
-              });
-
-    return matches.slice(0, 20);
-});
-
-function positionApproverDropdown(): void {
-    const input = approverWrapper.value?.querySelector('input');
-
-    if (!input) {
-        return;
-    }
-
-    const rect = input.getBoundingClientRect();
-    const gap = 4;
-    const margin = 8;
-    const spaceBelow = window.innerHeight - rect.bottom - margin;
-    const spaceAbove = rect.top - margin;
-    const openAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
-    const maxHeight = Math.min(256, Math.max(96, openAbove ? spaceAbove : spaceBelow));
-    const style: Record<string, string> = {
-        position: 'fixed',
-        left: `${Math.round(rect.left)}px`,
-        width: `${Math.round(rect.width)}px`,
-        maxHeight: `${Math.round(maxHeight)}px`,
-    };
-
-    if (openAbove) {
-        style.bottom = `${Math.round(window.innerHeight - rect.top + gap)}px`;
-    } else {
-        style.top = `${Math.round(rect.bottom + gap)}px`;
-    }
-
-    approverDropdownStyle.value = style;
-}
-
-function openApproverList(): void {
-    positionApproverDropdown();
-    approverListOpen.value = true;
-}
-
-function closeApproverList(): void {
-    approverListOpen.value = false;
-    approverActiveIndex.value = -1;
-}
-
-function handleApproverInput(): void {
-    approverEdited.value = true;
-    openApproverList();
-}
-
-function selectApprover(userOption: { id: number; name: string; job_title?: string | null; role?: string }): void {
-    form.approver_name = userOption.name;
-    approverEdited.value = false;
-    closeApproverList();
-}
-
-function onApproverKeydown(event: KeyboardEvent): void {
-    const items = filteredApprovers.value;
-
-    if (event.key === 'Escape') {
-        closeApproverList();
-
-        return;
-    }
-
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (!approverListOpen.value) {
-            openApproverList();
-        }
-
-        if (items.length === 0) {
-            return;
-        }
-
-        event.preventDefault();
-
-        if (event.key === 'ArrowDown') {
-            approverActiveIndex.value = approverActiveIndex.value < items.length - 1 ? approverActiveIndex.value + 1 : 0;
-        } else {
-            approverActiveIndex.value = approverActiveIndex.value > 0 ? approverActiveIndex.value - 1 : items.length - 1;
-        }
-
-        return;
-    }
-
-    if (event.key === 'Enter' && approverListOpen.value && approverActiveIndex.value >= 0 && items[approverActiveIndex.value]) {
-        event.preventDefault();
-        selectApprover(items[approverActiveIndex.value]);
-    }
-}
-
-function handleApproverOutsidePointer(event: PointerEvent): void {
-    if (!approverListOpen.value) {
-        return;
-    }
-
-    const target = event.target as Node | null;
-
-    if (target && (approverWrapper.value?.contains(target) || approverDropdown.value?.contains(target))) {
-        return;
-    }
-
-    closeApproverList();
-}
-
-function handleApproverViewportChange(): void {
-    if (approverListOpen.value) {
-        positionApproverDropdown();
-    }
-}
-
-watch(
-    () => form.approver_name,
-    () => {
-        approverActiveIndex.value = -1;
-    },
-);
-
 const autosaveState = ref<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('idle');
 const clientId = createClientId();
 const activeSection = ref('content');
@@ -335,7 +197,12 @@ let presenceTimer: ReturnType<typeof setInterval> | null = null;
 let presentChannel: BroadcastChannel | null = null;
 
 const conflictOpen = ref(false);
-const conflictData = ref<{ message?: string; current_revision?: number; current_updated_at?: string | null; editor?: { id?: number; name?: string } | null } | null>(null);
+const conflictData = ref<{
+    message?: string;
+    current_revision?: number;
+    current_updated_at?: string | null;
+    editor?: { id?: number; name?: string } | null;
+} | null>(null);
 const conflictError = ref('');
 const conflictCopyBusy = ref(false);
 
@@ -393,7 +260,12 @@ function handlePresencePageHide() {
     leavePresence(props.meeting.id, clientId);
 }
 
-function openConflict(payload: { message?: string; current_revision?: number; current_updated_at?: string | null; editor?: { id?: number; name?: string } | null }) {
+function openConflict(payload: {
+    message?: string;
+    current_revision?: number;
+    current_updated_at?: string | null;
+    editor?: { id?: number; name?: string } | null;
+}) {
     conflictData.value = payload;
     conflictError.value = '';
     conflictOpen.value = true;
@@ -445,7 +317,6 @@ const decryptedContent = ref<JSONContent | null>(null);
 const unlockOpen = ref(false);
 const passwordChangeOpen = ref(false);
 const unlockError = ref('');
-const encrypting = ref(false);
 const cryptoAvailable = isCryptoAvailable();
 const wrapper = computed<E2eWrapper | null>(() => (isE2eWrapper(props.meeting.content) ? props.meeting.content : null));
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -527,9 +398,7 @@ const memberQuery = ref('');
 const memberBusy = ref(false);
 
 const addableUsers = computed(() => {
-    const existingIds = new Set(
-        props.meeting.participants.map((participant) => participant.user_id).filter((id): id is number => id !== null),
-    );
+    const existingIds = new Set(props.meeting.participants.map((participant) => participant.user_id).filter((id): id is number => id !== null));
     const query = memberQuery.value.trim().toLowerCase();
 
     return props.users
@@ -756,7 +625,20 @@ onMounted(() => {
 });
 
 watch(
-    () => [form.title, form.nomor_notulensi, form.editor_mode, form.location_id, form.agenda, form.notetaker_name, form.approver_name, form.confidentiality, form.priority, form.content],
+    () => [
+        form.title,
+        form.nomor_notulensi,
+        form.editor_mode,
+        form.location_id,
+        form.agenda,
+        form.notetaker_id,
+        form.notetaker_name,
+        form.approver_id,
+        form.approver_name,
+        form.confidentiality,
+        form.priority,
+        form.content,
+    ],
     () => {
         if (!autosaveReady) {
             return;
@@ -831,7 +713,9 @@ async function runAutosave() {
                 editor_mode: form.editor_mode,
                 location_id: form.location_id || null,
                 agenda: form.agenda,
+                notetaker_id: form.notetaker_id || null,
                 notetaker_name: form.notetaker_name,
+                approver_id: form.approver_id || null,
                 approver_name: form.approver_name,
                 confidentiality: form.confidentiality,
                 priority: form.priority,
@@ -891,64 +775,11 @@ onBeforeUnmount(() => {
     document.body.classList.remove('overflow-hidden');
 });
 
-async function submit() {
-    if (autosaveTimer) {
-        clearTimeout(autosaveTimer);
-    }
-
-    if (isEncrypted.value) {
-        if (!decryptedContent.value) {
-            openUnlock();
-
-            return;
-        }
-
-        const dek = getDek(user.value.id, props.meeting.id);
-
-        if (!dek) {
-            openUnlock();
-
-            return;
-        }
-
-        encrypting.value = true;
-
-        try {
-            const payload = await encryptContent(dek, sanitizeE2eContent(form.content));
-            form.transform((data) => ({ ...data, content: payload }) as Record<string, unknown>);
-        } catch {
-            encrypting.value = false;
-            unlockError.value = t('encryption.invalidData');
-
-            return;
-        }
-    }
-
-    form.patch(route('meetings.update', props.meeting.id), {
-        onSuccess: () => {
-            isDirty.value = false;
-        },
-        onError: (errors) => {
-            form.transform((data) => data);
-
-            if (errors.content_revision) {
-                openConflict({ message: errors.content_revision });
-            }
-        },
-        onFinish: () => {
-            encrypting.value = false;
-        },
-    });
-}
-
 onMounted(() => {
     void sendPresenceHeartbeat();
     presenceTimer = setInterval(() => void sendPresenceHeartbeat(), 10_000);
     document.addEventListener('visibilitychange', handlePresenceVisibility);
-    document.addEventListener('pointerdown', handleApproverOutsidePointer);
     window.addEventListener('pagehide', handlePresencePageHide);
-    window.addEventListener('resize', handleApproverViewportChange);
-    window.addEventListener('scroll', handleApproverViewportChange, true);
 
     if (typeof BroadcastChannel !== 'undefined') {
         presentChannel = new BroadcastChannel(`meeting-present-${props.meeting.id}`);
@@ -961,10 +792,7 @@ onBeforeUnmount(() => {
     }
 
     document.removeEventListener('visibilitychange', handlePresenceVisibility);
-    document.removeEventListener('pointerdown', handleApproverOutsidePointer);
     window.removeEventListener('pagehide', handlePresencePageHide);
-    window.removeEventListener('resize', handleApproverViewportChange);
-    window.removeEventListener('scroll', handleApproverViewportChange, true);
     leavePresence(props.meeting.id, clientId);
     presentChannel?.close();
 });
@@ -974,7 +802,7 @@ onBeforeUnmount(() => {
     <Head :title="t('editor.editHead', { title: props.meeting.title })" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent="submit">
+        <form class="mx-auto flex w-full max-w-[1800px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8" @submit.prevent>
             <PageHeader
                 :title="props.meeting.document_type === 'meeting' ? t('editor.title') : t('editor.titleDocument')"
                 :description="t('editor.description')"
@@ -997,7 +825,6 @@ onBeforeUnmount(() => {
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.show', props.meeting.id)">{{ t('editor.viewDocument') }}</Link>
                         </Button>
-                        <Button type="submit" :loading="form.processing || encrypting" class="flex-1 sm:flex-none">{{ t('editor.finish') }}</Button>
                     </div>
                 </template>
             </PageHeader>
@@ -1017,7 +844,10 @@ onBeforeUnmount(() => {
                                 <h2 class="flex flex-wrap items-center gap-2 text-sm font-semibold">
                                     <Settings2 class="size-4 text-muted-foreground" aria-hidden="true" />
                                     {{ t('editor.settings') }}
-                                    <span v-if="sectionEditors('settings').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                    <span
+                                        v-if="sectionEditors('settings').length"
+                                        class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong"
+                                    >
                                         <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                         {{ t('presence.sectionEditing', { name: sectionEditorsLabel('settings') }) }}
                                     </span>
@@ -1046,106 +876,55 @@ onBeforeUnmount(() => {
                                     <p v-if="form.errors.location_id" class="text-xs font-medium text-destructive">{{ form.errors.location_id }}</p>
                                 </div>
                                 <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5">
-                                    <Label for="notetaker_name" class="flex items-center gap-2">
+                                    <Label for="notetaker_id" class="flex items-center gap-2">
                                         <UserRound class="size-4 text-muted-foreground" />
                                         {{ t('editor.notetaker') }}
                                     </Label>
-                                    <Input
-                                        id="notetaker_name"
-                                        v-model="form.notetaker_name"
-                                        list="edit-notetaker-options"
-                                        :placeholder="t('editor.notetakerPlaceholder')"
-                                        :aria-invalid="Boolean(form.errors.notetaker_name)"
+                                    <Select
+                                        id="notetaker_id"
+                                        v-model="form.notetaker_id"
+                                        :aria-invalid="Boolean(form.errors.notetaker_id)"
                                         aria-describedby="edit-notetaker-hint edit-notetaker-error"
-                                    />
-                                    <datalist id="edit-notetaker-options">
-                                        <option v-for="userOption in props.users" :key="userOption.id" :value="userOption.name" />
-                                    </datalist>
+                                    >
+                                        <option v-if="!form.notetaker_id" value="">{{ form.notetaker_name || props.creatorName }}</option>
+                                        <option v-for="userOption in props.users" :key="userOption.id" :value="String(userOption.id)">
+                                            {{ userOption.name }}{{ userOption.job_title ? ` — ${userOption.job_title}` : '' }}
+                                        </option>
+                                    </Select>
                                     <p id="edit-notetaker-hint" class="text-xs text-muted-foreground">{{ t('editor.notetakerHint') }}</p>
                                     <p
-                                        v-if="form.errors.notetaker_name"
+                                        v-if="form.errors.notetaker_id"
                                         id="edit-notetaker-error"
                                         role="alert"
                                         class="text-xs font-medium text-destructive"
                                     >
-                                        {{ form.errors.notetaker_name }}
+                                        {{ form.errors.notetaker_id }}
                                     </p>
                                 </div>
                                 <div v-if="props.meeting.document_type === 'meeting'" class="space-y-1.5">
-                                    <Label for="approver_name" class="flex items-center gap-2">
+                                    <Label for="approver_id" class="flex items-center gap-2">
                                         <PenLine class="size-4 text-muted-foreground" />
                                         {{ t('editor.approver') }}
                                     </Label>
-                                    <div ref="approverWrapper" class="relative" @focusin="openApproverList">
-                                        <Input
-                                            id="approver_name"
-                                            v-model="form.approver_name"
-                                            autocomplete="off"
-                                            role="combobox"
-                                            aria-autocomplete="list"
-                                            :aria-expanded="approverListOpen"
-                                            aria-controls="edit-approver-listbox"
-                                            :aria-activedescendant="
-                                                approverActiveIndex >= 0 && filteredApprovers[approverActiveIndex]
-                                                    ? `edit-approver-option-${filteredApprovers[approverActiveIndex].id}`
-                                                    : undefined
-                                            "
-                                            :placeholder="t('editor.approverPlaceholder')"
-                                            :aria-invalid="Boolean(form.errors.approver_name)"
-                                            aria-describedby="edit-approver-hint edit-approver-error"
-                                            @click="openApproverList"
-                                            @input="handleApproverInput"
-                                            @keydown="onApproverKeydown"
-                                        />
-                                        <Teleport to="body">
-                                            <div
-                                                v-if="approverListOpen"
-                                                id="edit-approver-listbox"
-                                                ref="approverDropdown"
-                                                role="listbox"
-                                                :style="approverDropdownStyle"
-                                                class="z-[80] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 shadow-card"
-                                                @pointerdown.stop
-                                            >
-                                                <p
-                                                    v-if="filteredApprovers.length === 0"
-                                                    class="px-2 py-3 text-xs text-muted-foreground"
-                                                >
-                                                    {{ t('editor.approverNoMatch') }}
-                                                </p>
-                                                <button
-                                                    v-for="(userOption, index) in filteredApprovers"
-                                                    :id="`edit-approver-option-${userOption.id}`"
-                                                    :key="userOption.id"
-                                                    type="button"
-                                                    role="option"
-                                                    :aria-selected="form.approver_name === userOption.name"
-                                                    class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                                    :class="index === approverActiveIndex ? 'bg-muted' : 'hover:bg-muted/60'"
-                                                    @mousedown.prevent
-                                                    @click="selectApprover(userOption)"
-                                                >
-                                                    <span
-                                                        class="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
-                                                    >
-                                                        {{ initials(userOption.name) }}
-                                                    </span>
-                                                    <span class="min-w-0 flex-1 truncate font-medium">{{ userOption.name }}</span>
-                                                    <span class="max-w-32 truncate text-xs text-muted-foreground">
-                                                        {{ userOption.job_title || (userOption.role ? (roleLabels[userOption.role] ?? userOption.role) : '') }}
-                                                    </span>
-                                                </button>
-                                            </div>
-                                        </Teleport>
-                                    </div>
+                                    <Select
+                                        id="approver_id"
+                                        v-model="form.approver_id"
+                                        :aria-invalid="Boolean(form.errors.approver_id)"
+                                        aria-describedby="edit-approver-hint edit-approver-error"
+                                    >
+                                        <option value="">{{ form.approver_name || t('meetings.create.noApprover') }}</option>
+                                        <option v-for="userOption in eligibleApprovers" :key="userOption.id" :value="String(userOption.id)">
+                                            {{ userOption.name }}{{ userOption.job_title ? ` — ${userOption.job_title}` : '' }}
+                                        </option>
+                                    </Select>
                                     <p id="edit-approver-hint" class="text-xs text-muted-foreground">{{ t('editor.approverHint') }}</p>
                                     <p
-                                        v-if="form.errors.approver_name"
+                                        v-if="form.errors.approver_id"
                                         id="edit-approver-error"
                                         role="alert"
                                         class="text-xs font-medium text-destructive"
                                     >
-                                        {{ form.errors.approver_name }}
+                                        {{ form.errors.approver_id }}
                                     </p>
                                 </div>
                                 <div class="space-y-1.5">
@@ -1171,7 +950,10 @@ onBeforeUnmount(() => {
                         <div class="space-y-1.5" @focusin="setActiveSection('title')">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <Label for="title">{{ t('editor.titleField') }}</Label>
-                                <span v-if="sectionEditors('title').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                <span
+                                    v-if="sectionEditors('title').length"
+                                    class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                     {{ t('presence.sectionEditing', { name: sectionEditorsLabel('title') }) }}
                                 </span>
@@ -1189,7 +971,10 @@ onBeforeUnmount(() => {
                         <div class="mt-4 space-y-1.5" @focusin="setActiveSection('agenda')">
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <Label for="agenda">{{ t('editor.agenda') }}</Label>
-                                <span v-if="sectionEditors('agenda').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                <span
+                                    v-if="sectionEditors('agenda').length"
+                                    class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                     {{ t('presence.sectionEditing', { name: sectionEditorsLabel('agenda') }) }}
                                 </span>
@@ -1212,7 +997,10 @@ onBeforeUnmount(() => {
                         <div class="flex flex-wrap items-end justify-between gap-2">
                             <div class="flex flex-wrap items-center gap-2">
                                 <Label>{{ t('editor.content') }}</Label>
-                                <span v-if="sectionEditors('content').length" class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong">
+                                <span
+                                    v-if="sectionEditors('content').length"
+                                    class="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-medium text-success-strong"
+                                >
                                     <span class="size-1.5 rounded-full bg-success" aria-hidden="true"></span>
                                     {{ t('presence.sectionEditing', { name: sectionEditorsLabel('content') }) }}
                                 </span>
@@ -1244,8 +1032,10 @@ onBeforeUnmount(() => {
                                 :agenda="form.agenda"
                                 :scheduled-at="props.meeting.scheduled_at"
                                 :participants="participants"
-                                :creator-name="form.notetaker_name || props.creatorName"
-                                :approver-name="form.approver_name.trim() || props.approverName"
+                                :creator-name="selectedNotetaker?.name || form.notetaker_name || props.creatorName"
+                                :creator-job-title="selectedNotetaker?.job_title || props.meeting.notetaker?.job_title"
+                                :approver-name="selectedApprover?.name || form.approver_name.trim() || props.approverName"
+                                :approver-job-title="selectedApprover?.job_title || props.meeting.approver?.job_title"
                                 :signatures="props.signatures"
                                 :users="props.users"
                                 :divisions="props.divisions"
@@ -1328,7 +1118,9 @@ onBeforeUnmount(() => {
                         </div>
                         <div v-if="activePresences.length" class="mt-3 space-y-1.5 border-t border-border/60 pt-3">
                             <div v-for="presence in activePresences" :key="presence.user_id" class="flex items-center gap-2 text-xs">
-                                <span class="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                                <span
+                                    class="relative flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
+                                >
                                     {{ presence.initials }}
                                     <span
                                         class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-card"
@@ -1386,7 +1178,7 @@ onBeforeUnmount(() => {
                                         </span>
                                         <span
                                             v-if="participant.source === 'division_mention'"
-                                            class="inline-flex w-fit items-center rounded-full bg-division-soft px-1.5 py-0.5 text-[10px] font-medium text-division"
+                                            class="bg-division-soft inline-flex w-fit items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium text-division"
                                         >
                                             {{ t('editor.memberAuto') }}
                                         </span>
@@ -1409,7 +1201,10 @@ onBeforeUnmount(() => {
                         <div class="mt-4 space-y-2 border-t border-border/60 pt-4">
                             <div class="relative">
                                 <label for="edit-member-search" class="sr-only">{{ t('editor.searchMember') }}</label>
-                                <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                                <Search
+                                    class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
                                 <Input
                                     id="edit-member-search"
                                     v-model="memberQuery"
@@ -1427,7 +1222,9 @@ onBeforeUnmount(() => {
                                     :disabled="memberBusy"
                                     @click="addMember(user.id)"
                                 >
-                                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground">
+                                    <span
+                                        class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold text-secondary-foreground"
+                                    >
                                         {{ initials(user.name) }}
                                     </span>
                                     <span class="min-w-0 flex-1 truncate">{{ user.name }}</span>
@@ -1469,10 +1266,16 @@ onBeforeUnmount(() => {
                 </DialogHeader>
 
                 <div class="space-y-3">
-                    <p v-if="conflictData?.editor?.name" class="rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                    <p
+                        v-if="conflictData?.editor?.name"
+                        class="rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                    >
                         {{ t('presence.conflictEditor', { name: conflictData.editor.name }) }}
                     </p>
-                    <p v-if="conflictData?.message" class="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs leading-5 text-warning-strong">
+                    <p
+                        v-if="conflictData?.message"
+                        class="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs leading-5 text-warning-strong"
+                    >
                         {{ conflictData.message }}
                     </p>
 

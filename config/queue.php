@@ -15,6 +15,8 @@ return [
 
     'default' => env('QUEUE_CONNECTION', 'database'),
 
+    'notification_queue' => env('NOTIFICATION_QUEUE', 'default'),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Connections

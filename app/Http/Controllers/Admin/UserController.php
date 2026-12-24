@@ -66,7 +66,7 @@ class UserController extends Controller
         ]);
 
         $role = $this->resolveRole($validated);
-        $this->normalizeBranchAssignment($validated);
+        $this->normalizeBranchAssignment($validated, $role->base_role);
         $this->authorizeRoleChange($request->user(), $role->base_role);
 
         $user = User::create([
@@ -96,7 +96,7 @@ class UserController extends Controller
         ]);
 
         $role = $this->resolveRole($validated);
-        $this->normalizeBranchAssignment($validated, $user);
+        $this->normalizeBranchAssignment($validated, $role->base_role, $user);
 
         abort_if($user->isSuperAdmin() && ! $request->user()->isSuperAdmin(), 403);
         $this->authorizeRoleChange($request->user(), $role->base_role);
@@ -187,8 +187,15 @@ class UserController extends Controller
      *
      * @param  array<string, mixed>  $validated
      */
-    private function normalizeBranchAssignment(array &$validated, ?User $user = null): void
+    private function normalizeBranchAssignment(array &$validated, UserRole $role, ?User $user = null): void
     {
+        if ($role === UserRole::SuperAdmin) {
+            $validated['branch_id'] = null;
+            $validated['division_id'] = null;
+
+            return;
+        }
+
         $division = isset($validated['division_id']) && $validated['division_id'] !== null
             ? Division::query()->find($validated['division_id'])
             : null;
@@ -207,10 +214,6 @@ class UserController extends Controller
 
             $validated['branch_id'] = $division->branch_id;
         }
-
-        $role = isset($validated['role_id'])
-            ? Role::query()->findOrFail($validated['role_id'])->base_role
-            : UserRole::from($validated['role']);
 
         if ($role === UserRole::KepalaCabang && blank($validated['branch_id'] ?? null)) {
             throw ValidationException::withMessages([

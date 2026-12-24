@@ -424,7 +424,7 @@ class MeetingExportService
         }
 
         $creatorCell->addText($this->esc($this->notetakerName($meeting)), ['size' => 8.5, 'bold' => true]);
-        $creatorCell->addText('Notulis', ['size' => 8, 'color' => '4B5563']);
+        $creatorCell->addText($this->esc($meeting->notetaker?->job_title ?: ($meeting->creator?->job_title ?? 'Notulis')), ['size' => 8, 'color' => '4B5563']);
         $creatorCell->addText('(wajib diisi nama penyusun notulen)', ['size' => 7, 'italic' => true, 'color' => '4B5563']);
 
         $approverCell = $signatureRow->addCell(4800);
@@ -438,6 +438,7 @@ class MeetingExportService
         }
 
         $approverCell->addText($this->esc($meeting->approver_name ?: ($meeting->approver?->name ?? $meeting->approvedBy?->name ?? config('app.default_approver_name'))), ['size' => 8.5, 'bold' => true]);
+        $approverCell->addText($this->esc($meeting->approver?->job_title ?: ($meeting->approvedBy?->job_title ?? 'Pemberi Persetujuan')), ['size' => 8, 'color' => '4B5563']);
 
         $signatureBlockCell->addText(
             'Notes: Dilarang mengubah format notulensi yang telah disetujui oleh Pimpinan.',
@@ -495,7 +496,7 @@ class MeetingExportService
 
     private function notetakerName(Meeting $meeting): string
     {
-        return $meeting->notetaker_name ?: ($meeting->creator?->name ?? 'Notulis');
+        return $meeting->notetaker_name ?: ($meeting->notetaker?->name ?? $meeting->creator?->name ?? 'Notulis');
     }
 
     public function filename(Meeting $meeting, string $extension): string
@@ -511,12 +512,14 @@ class MeetingExportService
         return $meeting->loadMissing([
             'division:id,name,head_id',
             'division.head:id,name',
-            'creator:id,name,division_id',
+            'creator:id,name,division_id,job_title',
             'creator.division:id,name',
             'template:id,name',
             'participants.user:id,name,job_title,division_id',
             'participants.user.division:id,name',
-            'approvedBy:id,name',
+            'notetaker:id,name,job_title',
+            'approver:id,name,job_title',
+            'approvedBy:id,name,job_title',
             'decisions.topic:id,name',
             'actionItems.pic:id,name',
             'actionItems.division:id,name',

@@ -19,7 +19,7 @@ class MeetingEditRequestReviewedNotification extends Notification implements Sho
         public MeetingEditRequestStatus $status,
         public User $reviewer,
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

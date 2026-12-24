@@ -20,7 +20,7 @@ class ActionItemResponseNotification extends Notification implements ShouldQueue
         public ActionItemFeedback $feedback,
         public User $responder,
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array

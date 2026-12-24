@@ -214,6 +214,19 @@ class MeetingApprovalTest extends TestCase
         $this->configure($meeting, $notulis, [$managerTitle])->assertRedirect();
     }
 
+    public function test_approval_summary_includes_approver_job_title(): void
+    {
+        $notulis = User::factory()->create(['role' => 'notulis']);
+        $approver = User::factory()->create(['role' => 'manager', 'job_title' => 'Manajer Operasional']);
+        $meeting = $this->meeting($notulis);
+
+        $this->configure($meeting, $notulis, [$approver])->assertRedirect();
+
+        $summary = app(MeetingApprovalService::class)->summary($meeting->fresh(), $notulis);
+
+        $this->assertSame('Manajer Operasional', $summary['approvers'][0]['job_title']);
+    }
+
     public function test_finalize_with_sequential_approvers_keeps_legacy_fields_compatible(): void
     {
         Notification::fake();

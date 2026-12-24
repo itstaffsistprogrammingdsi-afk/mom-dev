@@ -16,7 +16,7 @@ class SystemAlertNotification extends Notification implements ShouldQueueAfterCo
         public string $message,
         public string $url = '/health',
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     /**

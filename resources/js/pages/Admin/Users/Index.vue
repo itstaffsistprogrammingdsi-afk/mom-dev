@@ -14,7 +14,7 @@ import { roleLabels } from '@/lib/labels';
 import { type BreadcrumbItem, type Division, type RoleOption, type SharedData, type UserRole } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { Pencil, Plus, RefreshCw, Search, Trash2, Users } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface AdminUser {
@@ -72,15 +72,34 @@ const createForm = useForm({
     is_active: true,
 });
 
+const selectedRole = computed(() => props.roles.find((role) => String(role.id) === String(createForm.role_id)) ?? null);
+const isSuperAdminRole = computed(() => selectedRole.value?.base_role === 'super_admin' || selectedRole.value?.value === 'super_admin');
+
 const filteredDivisions = computed(() => {
-    if (!createForm.branch_id) {
+    if (!createForm.branch_id || isSuperAdminRole.value) {
         return props.divisions;
     }
 
     return props.divisions.filter((division) => String((division as Division & { branch_id?: number }).branch_id ?? '') === createForm.branch_id);
 });
 
+function isSuperAdminUser(user: AdminUser): boolean {
+    return user.role === 'super_admin';
+}
+
+watch(isSuperAdminRole, (isSuperAdmin) => {
+    if (isSuperAdmin) {
+        createForm.branch_id = '';
+        createForm.division_id = '';
+    }
+});
+
 function submitUser() {
+    if (isSuperAdminRole.value) {
+        createForm.branch_id = '';
+        createForm.division_id = '';
+    }
+
     if (editingId.value) {
         createForm.patch(route('admin.users.update', editingId.value), {
             preserveScroll: true,
@@ -149,11 +168,13 @@ function syncTracko() {
 }
 
 function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_id' | 'is_active', value: string | number | boolean | null) {
+    const targetRole = field === 'role_id' ? props.roles.find((role) => role.id === Number(value)) : null;
+    const targetIsSuperAdmin = targetRole?.base_role === 'super_admin' || targetRole?.value === 'super_admin' || isSuperAdminUser(user);
     const payload = {
         role: user.role,
         role_id: user.role_id,
-        branch_id: field === 'branch_id' ? value : user.branch_id,
-        division_id: field === 'branch_id' ? null : user.division_id,
+        branch_id: targetIsSuperAdmin ? null : field === 'branch_id' ? value : user.branch_id,
+        division_id: targetIsSuperAdmin ? null : field === 'branch_id' ? null : user.division_id,
         job_title: user.job_title,
         is_active: user.is_active,
         [field]: value,
@@ -235,7 +256,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             <InputError :message="createForm.errors.role_id ?? createForm.errors.role" />
                             <InputError :message="createForm.errors.role" />
                         </div>
-                        <div class="space-y-1.5">
+                        <div v-if="!isSuperAdminRole" class="space-y-1.5">
                             <Label for="new-user-branch">{{ t('admin.users.branch') }}</Label>
                             <Select id="new-user-branch" v-model="createForm.branch_id" @update:model-value="createForm.division_id = ''">
                                 <option value="">{{ t('admin.users.noBranch') }}</option>
@@ -245,7 +266,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             </Select>
                             <InputError :message="createForm.errors.branch_id" />
                         </div>
-                        <div class="space-y-1.5">
+                        <div v-if="!isSuperAdminRole" class="space-y-1.5">
                             <Label for="new-user-division">{{ t('admin.users.division') }}</Label>
                             <Select id="new-user-division" v-model="createForm.division_id">
                                 <option value="">{{ t('admin.users.noDivision') }}</option>
@@ -255,6 +276,12 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             </Select>
                             <InputError :message="createForm.errors.division_id" />
                         </div>
+                        <p
+                            v-if="isSuperAdminRole"
+                            class="rounded-md bg-muted/50 p-3 text-xs leading-5 text-muted-foreground sm:col-span-2 xl:col-span-3"
+                        >
+                            {{ t('admin.users.superAdminScopeHint') }}
+                        </p>
                         <div class="space-y-1.5">
                             <Label for="new-user-job">{{ t('admin.users.jobTitle') }}</Label>
                             <Input id="new-user-job" v-model="createForm.job_title" :placeholder="t('admin.users.jobTitlePlaceholder')" />
@@ -326,6 +353,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                                 <Select
                                     :model-value="user.branch_id ?? ''"
                                     class="h-8 text-xs"
+                                    :disabled="isSuperAdminUser(user)"
                                     :aria-label="t('admin.users.branch')"
                                     @update:model-value="updateUser(user, 'branch_id', $event ? Number($event) : null)"
                                 >
@@ -339,6 +367,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                                 <Select
                                     :model-value="user.division_id ?? ''"
                                     class="h-8 text-xs"
+                                    :disabled="isSuperAdminUser(user)"
                                     :aria-label="t('admin.users.divisionAria', { name: user.name })"
                                     @update:model-value="updateUser(user, 'division_id', $event ? Number($event) : '')"
                                 >
@@ -350,10 +379,10 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             </td>
                             <td class="p-3">
                                 <Select
-                                    :model-value="user.role"
+                                    :model-value="user.role_id ?? ''"
                                     class="h-8 text-xs"
                                     :aria-label="t('admin.users.roleAria', { name: user.name })"
-                                 @update:model-value="updateUser(user, 'role_id', Number($event))"
+                                    @update:model-value="updateUser(user, 'role_id', Number($event))"
                                 >
                                     <option v-for="role in props.roles" :key="role.id" :value="role.id">
                                         {{ roleLabels[role.base_role] ?? role.name }}
@@ -439,6 +468,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             <Select
                                 :model-value="user.branch_id ?? ''"
                                 class="h-9 text-xs"
+                                :disabled="isSuperAdminUser(user)"
                                 :aria-label="t('admin.users.branch')"
                                 @update:model-value="updateUser(user, 'branch_id', $event ? Number($event) : null)"
                             >
@@ -453,6 +483,7 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                             <Select
                                 :model-value="user.division_id ?? ''"
                                 class="h-9 text-xs"
+                                :disabled="isSuperAdminUser(user)"
                                 :aria-label="t('admin.users.divisionAria', { name: user.name })"
                                 @update:model-value="updateUser(user, 'division_id', $event ? Number($event) : '')"
                             >
@@ -465,11 +496,11 @@ function updateUser(user: AdminUser, field: 'role_id' | 'division_id' | 'branch_
                         <div class="space-y-1">
                             <p class="text-xs text-muted-foreground">{{ t('admin.users.role') }}</p>
                             <Select
-                                :model-value="user.role"
+                                :model-value="user.role_id ?? ''"
                                 class="h-9 text-xs"
                                 :aria-label="t('admin.users.roleAria', { name: user.name })"
-                                 @update:model-value="updateUser(user, 'role_id', Number($event))"
-                                >
+                                @update:model-value="updateUser(user, 'role_id', Number($event))"
+                            >
                                 <option v-for="role in props.roles" :key="role.id" :value="role.id">
                                     {{ roleLabels[role.base_role] ?? role.name }}
                                 </option>

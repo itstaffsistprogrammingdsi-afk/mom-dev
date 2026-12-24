@@ -431,7 +431,7 @@ class MeetingApprovalService
     public function summary(Meeting $meeting, ?User $viewer = null): array
     {
         $approvals = $meeting->approvals()
-            ->with('user:id,name')
+            ->with('user:id,name,job_title')
             ->orderBy('stage')
             ->orderBy('id')
             ->get();
@@ -480,6 +480,7 @@ class MeetingApprovalService
                     'id' => $approval->id,
                     'user_id' => $approval->user_id,
                     'name' => $approval->name,
+                    'job_title' => $approval->user?->job_title,
                     'stage' => $approval->stage,
                     'status' => $approval->status->value,
                     'status_label' => $approval->status->label(),

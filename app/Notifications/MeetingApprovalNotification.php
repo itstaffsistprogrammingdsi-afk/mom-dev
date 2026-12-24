@@ -23,7 +23,7 @@ class MeetingApprovalNotification extends Notification implements ShouldQueueAft
         public ?string $reason,
         public string $actedAt,
     ) {
-        $this->onQueue('notifications');
+        $this->onQueue(config('queue.notification_queue', 'default'));
     }
 
     public function via(object $notifiable): array
