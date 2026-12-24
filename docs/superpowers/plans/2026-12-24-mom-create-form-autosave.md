@@ -29,6 +29,7 @@
 - **Metadata after draft creation:** changes to schedule, division, template, location, and confidentiality must survive PATCH autosave. Test in `MeetingAutosaveTest`.
 - **Participant replacement:** an empty participant list removes existing create-form participants, while repeated IDs do not create duplicates. Test in `MeetingAutosaveTest`.
 - **Offline/in-flight edits:** the UI must retain dirty state during failures and retry the newest payload after reconnect or an in-flight response. Cover the state transitions with focused frontend logic checks and type/build verification.
+- **Recovery:** replayed creates must PATCH newer local edits, and lost PATCH responses must refresh the revision only when the server content matches the last unconfirmed payload.
 
 ---
 
@@ -36,11 +37,13 @@
 
 **Files:**
 - Modify: `app/Http/Controllers/MeetingController.php:152-286,501-654`
+- Add: `database/migrations/2026_12_24_000002_add_create_idempotency_key_to_meetings.php`
+- Modify: `app/Models/Meeting.php`
 - Modify: `tests/Feature/MeetingAutosaveTest.php`
 - Modify: `tests/Feature/MeetingNotetakerTest.php`
 
 **Interfaces:**
-- `MeetingController::store()` accepts normal form requests and JSON autosave requests; JSON responses contain `meeting_id`, `edit_url`, `saved_at`, `content_revision`, and `nomor_notulensi`.
+- `MeetingController::store()` accepts normal form requests and JSON autosave requests; JSON responses contain `meeting_id`, `edit_url`, `saved_at`, `content_revision`, `nomor_notulensi`, and `idempotent_replay`.
 - `MeetingController::autosave()` accepts optional `meeting_type`, `meeting_template_id`, `division_id`, `scheduled_at`, `location`, `meeting_link`, and `participant_ids` in addition to its existing fields.
 - Participant synchronization is idempotent: existing participant rows retain attendance/source, missing selected users are added as invited, and omitted users are removed only when `participant_ids` is explicitly supplied.
 

@@ -56,7 +56,7 @@ draft dan tetap memberi persistence server.
 
 - Tambahkan state autosave pada `Meetings/Create.vue`: `draftId`, status,
   waktu tersimpan, dirty flag, timer, in-flight guard, online/offline listener,
-  dan before-unload guard.
+  request idempotency key, dan before-unload/Inertia navigation guard.
 - Watch seluruh field yang dapat diedit. Debounce 1,5 detik; cegah request
   sebelum judul diisi.
 - Request pertama memakai POST `meetings.store` dengan `Accept: application/json`.
@@ -70,8 +70,10 @@ draft dan tetap memberi persistence server.
 ### Backend
 
 - `MeetingController::store()` menerima request JSON dan mengembalikan
-  `meeting_id`, `edit_url`, `saved_at`, dan `content_revision`; request browser
-  biasa tetap mendapat redirect ke editor untuk kompatibilitas.
+  `meeting_id`, `edit_url`, `saved_at`, `content_revision`, dan penanda replay;
+  request browser biasa tetap mendapat redirect ke editor untuk kompatibilitas.
+- Kunci idempotensi POST disimpan dengan unique constraint pada meeting agar
+  retry dan request bersamaan tidak membuat draft ganda.
 - Perluas validasi dan persistence `MeetingController::autosave()` untuk
   metadata form create yang belum didukung, termasuk template, tipe, jadwal,
   divisi, lokasi teks/link, dan daftar peserta.
@@ -87,7 +89,14 @@ draft dan tetap memberi persistence server.
 - Saat validasi atau request gagal, status menjadi `Gagal menyimpan` dan
   perubahan tetap dirty sehingga retry terjadi pada perubahan berikutnya atau
   saat online kembali.
-- Saat before-unload dan masih dirty, browser menampilkan guard.
+- Replay POST tidak menghapus dirty state; client memperoleh draft lalu
+  mengirim PATCH untuk payload lokal terbaru.
+- Jika respons PATCH hilang setelah server menyimpan, conflict response
+  mengembalikan revision dan konten server. Client hanya retry otomatis bila
+  konten server cocok dengan payload autosave yang sebelumnya belum terkonfirmasi;
+  conflict dengan perubahan pihak lain tetap ditampilkan.
+- Saat before-unload atau navigasi Inertia dan masih dirty/in-flight, navigasi
+  diblokir agar perubahan lokal tidak hilang.
 
 ## Verification
 
