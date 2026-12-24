@@ -156,7 +156,7 @@ class MeetingController extends Controller
         AuditLogger $audit,
         TipTapContentSanitizer $sanitizer,
         E2ePayloadValidator $e2e,
-    ): RedirectResponse {
+    ): JsonResponse|RedirectResponse {
         $this->authorize('create', Meeting::class);
 
         $validated = $request->validate([
@@ -279,6 +279,16 @@ class MeetingController extends Controller
 
         if ($isE2e) {
             $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'meeting_id' => $meeting->id,
+                'edit_url' => route('meetings.edit', $meeting),
+                'saved_at' => $meeting->content_updated_at?->toIso8601String() ?? now()->toIso8601String(),
+                'content_revision' => $meeting->content_revision,
+                'nomor_notulensi' => $meeting->nomor_notulensi,
+            ]);
         }
 
         return redirect()->route('meetings.edit', $meeting)
@@ -513,7 +523,13 @@ class MeetingController extends Controller
             'title' => ['sometimes', 'string', 'max:255'],
             'nomor_notulensi' => ['sometimes', 'nullable', 'string', 'max:255'],
             'editor_mode' => ['sometimes', Rule::in(['docs', 'sheet'])],
+            'meeting_type' => ['sometimes', Rule::enum(MeetingType::class)],
+            'meeting_template_id' => ['sometimes', 'nullable', Rule::exists('meeting_templates', 'id')->whereNull('deleted_at')],
+            'division_id' => ['sometimes', 'nullable', 'exists:divisions,id'],
+            'scheduled_at' => ['sometimes', 'nullable', 'date'],
             'location_id' => ['sometimes', 'nullable', 'integer', 'exists:locations,id'],
+            'location' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'meeting_link' => ['sometimes', 'nullable', 'url', 'max:255'],
             'agenda' => ['nullable', 'string'],
             'notetaker_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'notetaker_id' => ['sometimes', 'nullable', 'integer', Rule::exists('users', 'id')->where(fn ($query) => $query->where('is_active', true))],
@@ -523,7 +539,24 @@ class MeetingController extends Controller
             'priority' => ['sometimes', Rule::enum(DocumentPriority::class)],
             'content' => ['nullable', 'array'],
             'content_revision' => ['sometimes', 'nullable', 'integer'],
+            'participant_ids' => ['sometimes', 'array'],
+            'participant_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ]);
+
+        $divisionId = $meeting->division_id;
+
+        if (array_key_exists('division_id', $validated)) {
+            $scoped = ['division_id' => $validated['division_id']];
+            $this->assertMeetingDivisionScope($request->user(), $scoped);
+            $divisionId = $scoped['division_id'];
+        }
+
+        $template = array_key_exists('meeting_template_id', $validated)
+            ? MeetingTemplate::query()->find($validated['meeting_template_id'])
+            : null;
+        $documentType = array_key_exists('meeting_template_id', $validated)
+            ? ($template?->document_type?->value ?? DocumentType::Meeting->value)
+            : $meeting->document_type->value;
 
         $notetakerId = array_key_exists('notetaker_id', $validated)
             ? ($validated['notetaker_id'] !== null ? (int) $validated['notetaker_id'] : null)
@@ -614,23 +647,52 @@ class MeetingController extends Controller
 
         $nextRevision = ((int) $meeting->content_revision) + 1;
 
-        $meeting->update([
-            'title' => $validated['title'] ?? $meeting->title,
-            'nomor_notulensi' => $nomor,
-            'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
-            'location_id' => array_key_exists('location_id', $validated) ? $validated['location_id'] : $meeting->location_id,
-            'agenda' => $validated['agenda'] ?? $meeting->agenda,
-            'notetaker_id' => $notetakerId,
-            'notetaker_name' => $notetakerName,
-            'approver_id' => $approverId,
-            'approver_name' => $approverName,
-            'confidentiality' => $confidentiality['value'],
-            'priority' => $validated['priority'] ?? $meeting->priority,
-            'content' => $content,
-            'content_text' => $contentText,
-            'content_revision' => $nextRevision,
-            'content_updated_at' => now(),
-        ]);
+        DB::transaction(function () use (
+            $meeting,
+            $validated,
+            $nomor,
+            $documentType,
+            $divisionId,
+            $notetakerId,
+            $notetakerName,
+            $approverId,
+            $approverName,
+            $confidentiality,
+            $content,
+            $contentText,
+            $nextRevision,
+        ): void {
+            $meeting->update([
+                'title' => array_key_exists('title', $validated) ? $validated['title'] : $meeting->title,
+                'nomor_notulensi' => $nomor,
+                'editor_mode' => $validated['editor_mode'] ?? $meeting->editor_mode ?? 'docs',
+                'meeting_type' => $validated['meeting_type'] ?? $meeting->meeting_type,
+                'meeting_template_id' => array_key_exists('meeting_template_id', $validated)
+                    ? $validated['meeting_template_id']
+                    : $meeting->meeting_template_id,
+                'document_type' => $documentType,
+                'division_id' => $divisionId,
+                'scheduled_at' => array_key_exists('scheduled_at', $validated) ? $validated['scheduled_at'] : $meeting->scheduled_at,
+                'location_id' => array_key_exists('location_id', $validated) ? $validated['location_id'] : $meeting->location_id,
+                'location' => array_key_exists('location', $validated) ? $validated['location'] : $meeting->location,
+                'meeting_link' => array_key_exists('meeting_link', $validated) ? $validated['meeting_link'] : $meeting->meeting_link,
+                'agenda' => array_key_exists('agenda', $validated) ? $validated['agenda'] : $meeting->agenda,
+                'notetaker_id' => $notetakerId,
+                'notetaker_name' => $notetakerName,
+                'approver_id' => $approverId,
+                'approver_name' => $approverName,
+                'confidentiality' => $confidentiality['value'],
+                'priority' => array_key_exists('priority', $validated) ? $validated['priority'] : $meeting->priority,
+                'content' => $content,
+                'content_text' => $contentText,
+                'content_revision' => $nextRevision,
+                'content_updated_at' => now(),
+            ]);
+
+            if (array_key_exists('participant_ids', $validated)) {
+                $this->syncMeetingParticipants($meeting, $validated['participant_ids']);
+            }
+        });
 
         if ($confidentiality['changed']) {
             $audit->log(
@@ -1193,6 +1255,40 @@ class MeetingController extends Controller
         return User::query()
             ->where('is_active', true)
             ->find($userId);
+    }
+
+    /**
+     * @param  array<int, int|string>  $participantIds
+     */
+    private function syncMeetingParticipants(Meeting $meeting, array $participantIds): void
+    {
+        $participantIds = array_values(array_unique(array_map('intval', $participantIds)));
+        $participants = User::query()->whereIn('id', $participantIds)->get()->keyBy('id');
+
+        $removals = $meeting->participants();
+
+        if ($participantIds === []) {
+            $removals->delete();
+        } else {
+            $removals->whereNotIn('user_id', $participantIds)->delete();
+        }
+
+        foreach ($participantIds as $participantId) {
+            $user = $participants->get($participantId);
+
+            if ($user === null) {
+                continue;
+            }
+
+            $meeting->participants()->updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'attendance' => AttendanceStatus::Invited,
+                ],
+            );
+        }
     }
 
     /**
