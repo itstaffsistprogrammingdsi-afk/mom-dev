@@ -282,7 +282,8 @@
                 "failed": "Could not save draft",
                 "idle": "Changes saved automatically",
                 "titleRequired": "Enter a title to start saving",
-                "openEditor": "Open editor"
+                "openEditor": "Open editor",
+                "reload": "Reload server version"
             },
             "titleLabel": "Document title",
             "titlePlaceholder": "Example: Weekly IT division coordination meeting",

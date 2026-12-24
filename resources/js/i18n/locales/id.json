@@ -282,7 +282,8 @@
                 "failed": "Gagal menyimpan draf",
                 "idle": "Perubahan tersimpan otomatis",
                 "titleRequired": "Isi judul untuk mulai menyimpan",
-                "openEditor": "Buka editor"
+                "openEditor": "Buka editor",
+                "reload": "Muat ulang versi server"
             },
             "titleLabel": "Judul dokumen",
             "titlePlaceholder": "Contoh: Rapat koordinasi mingguan divisi IT",

@@ -498,6 +498,7 @@ const contentRevision = ref(0);
 const isDirty = ref(false);
 const isOffline = ref(false);
 const autosaveErrorMessage = ref<string | null>(null);
+const autosaveConflictBlocked = ref(false);
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let autosaveInFlight = false;
 let autosaveController: AbortController | null = null;
@@ -667,7 +668,8 @@ async function responsePayload(response: Response, creating: boolean): Promise<R
         typeof data.edit_url === 'string' &&
         data.edit_url !== '' &&
         typeof data.saved_at === 'string' &&
-        typeof data.content_revision === 'number';
+        typeof data.content_revision === 'number' &&
+        typeof data.idempotent_replay === 'boolean';
     const validAutosaveResponse = typeof data.saved_at === 'string' && typeof data.content_revision === 'number';
 
     if ((creating && !validCreateResponse) || (!creating && !validAutosaveResponse)) {
@@ -701,6 +703,13 @@ function markAutosaveDirty(): void {
 
     changeVersion += 1;
     isDirty.value = true;
+
+    if (autosaveConflictBlocked.value) {
+        autosaveState.value = 'error';
+
+        return;
+    }
+
     autosaveErrorMessage.value = null;
     form.clearErrors();
 
@@ -720,7 +729,7 @@ function markAutosaveDirty(): void {
 }
 
 async function runAutosave(): Promise<void> {
-    if (autosaveInFlight || !isDirty.value || isOffline.value || form.title.trim() === '') {
+    if (autosaveInFlight || autosaveConflictBlocked.value || !isDirty.value || isOffline.value || form.title.trim() === '') {
         return;
     }
 
@@ -764,6 +773,7 @@ async function runAutosave(): Promise<void> {
         }
 
         unconfirmedPayload = null;
+        autosaveConflictBlocked.value = false;
 
         if (creating) {
             draftId.value = data.meeting_id as number;
@@ -793,19 +803,20 @@ async function runAutosave(): Promise<void> {
         }
 
         if (error instanceof AutosaveResponseError && error.status === 409) {
-            if (typeof error.payload.current_revision === 'number') {
-                contentRevision.value = error.payload.current_revision;
-            }
-
             if (
                 previousUnconfirmedPayload !== null &&
                 Object.prototype.hasOwnProperty.call(error.payload, 'current_content') &&
                 sameJsonValue(error.payload.current_content, previousUnconfirmedPayload.content)
             ) {
+                if (typeof error.payload.current_revision === 'number') {
+                    contentRevision.value = error.payload.current_revision;
+                }
+
                 unconfirmedPayload = payload;
                 retryAfterRecovery = true;
                 autosaveErrorMessage.value = null;
             } else {
+                autosaveConflictBlocked.value = true;
                 autosaveErrorMessage.value = error.message;
             }
         } else if (!(error instanceof AutosaveResponseError) || error.status >= 500 || (error.status >= 200 && error.status < 300)) {
@@ -825,6 +836,12 @@ async function runAutosave(): Promise<void> {
 
 function handleOnline(): void {
     isOffline.value = false;
+
+    if (autosaveConflictBlocked.value) {
+        autosaveState.value = 'error';
+
+        return;
+    }
 
     if (isDirty.value) {
         scheduleAutosave();
@@ -861,6 +878,12 @@ function cancelCreate(): void {
     }
 
     router.visit(route('meetings.index'));
+}
+
+function reloadAfterConflict(): void {
+    isDirty.value = false;
+    autosaveConflictBlocked.value = false;
+    window.location.reload();
 }
 
 function openEditor(): void {
@@ -1028,6 +1051,9 @@ onBeforeUnmount(() => {
                             <CircleDashed v-else class="size-3.5" aria-hidden="true" />
                             {{ autosaveLabel }}
                         </span>
+                        <Button v-if="autosaveConflictBlocked" type="button" size="sm" variant="ghost" class="shrink-0" @click="reloadAfterConflict">
+                            {{ t('meetings.create.autosave.reload') }}
+                        </Button>
                         <Button
                             v-if="draftEditUrl"
                             type="button"

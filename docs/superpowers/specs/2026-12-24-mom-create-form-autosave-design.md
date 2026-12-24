@@ -94,7 +94,8 @@ draft dan tetap memberi persistence server.
 - Jika respons PATCH hilang setelah server menyimpan, conflict response
   mengembalikan revision dan konten server. Client hanya retry otomatis bila
   konten server cocok dengan payload autosave yang sebelumnya belum terkonfirmasi;
-  conflict dengan perubahan pihak lain tetap ditampilkan.
+  conflict dengan perubahan pihak lain tetap ditampilkan dan diblokir sampai
+  pengguna memilih memuat ulang versi server.
 - Saat before-unload atau navigasi Inertia dan masih dirty/in-flight, navigasi
   diblokir agar perubahan lokal tidak hilang.
 
