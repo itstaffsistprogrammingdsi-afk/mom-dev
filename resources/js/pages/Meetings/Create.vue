@@ -19,7 +19,7 @@ import {
 } from '@/lib/labels';
 import { generateMeetingNumber, resolveNotetakerDivisionName } from '@/lib/meetingNumber';
 import { type BreadcrumbItem, type Division, type Location, type User } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
 import {
     AlertCircle,
@@ -505,6 +505,8 @@ let autosaveReady = false;
 let componentActive = true;
 let changeVersion = 0;
 let createRequestKey: string | null = null;
+let unconfirmedPayload: Record<string, unknown> | null = null;
+let removeRouterBefore: (() => void) | null = null;
 
 const autosaveLabel = computed(() => {
     if (autosaveState.value === 'saving') {
@@ -578,7 +580,7 @@ function autosavePayload(): Record<string, unknown> {
         confidentiality: form.confidentiality,
         priority: form.priority,
         participant_ids: [...form.participant_ids],
-        content: form.content,
+        content: snapshotJsonValue(form.content),
         content_revision: contentRevision.value,
     };
 }
@@ -601,6 +603,22 @@ class AutosaveResponseError extends Error {
     ) {
         super(message);
         this.name = 'AutosaveResponseError';
+    }
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+    try {
+        return JSON.stringify(left) === JSON.stringify(right);
+    } catch {
+        return false;
+    }
+}
+
+function snapshotJsonValue<T>(value: T): T {
+    try {
+        return JSON.parse(JSON.stringify(value)) as T;
+    } catch {
+        return value;
     }
 }
 
@@ -712,10 +730,12 @@ async function runAutosave(): Promise<void> {
     form.clearErrors();
     const requestVersion = changeVersion;
     const payload = autosavePayload();
+    const previousUnconfirmedPayload = unconfirmedPayload;
     const creating = draftId.value === null;
     const controller = new AbortController();
     autosaveController = controller;
     let saveSucceeded = false;
+    let retryAfterRecovery = false;
 
     try {
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
@@ -743,6 +763,8 @@ async function runAutosave(): Promise<void> {
             return;
         }
 
+        unconfirmedPayload = null;
+
         if (creating) {
             draftId.value = data.meeting_id as number;
             draftEditUrl.value = data.edit_url as string;
@@ -761,7 +783,7 @@ async function runAutosave(): Promise<void> {
         autosaveErrorMessage.value = null;
         saveSucceeded = true;
 
-        if (requestVersion === changeVersion) {
+        if (requestVersion === changeVersion && data.idempotent_replay !== true) {
             isDirty.value = false;
             autosaveState.value = 'saved';
         }
@@ -771,7 +793,23 @@ async function runAutosave(): Promise<void> {
         }
 
         if (error instanceof AutosaveResponseError && error.status === 409) {
-            autosaveErrorMessage.value = error.message;
+            if (typeof error.payload.current_revision === 'number') {
+                contentRevision.value = error.payload.current_revision;
+            }
+
+            if (
+                previousUnconfirmedPayload !== null &&
+                Object.prototype.hasOwnProperty.call(error.payload, 'current_content') &&
+                sameJsonValue(error.payload.current_content, previousUnconfirmedPayload.content)
+            ) {
+                unconfirmedPayload = payload;
+                retryAfterRecovery = true;
+                autosaveErrorMessage.value = null;
+            } else {
+                autosaveErrorMessage.value = error.message;
+            }
+        } else if (!(error instanceof AutosaveResponseError) || error.status >= 500 || (error.status >= 200 && error.status < 300)) {
+            unconfirmedPayload = payload;
         }
 
         autosaveState.value = isOffline.value ? 'offline' : 'error';
@@ -779,8 +817,8 @@ async function runAutosave(): Promise<void> {
         autosaveController = null;
         autosaveInFlight = false;
 
-        if (componentActive && saveSucceeded && isDirty.value && !isOffline.value && form.title.trim() !== '') {
-            scheduleAutosave();
+        if (componentActive && (saveSucceeded || retryAfterRecovery) && isDirty.value && !isOffline.value && form.title.trim() !== '') {
+            scheduleAutosave(retryAfterRecovery ? 0 : 1500);
         }
     }
 }
@@ -815,6 +853,14 @@ function handleBeforeUnload(event: BeforeUnloadEvent): void {
 
     event.preventDefault();
     event.returnValue = '';
+}
+
+function cancelCreate(): void {
+    if (isDirty.value || autosaveInFlight) {
+        return;
+    }
+
+    router.visit(route('meetings.index'));
 }
 
 function openEditor(): void {
@@ -921,6 +967,11 @@ onMounted(() => {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    removeRouterBefore = router.on('before', (event) => {
+        if (isDirty.value || autosaveInFlight) {
+            event.preventDefault();
+        }
+    });
     autosaveReady = true;
     scheduleSuggestionFetch(150);
 });
@@ -942,6 +993,8 @@ onBeforeUnmount(() => {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     window.removeEventListener('beforeunload', handleBeforeUnload);
+    removeRouterBefore?.();
+    removeRouterBefore = null;
 });
 </script>
 
@@ -953,8 +1006,14 @@ onBeforeUnmount(() => {
             <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
-                        <Button variant="outline" as-child class="flex-1 sm:flex-none">
-                            <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            class="flex-1 sm:flex-none"
+                            :disabled="isDirty || autosaveState === 'saving'"
+                            @click="cancelCreate"
+                        >
+                            {{ t('meetings.create.cancel') }}
                         </Button>
                         <span
                             class="inline-flex min-h-10 flex-1 items-center justify-center gap-2 text-xs font-medium transition-colors duration-fast sm:flex-none sm:justify-start"

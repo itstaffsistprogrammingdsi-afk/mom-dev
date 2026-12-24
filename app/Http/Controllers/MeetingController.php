@@ -7,7 +7,6 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
-use App\Enums\MeetingStatus;
 use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\Division;
@@ -37,10 +36,10 @@ use App\Services\TemplateContentFactory;
 use App\Services\TipTapContentSanitizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -161,24 +160,13 @@ class MeetingController extends Controller
     ): JsonResponse|RedirectResponse {
         $this->authorize('create', Meeting::class);
 
-        $idempotencyCacheKey = $this->meetingCreateIdempotencyCacheKey($request);
+        $idempotencyKey = $this->meetingCreateIdempotencyKey($request);
 
-        if ($idempotencyCacheKey !== null) {
-            $existingMeetingId = Cache::get($idempotencyCacheKey);
-            $existingMeeting = is_numeric($existingMeetingId)
-                ? Meeting::query()
-                    ->whereKey((int) $existingMeetingId)
-                    ->where('created_by', $request->user()->id)
-                    ->where('status', MeetingStatus::Draft->value)
-                    ->first()
-                : null;
+        if ($idempotencyKey !== null) {
+            $existingMeeting = $this->findMeetingByCreateIdempotencyKey($idempotencyKey, $request->user()->id);
 
             if ($existingMeeting !== null) {
-                return $this->jsonMeetingDraftResponse($existingMeeting);
-            }
-
-            if ($existingMeetingId !== null) {
-                Cache::forget($idempotencyCacheKey);
+                return $this->jsonMeetingDraftResponse($existingMeeting, true);
             }
         }
 
@@ -261,51 +249,80 @@ class MeetingController extends Controller
 
         $validated['notetaker_name'] = $notetakerName;
 
-        $meeting = Meeting::create([
-            ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content', 'e2e'])->all(),
-            'nomor_notulensi' => $nomor,
-            'editor_mode' => $validated['editor_mode'] ?? 'sheet',
-            'document_type' => $documentType->value,
-            'priority' => $validated['priority'] ?? DocumentPriority::Medium->value,
-            'created_by' => $request->user()->id,
-            'notetaker_id' => $notetakerId,
-            'approver_id' => $approver?->id,
-            'content' => $content,
-            'content_text' => $contentText,
-            'is_e2e_encrypted' => $isE2e,
-            'e2e_wrapped_key' => $material['wrapped_key'] ?? null,
-            'e2e_kdf_salt' => $material['kdf_salt'] ?? null,
-            'e2e_kdf_iterations' => $material['kdf_iterations'] ?? null,
-            'e2e_version' => $material['version'] ?? 1,
-            'content_updated_at' => now(),
-        ]);
+        try {
+            $meeting = DB::transaction(function () use (
+                $validated,
+                $nomor,
+                $documentType,
+                $request,
+                $idempotencyKey,
+                $notetakerId,
+                $approver,
+                $content,
+                $contentText,
+                $isE2e,
+                $material,
+                $tagger,
+                $audit,
+            ): Meeting {
+                $meeting = Meeting::create([
+                    ...collect($validated)->except(['participant_ids', 'participant_attendance', 'content', 'e2e'])->all(),
+                    'nomor_notulensi' => $nomor,
+                    'editor_mode' => $validated['editor_mode'] ?? 'sheet',
+                    'document_type' => $documentType->value,
+                    'priority' => $validated['priority'] ?? DocumentPriority::Medium->value,
+                    'created_by' => $request->user()->id,
+                    'create_idempotency_key' => $idempotencyKey,
+                    'notetaker_id' => $notetakerId,
+                    'approver_id' => $approver?->id,
+                    'content' => $content,
+                    'content_text' => $contentText,
+                    'is_e2e_encrypted' => $isE2e,
+                    'e2e_wrapped_key' => $material['wrapped_key'] ?? null,
+                    'e2e_kdf_salt' => $material['kdf_salt'] ?? null,
+                    'e2e_kdf_iterations' => $material['kdf_iterations'] ?? null,
+                    'e2e_version' => $material['version'] ?? 1,
+                    'content_updated_at' => now(),
+                ]);
 
-        $participants = User::query()->whereIn('id', $validated['participant_ids'] ?? [])->get();
+                $participants = User::query()->whereIn('id', $validated['participant_ids'] ?? [])->get();
 
-        foreach ($participants as $participant) {
-            $attendance = AttendanceStatus::tryFrom((string) ($validated['participant_attendance'][$participant->id] ?? ''))
-                ?? AttendanceStatus::Invited;
+                foreach ($participants as $participant) {
+                    $attendance = AttendanceStatus::tryFrom((string) ($validated['participant_attendance'][$participant->id] ?? ''))
+                        ?? AttendanceStatus::Invited;
 
-            $meeting->participants()->create([
-                'user_id' => $participant->id,
-                'name' => $participant->name,
-                'email' => $participant->email,
-                'attendance' => $attendance,
-            ]);
-        }
+                    $meeting->participants()->create([
+                        'user_id' => $participant->id,
+                        'name' => $participant->name,
+                        'email' => $participant->email,
+                        'attendance' => $attendance,
+                    ]);
+                }
 
-        if (! $isE2e) {
-            $tagger->sync($meeting, $content, $request->user()->id);
-        }
+                if (! $isE2e) {
+                    $tagger->sync($meeting, $content, $request->user()->id);
+                }
 
-        $audit->log('meeting.created', $meeting, 'Membuat notulen baru', meetingId: $meeting->id);
+                $audit->log('meeting.created', $meeting, 'Membuat notulen baru', meetingId: $meeting->id);
 
-        if ($isE2e) {
-            $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
-        }
+                if ($isE2e) {
+                    $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
+                }
 
-        if ($idempotencyCacheKey !== null) {
-            Cache::put($idempotencyCacheKey, $meeting->id, now()->addDay());
+                return $meeting;
+            });
+        } catch (QueryException $exception) {
+            if ($idempotencyKey === null) {
+                throw $exception;
+            }
+
+            $existingMeeting = $this->findMeetingByCreateIdempotencyKey($idempotencyKey, $request->user()->id);
+
+            if ($existingMeeting === null) {
+                throw $exception;
+            }
+
+            return $this->jsonMeetingDraftResponse($existingMeeting, true);
         }
 
         if ($request->expectsJson()) {
@@ -645,6 +662,7 @@ class MeetingController extends Controller
                 'conflict' => true,
                 'current_revision' => (int) $meeting->content_revision,
                 'current_updated_at' => $meeting->content_updated_at?->toIso8601String(),
+                'current_content' => $meeting->content,
                 'editor' => $editor?->user ? ['id' => $editor->user->id, 'name' => $editor->user->name] : null,
             ], 409);
         }
@@ -1321,7 +1339,7 @@ class MeetingController extends Controller
         }
     }
 
-    private function meetingCreateIdempotencyCacheKey(Request $request): ?string
+    private function meetingCreateIdempotencyKey(Request $request): ?string
     {
         $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
 
@@ -1332,7 +1350,15 @@ class MeetingController extends Controller
         return 'meeting-create-idempotency:'.$request->user()->id.':'.hash('sha256', $idempotencyKey);
     }
 
-    private function jsonMeetingDraftResponse(Meeting $meeting): JsonResponse
+    private function findMeetingByCreateIdempotencyKey(string $idempotencyKey, int $userId): ?Meeting
+    {
+        return Meeting::query()
+            ->where('create_idempotency_key', $idempotencyKey)
+            ->where('created_by', $userId)
+            ->first();
+    }
+
+    private function jsonMeetingDraftResponse(Meeting $meeting, bool $idempotentReplay = false): JsonResponse
     {
         return response()->json([
             'meeting_id' => $meeting->id,
@@ -1340,6 +1366,7 @@ class MeetingController extends Controller
             'saved_at' => $meeting->content_updated_at?->toIso8601String() ?? now()->toIso8601String(),
             'content_revision' => $meeting->content_revision,
             'nomor_notulensi' => $meeting->nomor_notulensi,
+            'idempotent_replay' => $idempotentReplay,
         ]);
     }
 

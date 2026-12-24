@@ -100,6 +100,8 @@ class MeetingAutosaveTest extends TestCase
 
         $first->assertOk();
         $second->assertOk();
+        $this->assertFalse($first->json('idempotent_replay'));
+        $this->assertTrue($second->json('idempotent_replay'));
         $this->assertSame($first->json('meeting_id'), $second->json('meeting_id'));
         $this->assertDatabaseCount('meetings', 1);
     }
@@ -273,6 +275,34 @@ class MeetingAutosaveTest extends TestCase
             'type' => 'person',
             'target_id' => $notulis->id,
         ]);
+    }
+
+    public function test_autosave_conflict_returns_current_content_for_revision_recovery(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $currentContent = [
+            'type' => 'doc',
+            'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Versi server']]]],
+        ];
+        $meeting = Meeting::factory()->create([
+            'created_by' => $creator->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+            'content' => $currentContent,
+            'content_revision' => 2,
+        ]);
+
+        $this->actingAs($creator)
+            ->patchJson(route('meetings.autosave', $meeting), [
+                'content' => [
+                    'type' => 'doc',
+                    'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Versi lokal']]]],
+                ],
+                'content_revision' => 1,
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('current_revision', 2)
+            ->assertJsonPath('current_content', $currentContent);
     }
 
     public function test_unrelated_user_cannot_autosave(): void

@@ -24,6 +24,7 @@ class Meeting extends Model
 
     protected $hidden = [
         'search_vector',
+        'create_idempotency_key',
         'tracko_card_payload',
         'e2e_wrapped_key',
         'e2e_kdf_salt',
@@ -42,6 +43,7 @@ class Meeting extends Model
         'division_id',
         'location_id',
         'created_by',
+        'create_idempotency_key',
         'notetaker_name',
         'notetaker_id',
         'approver_name',
