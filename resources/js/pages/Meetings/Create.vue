@@ -497,10 +497,14 @@ const lastSavedAt = ref<string | null>(null);
 const contentRevision = ref(0);
 const isDirty = ref(false);
 const isOffline = ref(false);
+const autosaveErrorMessage = ref<string | null>(null);
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let autosaveInFlight = false;
+let autosaveController: AbortController | null = null;
 let autosaveReady = false;
+let componentActive = true;
 let changeVersion = 0;
+let createRequestKey: string | null = null;
 
 const autosaveLabel = computed(() => {
     if (autosaveState.value === 'saving') {
@@ -512,7 +516,7 @@ const autosaveLabel = computed(() => {
     }
 
     if (autosaveState.value === 'error') {
-        return t('meetings.create.autosave.failed');
+        return autosaveErrorMessage.value ?? t('meetings.create.autosave.failed');
     }
 
     if (autosaveState.value === 'offline') {
@@ -589,8 +593,40 @@ function formatSavedTime(value: unknown): string {
     return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
 }
 
-async function responsePayload(response: Response): Promise<Record<string, unknown>> {
-    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+class AutosaveResponseError extends Error {
+    constructor(
+        public readonly status: number,
+        public readonly payload: Record<string, unknown>,
+        message: string,
+    ) {
+        super(message);
+        this.name = 'AutosaveResponseError';
+    }
+}
+
+function getCreateRequestKey(): string {
+    if (createRequestKey !== null) {
+        return createRequestKey;
+    }
+
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        createRequestKey = crypto.randomUUID();
+    } else {
+        createRequestKey = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
+    return createRequestKey;
+}
+
+async function responsePayload(response: Response, creating: boolean): Promise<Record<string, unknown>> {
+    let data: Record<string, unknown>;
+
+    try {
+        const parsed = await response.json();
+        data = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch {
+        throw new AutosaveResponseError(response.status, {}, 'Invalid autosave response');
+    }
 
     if (!response.ok) {
         const errors = data.errors;
@@ -605,7 +641,19 @@ async function responsePayload(response: Response): Promise<Record<string, unkno
             }
         }
 
-        throw new Error(typeof data.message === 'string' ? data.message : 'Autosave request failed');
+        throw new AutosaveResponseError(response.status, data, typeof data.message === 'string' ? data.message : 'Autosave request failed');
+    }
+
+    const validCreateResponse =
+        typeof data.meeting_id === 'number' &&
+        typeof data.edit_url === 'string' &&
+        data.edit_url !== '' &&
+        typeof data.saved_at === 'string' &&
+        typeof data.content_revision === 'number';
+    const validAutosaveResponse = typeof data.saved_at === 'string' && typeof data.content_revision === 'number';
+
+    if ((creating && !validCreateResponse) || (!creating && !validAutosaveResponse)) {
+        throw new AutosaveResponseError(response.status, data, 'Invalid autosave response');
     }
 
     return data;
@@ -635,6 +683,8 @@ function markAutosaveDirty(): void {
 
     changeVersion += 1;
     isDirty.value = true;
+    autosaveErrorMessage.value = null;
+    form.clearErrors();
 
     if (isOffline.value) {
         autosaveState.value = 'offline';
@@ -658,53 +708,78 @@ async function runAutosave(): Promise<void> {
 
     autosaveInFlight = true;
     autosaveState.value = 'saving';
+    autosaveErrorMessage.value = null;
+    form.clearErrors();
     const requestVersion = changeVersion;
     const payload = autosavePayload();
+    const creating = draftId.value === null;
+    const controller = new AbortController();
+    autosaveController = controller;
+    let saveSucceeded = false;
 
     try {
         const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
-        const response = await fetch(draftId.value === null ? route('meetings.store') : route('meetings.autosave', draftId.value), {
-            method: draftId.value === null ? 'POST' : 'PATCH',
+        const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': token,
+            'X-Requested-With': 'XMLHttpRequest',
+        };
+
+        if (creating) {
+            headers['Idempotency-Key'] = getCreateRequestKey();
+        }
+
+        const response = await fetch(creating ? route('meetings.store') : route('meetings.autosave', draftId.value!), {
+            method: creating ? 'POST' : 'PATCH',
             credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': token,
-                'X-Requested-With': 'XMLHttpRequest',
-            },
+            headers,
             body: JSON.stringify(payload),
+            signal: controller.signal,
         });
-        const data = await responsePayload(response);
+        const data = await responsePayload(response, creating);
 
-        if (draftId.value === null && typeof data.meeting_id === 'number') {
-            draftId.value = data.meeting_id;
-            draftEditUrl.value = typeof data.edit_url === 'string' ? data.edit_url : route('meetings.edit', data.meeting_id);
-
-            if (draftEditUrl.value) {
-                window.history.replaceState(window.history.state, '', draftEditUrl.value);
-            }
+        if (!componentActive) {
+            return;
         }
 
-        if (typeof data.content_revision === 'number') {
-            contentRevision.value = data.content_revision;
+        if (creating) {
+            draftId.value = data.meeting_id as number;
+            draftEditUrl.value = data.edit_url as string;
+
+            window.history.replaceState(window.history.state, '', draftEditUrl.value);
         }
+
+        contentRevision.value = data.content_revision as number;
 
         if (requestVersion === changeVersion && typeof data.nomor_notulensi === 'string' && data.nomor_notulensi !== form.nomor_notulensi) {
             form.nomor_notulensi = data.nomor_notulensi;
         }
 
         lastSavedAt.value = formatSavedTime(data.saved_at);
+        form.clearErrors();
+        autosaveErrorMessage.value = null;
+        saveSucceeded = true;
 
         if (requestVersion === changeVersion) {
             isDirty.value = false;
             autosaveState.value = 'saved';
         }
-    } catch {
+    } catch (error: unknown) {
+        if (!componentActive) {
+            return;
+        }
+
+        if (error instanceof AutosaveResponseError && error.status === 409) {
+            autosaveErrorMessage.value = error.message;
+        }
+
         autosaveState.value = isOffline.value ? 'offline' : 'error';
     } finally {
+        autosaveController = null;
         autosaveInFlight = false;
 
-        if (isDirty.value && !isOffline.value && form.title.trim() !== '') {
+        if (componentActive && saveSucceeded && isDirty.value && !isOffline.value && form.title.trim() !== '') {
             scheduleAutosave();
         }
     }
@@ -740,6 +815,14 @@ function handleBeforeUnload(event: BeforeUnloadEvent): void {
 
     event.preventDefault();
     event.returnValue = '';
+}
+
+function openEditor(): void {
+    if (!draftEditUrl.value || isDirty.value || autosaveState.value === 'saving') {
+        return;
+    }
+
+    window.location.assign(draftEditUrl.value);
 }
 
 function initials(name: string): string {
@@ -843,6 +926,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    componentActive = false;
+
     if (suggestionTimer) {
         clearTimeout(suggestionTimer);
     }
@@ -850,6 +935,9 @@ onBeforeUnmount(() => {
     if (autosaveTimer) {
         clearTimeout(autosaveTimer);
     }
+
+    autosaveController?.abort();
+    autosaveController = null;
 
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
@@ -881,11 +969,16 @@ onBeforeUnmount(() => {
                             <CircleDashed v-else class="size-3.5" aria-hidden="true" />
                             {{ autosaveLabel }}
                         </span>
-                        <Button v-if="draftEditUrl" variant="outline" as-child class="flex-1 sm:flex-none">
-                            <Link :href="draftEditUrl">
-                                <ExternalLink class="mr-1.5 size-4" aria-hidden="true" />
-                                {{ t('meetings.create.autosave.openEditor') }}
-                            </Link>
+                        <Button
+                            v-if="draftEditUrl"
+                            type="button"
+                            variant="outline"
+                            class="flex-1 sm:flex-none"
+                            :disabled="isDirty || autosaveState === 'saving'"
+                            @click="openEditor"
+                        >
+                            <ExternalLink class="mr-1.5 size-4" aria-hidden="true" />
+                            {{ t('meetings.create.autosave.openEditor') }}
                         </Button>
                         <span class="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
                         <Button

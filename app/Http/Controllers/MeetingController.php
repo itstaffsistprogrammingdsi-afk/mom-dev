@@ -7,6 +7,7 @@ use App\Enums\Confidentiality;
 use App\Enums\DocumentPriority;
 use App\Enums\DocumentType;
 use App\Enums\MeetingType;
+use App\Enums\MeetingStatus;
 use App\Enums\Permission;
 use App\Models\ActionItem;
 use App\Models\Division;
@@ -39,6 +40,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -158,6 +160,27 @@ class MeetingController extends Controller
         E2ePayloadValidator $e2e,
     ): JsonResponse|RedirectResponse {
         $this->authorize('create', Meeting::class);
+
+        $idempotencyCacheKey = $this->meetingCreateIdempotencyCacheKey($request);
+
+        if ($idempotencyCacheKey !== null) {
+            $existingMeetingId = Cache::get($idempotencyCacheKey);
+            $existingMeeting = is_numeric($existingMeetingId)
+                ? Meeting::query()
+                    ->whereKey((int) $existingMeetingId)
+                    ->where('created_by', $request->user()->id)
+                    ->where('status', MeetingStatus::Draft->value)
+                    ->first()
+                : null;
+
+            if ($existingMeeting !== null) {
+                return $this->jsonMeetingDraftResponse($existingMeeting);
+            }
+
+            if ($existingMeetingId !== null) {
+                Cache::forget($idempotencyCacheKey);
+            }
+        }
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
@@ -281,14 +304,12 @@ class MeetingController extends Controller
             $audit->log('meeting.encryption_enabled', $meeting, 'Mengaktifkan enkripsi dokumen', meetingId: $meeting->id);
         }
 
+        if ($idempotencyCacheKey !== null) {
+            Cache::put($idempotencyCacheKey, $meeting->id, now()->addDay());
+        }
+
         if ($request->expectsJson()) {
-            return response()->json([
-                'meeting_id' => $meeting->id,
-                'edit_url' => route('meetings.edit', $meeting),
-                'saved_at' => $meeting->content_updated_at?->toIso8601String() ?? now()->toIso8601String(),
-                'content_revision' => $meeting->content_revision,
-                'nomor_notulensi' => $meeting->nomor_notulensi,
-            ]);
+            return $this->jsonMeetingDraftResponse($meeting);
         }
 
         return redirect()->route('meetings.edit', $meeting)
@@ -1298,6 +1319,28 @@ class MeetingController extends Controller
                 'attendance' => AttendanceStatus::Invited,
             ]);
         }
+    }
+
+    private function meetingCreateIdempotencyCacheKey(Request $request): ?string
+    {
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+
+        if (! $request->expectsJson() || $idempotencyKey === '' || strlen($idempotencyKey) > 255) {
+            return null;
+        }
+
+        return 'meeting-create-idempotency:'.$request->user()->id.':'.hash('sha256', $idempotencyKey);
+    }
+
+    private function jsonMeetingDraftResponse(Meeting $meeting): JsonResponse
+    {
+        return response()->json([
+            'meeting_id' => $meeting->id,
+            'edit_url' => route('meetings.edit', $meeting),
+            'saved_at' => $meeting->content_updated_at?->toIso8601String() ?? now()->toIso8601String(),
+            'content_revision' => $meeting->content_revision,
+            'nomor_notulensi' => $meeting->nomor_notulensi,
+        ]);
     }
 
     /**

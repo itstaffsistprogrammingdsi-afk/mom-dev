@@ -77,6 +77,33 @@ class MeetingAutosaveTest extends TestCase
         $this->assertSame($participant->id, $meeting->participants()->value('user_id'));
     }
 
+    public function test_json_create_request_reuses_a_draft_for_the_same_idempotency_key(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+        $payload = [
+            'title' => 'Draft Idempotent',
+            'meeting_type' => 'weekly',
+            'confidentiality' => 'open',
+            'content' => [
+                'type' => 'doc',
+                'content' => [['type' => 'paragraph']],
+            ],
+        ];
+
+        $first = $this->actingAs($creator)
+            ->withHeader('Idempotency-Key', 'create-draft-test-key')
+            ->postJson(route('meetings.store'), $payload);
+
+        $second = $this->actingAs($creator)
+            ->withHeader('Idempotency-Key', 'create-draft-test-key')
+            ->postJson(route('meetings.store'), $payload);
+
+        $first->assertOk();
+        $second->assertOk();
+        $this->assertSame($first->json('meeting_id'), $second->json('meeting_id'));
+        $this->assertDatabaseCount('meetings', 1);
+    }
+
     public function test_autosave_updates_create_metadata_and_replaces_participants_idempotently(): void
     {
         $creator = User::factory()->create(['role' => 'notulis']);
@@ -178,6 +205,7 @@ class MeetingAutosaveTest extends TestCase
         $this->assertSame($nextTemplate->id, $meeting->meeting_template_id);
         $this->assertSame($nextDivision->id, $meeting->division_id);
         $this->assertSame($nextLocation->id, $meeting->location_id);
+        $this->assertSame('2026-12-28 13:30:00', $meeting->scheduled_at?->format('Y-m-d H:i:s'));
         $this->assertSame('Ruang Baru', $meeting->location);
         $this->assertSame('https://meet.example.test/monthly', $meeting->meeting_link);
         $this->assertSame(2, $meeting->participants()->count());
