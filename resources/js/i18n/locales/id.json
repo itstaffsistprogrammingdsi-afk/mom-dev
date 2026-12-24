@@ -275,6 +275,15 @@
             "cancel": "Batal",
             "createDocument": "Buat dokumen",
             "saveDraft": "Simpan draf",
+            "autosave": {
+                "saving": "Menyimpan draf…",
+                "saved": "Draf tersimpan {time}",
+                "offline": "Offline — perubahan akan disinkronkan",
+                "failed": "Gagal menyimpan draf",
+                "idle": "Perubahan tersimpan otomatis",
+                "titleRequired": "Isi judul untuk mulai menyimpan",
+                "openEditor": "Buka editor"
+            },
             "titleLabel": "Judul dokumen",
             "titlePlaceholder": "Contoh: Rapat koordinasi mingguan divisi IT",
             "titleHint": "Gunakan judul yang spesifik agar mudah ditemukan kembali.",

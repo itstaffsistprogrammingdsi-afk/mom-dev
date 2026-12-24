@@ -275,6 +275,15 @@
             "cancel": "Cancel",
             "createDocument": "Create document",
             "saveDraft": "Save draft",
+            "autosave": {
+                "saving": "Saving draft…",
+                "saved": "Draft saved {time}",
+                "offline": "Offline — changes will sync",
+                "failed": "Could not save draft",
+                "idle": "Changes saved automatically",
+                "titleRequired": "Enter a title to start saving",
+                "openEditor": "Open editor"
+            },
             "titleLabel": "Document title",
             "titlePlaceholder": "Example: Weekly IT division coordination meeting",
             "titleHint": "Use a specific title so the document is easy to find later.",

@@ -22,10 +22,15 @@ import { type BreadcrumbItem, type Division, type Location, type User } from '@/
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import type { JSONContent } from '@tiptap/core';
 import {
+    AlertCircle,
     CalendarDays,
+    CheckCircle2,
     ChevronDown,
+    CircleDashed,
+    ExternalLink,
     FileText,
     Link2,
+    Loader2,
     MapPin,
     PanelRightClose,
     PanelRightOpen,
@@ -34,6 +39,7 @@ import {
     Sparkles,
     UserRound,
     Users,
+    Wifi,
     X,
 } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -41,7 +47,7 @@ import { useI18n } from 'vue-i18n';
 
 const MeetingEditor = defineAsyncComponent(() => import('@/components/MeetingEditor.vue'));
 
-const { t } = useI18n();
+const { locale, t } = useI18n();
 interface Template {
     id: number;
     name: string;
@@ -482,6 +488,260 @@ const detailsSummary = computed(() => {
     return parts.join(' · ');
 });
 
+type AutosaveState = 'idle' | 'saving' | 'saved' | 'error' | 'offline';
+
+const autosaveState = ref<AutosaveState>('idle');
+const draftId = ref<number | null>(null);
+const draftEditUrl = ref<string | null>(null);
+const lastSavedAt = ref<string | null>(null);
+const contentRevision = ref(0);
+const isDirty = ref(false);
+const isOffline = ref(false);
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+let autosaveInFlight = false;
+let autosaveReady = false;
+let changeVersion = 0;
+
+const autosaveLabel = computed(() => {
+    if (autosaveState.value === 'saving') {
+        return t('meetings.create.autosave.saving');
+    }
+
+    if (autosaveState.value === 'saved') {
+        return t('meetings.create.autosave.saved', { time: lastSavedAt.value ?? '' }).trim();
+    }
+
+    if (autosaveState.value === 'error') {
+        return t('meetings.create.autosave.failed');
+    }
+
+    if (autosaveState.value === 'offline') {
+        return t('meetings.create.autosave.offline');
+    }
+
+    if (isDirty.value && form.title.trim() === '') {
+        return t('meetings.create.autosave.titleRequired');
+    }
+
+    return t('meetings.create.autosave.idle');
+});
+
+const autosaveTone = computed(() => {
+    if (autosaveState.value === 'error') {
+        return 'text-destructive';
+    }
+
+    if (autosaveState.value === 'offline') {
+        return 'text-warning-strong';
+    }
+
+    if (autosaveState.value === 'saved') {
+        return 'text-success-strong';
+    }
+
+    return 'text-muted-foreground';
+});
+
+function nullableString(value: string): string | null {
+    const normalized = value.trim();
+
+    return normalized === '' ? null : value;
+}
+
+function nullableNumber(value: string): number | null {
+    const normalized = value.trim();
+
+    return normalized === '' ? null : Number(normalized);
+}
+
+function autosavePayload(): Record<string, unknown> {
+    return {
+        title: form.title.trim(),
+        nomor_notulensi: nullableString(form.nomor_notulensi),
+        editor_mode: form.editor_mode,
+        meeting_type: form.meeting_type,
+        meeting_template_id: nullableNumber(form.meeting_template_id),
+        division_id: nullableNumber(form.division_id),
+        location_id: nullableNumber(form.location_id),
+        notetaker_id: nullableNumber(form.notetaker_id),
+        notetaker_name: selectedNotetaker.value?.name ?? nullableString(form.notetaker_name),
+        approver_id: nullableNumber(form.approver_id),
+        approver_name: selectedApprover.value?.name ?? null,
+        scheduled_at: nullableString(form.scheduled_at),
+        location: nullableString(form.location),
+        meeting_link: nullableString(form.meeting_link),
+        agenda: form.agenda,
+        confidentiality: form.confidentiality,
+        priority: form.priority,
+        participant_ids: [...form.participant_ids],
+        content: form.content,
+        content_revision: contentRevision.value,
+    };
+}
+
+function formatSavedTime(value: unknown): string {
+    const date = typeof value === 'string' ? new Date(value) : new Date();
+
+    if (Number.isNaN(date.getTime())) {
+        return new Date().toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+    }
+
+    return date.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
+}
+
+async function responsePayload(response: Response): Promise<Record<string, unknown>> {
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
+    if (!response.ok) {
+        const errors = data.errors;
+
+        if (errors && typeof errors === 'object') {
+            for (const [field, messages] of Object.entries(errors)) {
+                const message = Array.isArray(messages) ? messages[0] : messages;
+
+                if (field in form && typeof message === 'string') {
+                    form.setError(field as keyof CreateForm, message);
+                }
+            }
+        }
+
+        throw new Error(typeof data.message === 'string' ? data.message : 'Autosave request failed');
+    }
+
+    return data;
+}
+
+function scheduleAutosave(delay = 1500): void {
+    if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+    }
+
+    if (isOffline.value || !isDirty.value || form.title.trim() === '') {
+        autosaveTimer = null;
+
+        return;
+    }
+
+    autosaveTimer = setTimeout(() => {
+        autosaveTimer = null;
+        void runAutosave();
+    }, delay);
+}
+
+function markAutosaveDirty(): void {
+    if (!autosaveReady) {
+        return;
+    }
+
+    changeVersion += 1;
+    isDirty.value = true;
+
+    if (isOffline.value) {
+        autosaveState.value = 'offline';
+
+        return;
+    }
+
+    if (form.title.trim() === '') {
+        autosaveState.value = 'idle';
+
+        return;
+    }
+
+    scheduleAutosave();
+}
+
+async function runAutosave(): Promise<void> {
+    if (autosaveInFlight || !isDirty.value || isOffline.value || form.title.trim() === '') {
+        return;
+    }
+
+    autosaveInFlight = true;
+    autosaveState.value = 'saving';
+    const requestVersion = changeVersion;
+    const payload = autosavePayload();
+
+    try {
+        const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+        const response = await fetch(draftId.value === null ? route('meetings.store') : route('meetings.autosave', draftId.value), {
+            method: draftId.value === null ? 'POST' : 'PATCH',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': token,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await responsePayload(response);
+
+        if (draftId.value === null && typeof data.meeting_id === 'number') {
+            draftId.value = data.meeting_id;
+            draftEditUrl.value = typeof data.edit_url === 'string' ? data.edit_url : route('meetings.edit', data.meeting_id);
+
+            if (draftEditUrl.value) {
+                window.history.replaceState(window.history.state, '', draftEditUrl.value);
+            }
+        }
+
+        if (typeof data.content_revision === 'number') {
+            contentRevision.value = data.content_revision;
+        }
+
+        if (requestVersion === changeVersion && typeof data.nomor_notulensi === 'string' && data.nomor_notulensi !== form.nomor_notulensi) {
+            form.nomor_notulensi = data.nomor_notulensi;
+        }
+
+        lastSavedAt.value = formatSavedTime(data.saved_at);
+
+        if (requestVersion === changeVersion) {
+            isDirty.value = false;
+            autosaveState.value = 'saved';
+        }
+    } catch {
+        autosaveState.value = isOffline.value ? 'offline' : 'error';
+    } finally {
+        autosaveInFlight = false;
+
+        if (isDirty.value && !isOffline.value && form.title.trim() !== '') {
+            scheduleAutosave();
+        }
+    }
+}
+
+function handleOnline(): void {
+    isOffline.value = false;
+
+    if (isDirty.value) {
+        scheduleAutosave();
+    } else {
+        autosaveState.value = 'idle';
+    }
+}
+
+function handleOffline(): void {
+    isOffline.value = true;
+
+    if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+    }
+
+    if (isDirty.value) {
+        autosaveState.value = 'offline';
+    }
+}
+
+function handleBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!isDirty.value && !autosaveInFlight) {
+        return;
+    }
+
+    event.preventDefault();
+    event.returnValue = '';
+}
+
 function initials(name: string): string {
     return name
         .trim()
@@ -515,15 +775,6 @@ function clearParticipants() {
     form.participant_ids = [];
 }
 
-function submit() {
-    if (form.processing) {
-        return;
-    }
-
-    form.notetaker_name = selectedNotetaker.value?.name ?? props.creatorName;
-    form.post(route('meetings.store'));
-}
-
 watch(
     () => form.division_id,
     () => {
@@ -552,7 +803,42 @@ watch(
     },
 );
 
+watch(
+    () => [
+        form.title,
+        form.nomor_notulensi,
+        form.editor_mode,
+        form.meeting_type,
+        form.meeting_template_id,
+        form.division_id,
+        form.location_id,
+        form.notetaker_id,
+        form.notetaker_name,
+        form.approver_id,
+        form.scheduled_at,
+        form.location,
+        form.meeting_link,
+        form.agenda,
+        form.confidentiality,
+        form.priority,
+        form.participant_ids,
+        form.content,
+    ],
+    markAutosaveDirty,
+    { deep: true },
+);
+
 onMounted(() => {
+    isOffline.value = !navigator.onLine;
+
+    if (isOffline.value) {
+        autosaveState.value = 'offline';
+    }
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    autosaveReady = true;
     scheduleSuggestionFetch(150);
 });
 
@@ -560,6 +846,14 @@ onBeforeUnmount(() => {
     if (suggestionTimer) {
         clearTimeout(suggestionTimer);
     }
+
+    if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+    }
+
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('beforeunload', handleBeforeUnload);
 });
 </script>
 
@@ -567,19 +861,32 @@ onBeforeUnmount(() => {
     <Head :title="t('meetings.create.title')" />
 
     <AppLayout :breadcrumbs="breadcrumbs">
-        <form
-            :class="['mx-auto flex w-full flex-col gap-6 px-4 py-6 md:px-8 md:py-8', panelOpen ? 'max-w-[1800px]' : 'max-w-none']"
-            @submit.prevent="submit"
-        >
+        <form :class="['mx-auto flex w-full flex-col gap-6 px-4 py-6 md:px-8 md:py-8', panelOpen ? 'max-w-[1800px]' : 'max-w-none']" @submit.prevent>
             <PageHeader :title="t('meetings.create.title')" :description="t('meetings.create.description')">
                 <template #actions>
                     <div class="flex w-full items-center gap-2 sm:w-auto sm:justify-end">
                         <Button variant="outline" as-child class="flex-1 sm:flex-none">
                             <Link :href="route('meetings.index')">{{ t('meetings.create.cancel') }}</Link>
                         </Button>
-                        <Button type="submit" :loading="form.processing" class="flex-1 sm:flex-none">{{
-                            t('meetings.create.createDocument')
-                        }}</Button>
+                        <span
+                            class="inline-flex min-h-10 flex-1 items-center justify-center gap-2 text-xs font-medium transition-colors duration-fast sm:flex-none sm:justify-start"
+                            :class="autosaveTone"
+                            role="status"
+                            aria-live="polite"
+                        >
+                            <Loader2 v-if="autosaveState === 'saving'" class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                            <CheckCircle2 v-else-if="autosaveState === 'saved'" class="size-3.5" aria-hidden="true" />
+                            <AlertCircle v-else-if="autosaveState === 'error'" class="size-3.5" aria-hidden="true" />
+                            <Wifi v-else-if="autosaveState === 'offline'" class="size-3.5" aria-hidden="true" />
+                            <CircleDashed v-else class="size-3.5" aria-hidden="true" />
+                            {{ autosaveLabel }}
+                        </span>
+                        <Button v-if="draftEditUrl" variant="outline" as-child class="flex-1 sm:flex-none">
+                            <Link :href="draftEditUrl">
+                                <ExternalLink class="mr-1.5 size-4" aria-hidden="true" />
+                                {{ t('meetings.create.autosave.openEditor') }}
+                            </Link>
+                        </Button>
                         <span class="hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
                         <Button
                             type="button"

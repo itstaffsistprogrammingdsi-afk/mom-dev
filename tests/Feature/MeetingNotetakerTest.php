@@ -100,4 +100,15 @@ class MeetingNotetakerTest extends TestCase
                 ->where('users', fn ($users) => collect($users)->contains(fn ($user) => $user['id'] === $notetaker->id))
             );
     }
+
+    public function test_opening_the_create_page_does_not_create_a_draft(): void
+    {
+        $creator = User::factory()->create(['role' => 'notulis']);
+
+        $this->actingAs($creator)
+            ->get(route('meetings.create'))
+            ->assertOk();
+
+        $this->assertDatabaseCount('meetings', 0);
+    }
 }
