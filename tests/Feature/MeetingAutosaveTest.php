@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AttendanceStatus;
 use App\Enums\Confidentiality;
 use App\Enums\MeetingStatus;
 use App\Enums\LocationType;
@@ -121,6 +122,12 @@ class MeetingAutosaveTest extends TestCase
             ['user_id' => $firstParticipant->id, 'name' => $firstParticipant->name, 'email' => $firstParticipant->email],
             ['user_id' => $secondParticipant->id, 'name' => $secondParticipant->name, 'email' => $secondParticipant->email],
         ]);
+        $meeting->participants()
+            ->where('user_id', $secondParticipant->id)
+            ->update([
+                'attendance' => AttendanceStatus::Present->value,
+                'source' => 'manual',
+            ]);
         $content = [
             'type' => 'doc',
             'content' => [[
@@ -153,6 +160,13 @@ class MeetingAutosaveTest extends TestCase
             ->assertOk()
             ->assertJsonPath('content_revision', 1);
 
+        $this->assertDatabaseHas('meeting_participants', [
+            'meeting_id' => $meeting->id,
+            'user_id' => $secondParticipant->id,
+            'attendance' => AttendanceStatus::Present->value,
+            'source' => 'manual',
+        ]);
+
         $this->actingAs($creator)
             ->patchJson(route('meetings.autosave', $meeting), [...$payload, 'content_revision' => 1])
             ->assertOk();
@@ -169,6 +183,12 @@ class MeetingAutosaveTest extends TestCase
         $this->assertSame(2, $meeting->participants()->count());
         $this->assertSame(1, $meeting->participants()->where('user_id', $secondParticipant->id)->count());
         $this->assertSame(1, $meeting->participants()->where('user_id', $thirdParticipant->id)->count());
+        $this->assertDatabaseHas('meeting_participants', [
+            'meeting_id' => $meeting->id,
+            'user_id' => $secondParticipant->id,
+            'attendance' => AttendanceStatus::Present->value,
+            'source' => 'manual',
+        ]);
         $this->assertDatabaseHas('tags', [
             'meeting_id' => $meeting->id,
             'type' => 'person',

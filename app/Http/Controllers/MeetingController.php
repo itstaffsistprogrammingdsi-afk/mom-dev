@@ -1280,14 +1280,23 @@ class MeetingController extends Controller
                 continue;
             }
 
-            $meeting->participants()->updateOrCreate(
-                ['user_id' => $user->id],
-                [
+            $participant = $meeting->participants()->where('user_id', $user->id)->first();
+
+            if ($participant !== null) {
+                $participant->update([
                     'name' => $user->name,
                     'email' => $user->email,
-                    'attendance' => AttendanceStatus::Invited,
-                ],
-            );
+                ]);
+
+                continue;
+            }
+
+            $meeting->participants()->create([
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'attendance' => AttendanceStatus::Invited,
+            ]);
         }
     }
 
