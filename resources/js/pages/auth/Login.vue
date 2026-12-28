@@ -140,7 +140,7 @@ onBeforeUnmount(() => {
 
         <a v-if="props.keycloakEnabled" :href="route('auth.keycloak.redirect')" class="google-button">
             <ShieldCheck aria-hidden="true" />
-            <span>Login dengan SSO</span>
+            <span>Login dengan Satu DSI</span>
         </a>
 
         <a v-if="props.apkDownloadUrl" :href="props.apkDownloadUrl" class="apk-button" download>
