@@ -23,6 +23,7 @@ class User extends Authenticatable
         'name',
         'email',
         'google_id',
+        'keycloak_id',
         'avatar',
         'password',
         'two_factor_secret',

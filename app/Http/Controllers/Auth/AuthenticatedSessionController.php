@@ -25,7 +25,7 @@ class AuthenticatedSessionController extends Controller
             'canResetPassword' => Route::has('password.request'),
             'canRegister' => (bool) config('auth.registration_enabled'),
             'status' => $request->session()->get('status'),
-            'googleEnabled' => filled(config('services.google.client_id')) && filled(config('services.google.client_secret')),
+            'keycloakEnabled' => filled(config('services.keycloak.base_url')) && filled(config('services.keycloak.client_id')),
             'apkDownloadUrl' => MobileAppController::downloadUrl(),
         ]);
     }

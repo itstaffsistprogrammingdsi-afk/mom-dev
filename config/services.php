@@ -39,6 +39,16 @@ return [
         ))),
     ],
 
+    'keycloak' => [
+        'base_url' => env('KEYCLOAK_BASE_URL'),
+        'realm' => env('KEYCLOAK_REALM', 'master'),
+        'client_id' => env('KEYCLOAK_CLIENT_ID'),
+        'client_secret' => env('KEYCLOAK_CLIENT_SECRET'),
+        'redirect' => env('KEYCLOAK_REDIRECT_URI'),
+        'auto_provision' => env('KEYCLOAK_AUTO_PROVISION', false),
+        'allowed_domains' => array_values(array_filter(array_map('trim', explode(',', (string) env('KEYCLOAK_ALLOWED_DOMAINS', ''))))),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

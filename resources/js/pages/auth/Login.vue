@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import GoogleIcon from '@/components/auth/GoogleIcon.vue';
 import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { Download, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-vue-next';
+import { Download, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-vue-next';
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,11 +10,11 @@ const props = withDefaults(
         status?: string;
         canResetPassword: boolean;
         canRegister?: boolean;
-        googleEnabled?: boolean;
+        keycloakEnabled?: boolean;
         apkDownloadUrl?: string | null;
     }>(),
     {
-        googleEnabled: false,
+        keycloakEnabled: false,
         apkDownloadUrl: null,
     },
 );
@@ -139,14 +138,10 @@ onBeforeUnmount(() => {
 
         <div class="separator"><span></span><small>{{ t('auth.or') }}</small><span></span></div>
 
-        <a v-if="props.googleEnabled" :href="route('auth.google.redirect')" class="google-button">
-            <GoogleIcon />
-            <span>{{ t('auth.google') }}</span>
+        <a v-if="props.keycloakEnabled" :href="route('auth.keycloak.redirect')" class="google-button">
+            <ShieldCheck aria-hidden="true" />
+            <span>Login dengan SSO</span>
         </a>
-        <button v-else type="button" class="google-button" @click="showGoogleNotice">
-            <GoogleIcon />
-            <span>{{ t('auth.google') }}</span>
-        </button>
 
         <a v-if="props.apkDownloadUrl" :href="props.apkDownloadUrl" class="apk-button" download>
             <Download aria-hidden="true" />
