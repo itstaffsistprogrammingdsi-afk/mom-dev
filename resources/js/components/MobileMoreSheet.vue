@@ -3,6 +3,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useAppearance } from '@/composables/useAppearance';
 import { getInitials } from '@/composables/useInitials';
 import { setLocale, supportedLocales, type Locale } from '@/i18n';
+import { can } from '@/lib/permissions';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
@@ -38,7 +39,7 @@ const { appearance, updateAppearance } = useAppearance();
 
 const user = computed(() => page.props.auth.user);
 const unread = computed(() => page.props.notifications?.unread ?? 0);
-const isAdmin = computed(() => user.value?.is_admin === true);
+const permissions = computed(() => user.value?.permissions);
 
 const mainItems = computed(() => [
     { title: t('nav.related'), url: route('related.index'), icon: Inbox },
@@ -48,15 +49,21 @@ const mainItems = computed(() => [
 ]);
 
 const adminItems = computed(() => [
-    { title: t('nav.branches'), url: route('admin.branches.index'), icon: Building2 },
-    { title: t('nav.locations'), url: route('admin.locations.index'), icon: MapPin },
-    { title: t('nav.divisions'), url: route('admin.divisions.index'), icon: Building2 },
-    { title: t('nav.people'), url: route('admin.users.index'), icon: Users },
-    { title: t('nav.roles'), url: route('admin.roles.index'), icon: ShieldCheck },
-    { title: t('nav.manageTopics'), url: route('admin.topics.index'), icon: Hash },
-    { title: t('nav.templates'), url: route('admin.templates.index'), icon: FileStack },
-    { title: t('nav.audit'), url: route('admin.system-logs.index'), icon: ScrollText },
+    ...(user.value?.is_super_admin ? [{ title: t('nav.branches'), url: route('admin.branches.index'), icon: Building2 }] : []),
+    ...(can(permissions.value, 'admin.manage')
+        ? [
+              { title: t('nav.locations'), url: route('admin.locations.index'), icon: MapPin },
+              { title: t('nav.divisions'), url: route('admin.divisions.index'), icon: Building2 },
+              { title: t('nav.people'), url: route('admin.users.index'), icon: Users },
+              { title: t('nav.manageTopics'), url: route('admin.topics.index'), icon: Hash },
+              { title: t('nav.templates'), url: route('admin.templates.index'), icon: FileStack },
+          ]
+        : []),
+    ...(can(permissions.value, 'admin.roles') ? [{ title: t('nav.roles'), url: route('admin.roles.index'), icon: ShieldCheck }] : []),
+    ...(can(permissions.value, 'admin.audit') ? [{ title: t('nav.audit'), url: route('admin.system-logs.index'), icon: ScrollText }] : []),
 ]);
+
+const isAdmin = computed(() => adminItems.value.length > 0);
 
 const themes = computed(() => [
     { value: 'light' as const, label: t('theme.light'), icon: Sun },

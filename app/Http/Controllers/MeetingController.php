@@ -1139,17 +1139,7 @@ class MeetingController extends Controller
     {
         return match ($scope) {
             'mine' => $query->where('created_by', $user->id),
-            'involved' => $query
-                ->where('created_by', '!=', $user->id)
-                ->where(function (Builder $query) use ($user) {
-                    $query->where('approver_id', $user->id)
-                        ->orWhereHas('participants', fn (Builder $participant) => $participant->where('user_id', $user->id))
-                        ->orWhereHas('admins', fn (Builder $admin) => $admin->where('user_id', $user->id))
-                        ->orWhereHas('tags', fn (Builder $tag) => $tag
-                            ->where('type', 'person')
-                            ->where('target_id', $user->id))
-                        ->orWhereHas('actionItems', fn (Builder $item) => $item->where('pic_id', $user->id));
-                }),
+            'involved' => $query->involvedTo($user),
             default => $query,
         };
     }

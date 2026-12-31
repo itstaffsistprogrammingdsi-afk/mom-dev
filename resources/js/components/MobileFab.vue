@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { can } from '@/lib/permissions';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { FileText, Plus, StickyNote } from 'lucide-vue-next';
@@ -11,7 +12,9 @@ const { t } = useI18n();
 
 const actionsOpen = ref(false);
 const currentPath = computed(() => page.url.split('?')[0]);
+const permissions = computed(() => page.props.auth.user?.permissions);
 const canCreateMeeting = computed(() => page.props.auth.user?.can_write_minutes === true);
+const canCreateQuickNote = computed(() => can(permissions.value, 'quick_notes.create'));
 
 const mode = computed<'dashboard' | 'meetings' | 'quick-notes' | null>(() => {
     if (currentPath.value === '/dashboard') return 'dashboard';
@@ -19,6 +22,14 @@ const mode = computed<'dashboard' | 'meetings' | 'quick-notes' | null>(() => {
     if (currentPath.value === '/quick-notes') return 'quick-notes';
 
     return null;
+});
+
+const canOpenCreate = computed(() => {
+    if (mode.value === 'dashboard') return canCreateMeeting.value || canCreateQuickNote.value;
+    if (mode.value === 'meetings') return canCreateMeeting.value;
+    if (mode.value === 'quick-notes') return canCreateQuickNote.value;
+
+    return false;
 });
 
 const quickNoteHref = computed(() => route('quick-notes.create'));
@@ -42,9 +53,8 @@ function open() {
 </script>
 
 <template>
-    <template v-if="mode">
+    <template v-if="mode && canOpenCreate">
         <button
-            v-if="mode !== 'meetings' || canCreateMeeting"
             type="button"
             class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-30 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-popover transition-transform duration-fast active:scale-95 md:hidden"
             :aria-label="t('common.create')"
@@ -63,6 +73,7 @@ function open() {
 
                 <div class="space-y-1 px-3">
                     <Link
+                        v-if="canCreateQuickNote"
                         :href="quickNoteHref"
                         class="flex min-h-14 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-fast active:bg-accent"
                         @click="actionsOpen = false"

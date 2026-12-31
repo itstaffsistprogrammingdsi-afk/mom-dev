@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { router } from '@inertiajs/vue3';
+import { can } from '@/lib/permissions';
+import type { SharedData } from '@/types';
+import { router, usePage } from '@inertiajs/vue3';
 import { Bell, FileText, Hash, LayoutGrid, ListChecks, Search, Settings, StickyNote, User } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
+const page = usePage<SharedData>();
+const permissions = computed(() => page.props.auth.user?.permissions);
 
 const props = defineProps<{
     open: boolean;
@@ -52,7 +56,9 @@ const staticActions = computed<ResultItem[]>(() => [
     },
     { key: 'nav-meetings', title: t('nav.documents'), subtitle: t('palette.documentsSubtitle'), url: '/notulen', icon: FileText },
     { key: 'nav-tasks', title: t('nav.tasks'), subtitle: t('palette.tasksSubtitle'), url: '/tugas', icon: ListChecks },
-    { key: 'nav-quick-notes', title: t('nav.quickNotes'), subtitle: t('palette.quickNotesSubtitle'), url: '/quick-notes', icon: StickyNote },
+    ...(can(permissions.value, 'quick_notes.create')
+        ? [{ key: 'nav-quick-notes', title: t('nav.quickNotes'), subtitle: t('palette.quickNotesSubtitle'), url: '/quick-notes', icon: StickyNote }]
+        : []),
     { key: 'nav-notifications', title: t('nav.notifications'), subtitle: t('palette.notificationsSubtitle'), url: '/notifikasi', icon: Bell },
     { key: 'nav-settings', title: t('nav.settings'), subtitle: t('palette.settingsSubtitle'), url: '/settings/profile', icon: Settings },
 ]);

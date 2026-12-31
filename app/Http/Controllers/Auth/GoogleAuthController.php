@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Services\Auth\SsoAccountService;
+use App\Services\Auth\SsoException;
+use App\Services\Auth\SsoLoginService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -35,7 +36,7 @@ class GoogleAuthController extends Controller
         return redirect()->away('https://accounts.google.com/o/oauth2/v2/auth?'.$query);
     }
 
-    public function callback(Request $request): RedirectResponse
+    public function callback(Request $request, SsoAccountService $accounts, SsoLoginService $login): RedirectResponse
     {
         $clientId = config('services.google.client_id');
         $clientSecret = config('services.google.client_secret');
@@ -79,15 +80,11 @@ class GoogleAuthController extends Controller
             return redirect()->route('login')->with('error', 'Profil Google tidak dapat dibaca.');
         }
 
-        $profile = $profileResponse->json();
-        $email = strtolower((string) ($profile['email'] ?? ''));
+        $profile = (array) $profileResponse->json();
+        $email = strtolower(trim((string) ($profile['email'] ?? '')));
 
         if ($email === '') {
             return redirect()->route('login')->with('error', 'Akun Google tidak memiliki email.');
-        }
-
-        if (($profile['verified_email'] ?? true) === false) {
-            return redirect()->route('login')->with('error', 'Email Google belum terverifikasi.');
         }
 
         $domain = strtolower((string) substr(strrchr($email, '@') ?: '', 1));
@@ -97,42 +94,19 @@ class GoogleAuthController extends Controller
             return redirect()->route('login')->with('error', 'Domain email Anda tidak diizinkan untuk masuk.');
         }
 
-        $googleId = $profile['id'] ?? null;
-
-        $user = filled($googleId)
-            ? User::query()->where('google_id', $googleId)->orWhere('email', $email)->first()
-            : User::query()->where('email', $email)->first();
-
-        if ($user && ! $user->is_active) {
-            return redirect()->route('login')->with('error', 'Akun Anda tidak aktif. Hubungi administrator.');
-        }
-
-        if (! $user) {
-            if (! config('services.google.auto_provision')) {
-                return redirect()->route('login')->with('error', 'Akun Google Anda belum terdaftar. Hubungi administrator.');
-            }
-
-            $user = User::create([
-                'name' => $profile['name'] ?? $email,
+        try {
+            $user = $accounts->resolve('google', [
+                'provider_id' => $profile['id'] ?? null,
                 'email' => $email,
-                'password' => Str::random(40),
-                'role' => 'member',
-                'is_active' => true,
-                'email_verified_at' => now(),
+                'email_verified' => $profile['verified_email'] ?? null,
+                'name' => $profile['name'] ?? $email,
+                'avatar' => $profile['picture'] ?? null,
             ]);
+        } catch (SsoException $exception) {
+            return redirect()->route('login')->with('error', $exception->getMessage());
         }
 
-        $user->forceFill([
-            'google_id' => $profile['id'] ?? $user->google_id,
-            'avatar' => $profile['picture'] ?? $user->avatar,
-            'email_verified_at' => $user->email_verified_at ?? now(),
-            'last_login_at' => now(),
-        ])->save();
-
-        Auth::login($user, true);
-        $request->session()->regenerate();
-
-        return redirect()->intended(route('dashboard', absolute: false));
+        return $login->loginOrChallenge($request, $user);
     }
 
     private function redirectUri(): string

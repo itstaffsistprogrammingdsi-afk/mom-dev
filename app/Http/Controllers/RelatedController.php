@@ -16,21 +16,7 @@ class RelatedController extends Controller
 
         $meetings = Meeting::query()
             ->visibleTo($user)
-            ->where(function ($query) use ($user) {
-                $query->where('created_by', $user->id)
-                    ->orWhereHas('participants', fn ($participant) => $participant->where('user_id', $user->id))
-                    ->orWhereHas('tags', function ($tag) use ($user) {
-                        $tag->where(function ($inner) use ($user) {
-                            $inner->where('type', 'person')->where('target_id', $user->id);
-
-                            if ($user->division_id) {
-                                $inner->orWhere(fn ($division) => $division
-                                    ->where('type', 'division')
-                                    ->where('target_id', $user->division_id));
-                            }
-                        });
-                    });
-            })
+            ->involvedTo($user)
             ->select(['id', 'title', 'meeting_type', 'division_id', 'created_by', 'scheduled_at', 'status', 'confidentiality'])
             ->with(['division:id,name', 'creator:id,name'])
             ->orderByDesc('scheduled_at')

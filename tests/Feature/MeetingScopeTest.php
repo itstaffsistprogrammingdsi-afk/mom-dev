@@ -98,4 +98,58 @@ class MeetingScopeTest extends TestCase
                     === collect([$picMeeting->id, $participantMeeting->id])->sort()->values()->all())
             );
     }
+
+    public function test_involved_scope_and_related_page_share_the_same_involvement_rule(): void
+    {
+        $division = Division::factory()->create();
+        $actor = User::factory()->create(['division_id' => $division->id]);
+        $other = User::factory()->create(['division_id' => $division->id]);
+
+        $owned = Meeting::factory()->create([
+            'division_id' => $division->id,
+            'created_by' => $actor->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $divisionTagged = Meeting::factory()->create([
+            'division_id' => $division->id,
+            'created_by' => $other->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+        $divisionTagged->tags()->create([
+            'type' => 'division',
+            'target_id' => $division->id,
+            'target_name' => $division->name,
+        ]);
+
+        $approverMeeting = Meeting::factory()->create([
+            'division_id' => $division->id,
+            'created_by' => $other->id,
+            'approver_id' => $actor->id,
+            'status' => MeetingStatus::Draft->value,
+            'confidentiality' => Confidentiality::Open->value,
+        ]);
+
+        $expected = collect([$divisionTagged->id, $approverMeeting->id])->sort()->values()->all();
+
+        $this->actingAs($actor)
+            ->get(route('meetings.index', ['scope' => 'involved']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Meetings/Index')
+                ->has('meetings.data', 2)
+                ->where('meetings.data', fn ($data) => collect($data)->pluck('id')->sort()->values()->all() === $expected)
+            );
+
+        $this->actingAs($actor)
+            ->get(route('related.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Related/Index')
+                ->has('meetings', 2)
+                ->where('meetings', fn ($data) => collect($data)->pluck('id')->sort()->values()->all() === $expected)
+            );
+
+        $this->assertNotContains($owned->id, $expected);
+    }
 }

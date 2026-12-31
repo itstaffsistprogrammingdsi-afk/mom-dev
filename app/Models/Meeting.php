@@ -364,6 +364,30 @@ class Meeting extends Model
         });
     }
 
+    public function scopeInvolvedTo(Builder $query, User $user): Builder
+    {
+        return $query
+            ->where($query->qualifyColumn('created_by'), '!=', $user->id)
+            ->where(function (Builder $query) use ($user) {
+                $query->where($query->qualifyColumn('approver_id'), $user->id)
+                    ->orWhereHas('participants', fn (Builder $participant) => $participant->where('user_id', $user->id))
+                    ->orWhereHas('admins', fn (Builder $admin) => $admin->where('user_id', $user->id))
+                    ->orWhereHas('approvals', fn (Builder $approval) => $approval->where('user_id', $user->id))
+                    ->orWhereHas('tags', function (Builder $tag) use ($user) {
+                        $tag->where(function (Builder $inner) use ($user) {
+                            $inner->where('type', 'person')->where('target_id', $user->id);
+
+                            if ($user->division_id) {
+                                $inner->orWhere(fn (Builder $division) => $division
+                                    ->where('type', 'division')
+                                    ->where('target_id', $user->division_id));
+                            }
+                        });
+                    })
+                    ->orWhereHas('actionItems', fn (Builder $item) => $item->where('pic_id', $user->id));
+            });
+    }
+
     public function scopeSearchText(Builder $query, string $search): Builder
     {
         $search = trim($search);

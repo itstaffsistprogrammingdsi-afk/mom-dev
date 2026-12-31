@@ -15,11 +15,16 @@ use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->environment('production')) {
+            throw new RuntimeException('DatabaseSeeder berisi akun demo dan ditolak di environment production.');
+        }
+
         $this->call(SuperAdminSeeder::class);
 
         $dsi = Branch::firstOrCreate(
