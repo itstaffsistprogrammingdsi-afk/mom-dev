@@ -8,6 +8,7 @@
         "format": "prettier --write resources/",
         "format:check": "prettier --check resources/",
         "lint": "eslint . --fix",
+        "lint:check": "eslint .",
         "typecheck": "vue-tsc --noEmit",
         "test:e2e-crypto": "node --test scripts/test-e2e-crypto.mjs",
         "collab": "npm --prefix collab start",

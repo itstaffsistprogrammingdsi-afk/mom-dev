@@ -61,12 +61,60 @@ php artisan optimize
 php artisan mom:rebuild-meeting-access
 ```
 
+## Backup Database Sebelum Migrasi
+
+Wajib dilakukan sebelum `php artisan migrate --force` di production. Jangan
+jalankan migrasi tanpa backup yang sudah diverifikasi.
+
+Siapkan direktori backup (sekali saja):
+
+```bash
+sudo install -d -m 700 -o h414dm1nd51 -g www-data /var/backups/meet-go
+```
+
+Buat backup sebagai user deploy. Biarkan `pg_dump` meminta password atau pakai
+`~/.pgpass`; jangan menulis password di perintah atau repo:
+
+```bash
+BACKUP_DIR=/var/backups/meet-go
+BACKUP_FILE="$BACKUP_DIR/meetgo-$(date +%Y%m%d-%H%M%S).dump"
+
+pg_dump -h 127.0.0.1 -p 5433 -U meetgo -d meetgo -Fc -f "$BACKUP_FILE"
+pg_restore --list "$BACKUP_FILE" > /dev/null
+ls -lh "$BACKUP_FILE"
+```
+
+`pg_restore --list` harus selesai tanpa error dan ukuran file harus wajar
+sebelum migrasi dijalankan.
+
+Uji restore ke database sementara, lalu hapus database uji tersebut:
+
+```bash
+RESTORE_DB=meetgo_restore_check
+createdb -h 127.0.0.1 -p 5433 -U meetgo "$RESTORE_DB"
+pg_restore -h 127.0.0.1 -p 5433 -U meetgo -d "$RESTORE_DB" --no-owner "$BACKUP_FILE"
+psql -h 127.0.0.1 -p 5433 -U meetgo -d "$RESTORE_DB" -c '\dt'
+dropdb -h 127.0.0.1 -p 5433 -U meetgo "$RESTORE_DB"
+```
+
+Jika user `meetgo` tidak punya izin membuat database, jalankan langkah uji
+restore dengan `sudo -u postgres`. Simpan backup minimal 30 hari atau sesuai
+kebijakan retensi, dan salin ke lokasi terpisah. Backup database tidak mencakup
+file upload di `storage/app`; cadangkan direktori itu terpisah bila diperlukan.
+
 ## Update Rilis
 
 ```bash
 cd /var/www/meet-go
 git fetch origin
 git reset --hard <commit-yang-mau-dideploy>
+
+# Wajib sebelum migrasi: backup database (lihat bagian Backup Database Sebelum Migrasi)
+BACKUP_DIR=/var/backups/meet-go
+BACKUP_FILE="$BACKUP_DIR/meetgo-$(date +%Y%m%d-%H%M%S).dump"
+pg_dump -h 127.0.0.1 -p 5433 -U meetgo -d meetgo -Fc -f "$BACKUP_FILE"
+pg_restore --list "$BACKUP_FILE" > /dev/null
+ls -lh "$BACKUP_FILE"
 
 composer install --no-dev --no-interaction --optimize-autoloader
 php artisan migrate --force
