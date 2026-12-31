@@ -2,7 +2,7 @@
 import AuthBase from '@/layouts/AuthLayout.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Download, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-vue-next';
-import { onBeforeUnmount, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = withDefaults(
@@ -27,10 +27,8 @@ const form = useForm({
 const { t } = useI18n();
 
 const showPassword = ref(false);
-const notice = ref('');
 const helpDialog = ref<HTMLDialogElement | null>(null);
 const year = new Date().getFullYear();
-let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const submit = () => {
     form.post(route('login'), {
@@ -38,27 +36,9 @@ const submit = () => {
     });
 };
 
-const showGoogleNotice = () => {
-    notice.value = t('auth.googleUnavailable');
-
-    if (noticeTimer) {
-        clearTimeout(noticeTimer);
-    }
-
-    noticeTimer = setTimeout(() => {
-        notice.value = '';
-    }, 4000);
-};
-
 const openHelp = () => {
     helpDialog.value?.showModal();
 };
-
-onBeforeUnmount(() => {
-    if (noticeTimer) {
-        clearTimeout(noticeTimer);
-    }
-});
 </script>
 
 <template>
@@ -182,6 +162,5 @@ onBeforeUnmount(() => {
             <button type="button" class="dialog-close" @click="helpDialog?.close()">{{ t('auth.dialogClose') }}</button>
         </dialog>
 
-        <div class="toast" :class="{ show: notice }" role="status" aria-live="polite">{{ notice }}</div>
     </AuthBase>
 </template>

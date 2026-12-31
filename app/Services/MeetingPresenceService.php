@@ -2,9 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\Meeting;
 use App\Models\MeetingPresence;
-use App\Models\User;
 use Illuminate\Support\Collection;
 
 class MeetingPresenceService

@@ -15,6 +15,7 @@ use App\Models\MeetingDispatch;
 use App\Models\User;
 use App\Notifications\MeetingApprovalNotification;
 use App\Notifications\MeetingDispatchNotification;
+use App\Services\MeetingDispatchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -115,7 +116,7 @@ class MeetingDispatchTest extends TestCase
 
         $this->actingAs($head)->get(route('meetings.show', $meeting))->assertOk();
 
-        $threads = app(\App\Services\MeetingDispatchService::class)->threadsFor($meeting->fresh(), $head);
+        $threads = app(MeetingDispatchService::class)->threadsFor($meeting->fresh(), $head);
         $this->assertCount(1, $threads);
         $this->assertTrue($threads[0]['can_reply']);
         $this->assertTrue($threads[0]['approval']['can_respond']);
@@ -191,7 +192,7 @@ class MeetingDispatchTest extends TestCase
         Notification::assertSentTo($memberB, MeetingApprovalNotification::class);
         Notification::assertNotSentTo($head, MeetingDispatchNotification::class);
 
-        $threads = app(\App\Services\MeetingDispatchService::class)->threadsFor($meeting->fresh(), $notulis);
+        $threads = app(MeetingDispatchService::class)->threadsFor($meeting->fresh(), $notulis);
         $this->assertCount(1, $threads);
         $this->assertCount(1, $threads[0]['replies']);
         $this->assertTrue($threads[0]['can_reply']);
@@ -224,7 +225,7 @@ class MeetingDispatchTest extends TestCase
         ]);
         Notification::assertSentTo($memberB, MeetingDispatchNotification::class);
 
-        $service = app(\App\Services\MeetingDispatchService::class);
+        $service = app(MeetingDispatchService::class);
         $this->assertCount(0, $service->threadsFor($meeting->fresh(), $memberC));
         $this->assertCount(1, $service->threadsFor($meeting->fresh(), $memberB));
 

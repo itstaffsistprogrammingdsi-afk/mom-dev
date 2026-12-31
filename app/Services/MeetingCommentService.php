@@ -7,7 +7,6 @@ use App\Models\MeetingComment;
 use App\Models\User;
 use App\Notifications\MeetingCommentNotification;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class MeetingCommentService

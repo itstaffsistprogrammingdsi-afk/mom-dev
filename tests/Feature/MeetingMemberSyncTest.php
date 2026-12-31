@@ -6,7 +6,6 @@ use App\Enums\Confidentiality;
 use App\Enums\MeetingStatus;
 use App\Models\Division;
 use App\Models\Meeting;
-use App\Models\MeetingMemberExclusion;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;

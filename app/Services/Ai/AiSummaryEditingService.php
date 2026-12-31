@@ -41,7 +41,7 @@ class AiSummaryEditingService
             return $summary;
         }
 
-        return DB::transaction(function () use ($summary, $next, $original, $editor, $current) {
+        return DB::transaction(function () use ($summary, $next, $original, $editor) {
             $locked = AiSummary::query()->lockForUpdate()->findOrFail($summary->id);
 
             if ($locked->revisions()->doesntExist()) {

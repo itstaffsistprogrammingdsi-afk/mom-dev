@@ -275,7 +275,7 @@ class TemplateContentFactory
             $this->heading('Dependensi Antar Divisi'),
             $this->table(['Dependensi', 'Pemilik', 'Dibutuhkan Oleh', 'Tenggat'], [], 3),
             $this->heading('Keputusan Bersama'),
-            $this->orderedList(['Keputusan pertama','Keputusan kedua']),
+            $this->orderedList(['Keputusan pertama', 'Keputusan kedua']),
             $this->heading('Tindak Lanjut'),
             $this->table(['Action Plan', 'PIC', 'Divisi', 'Tenggat', 'Status'], [], 4),
             $this->heading('Eskalasi'),

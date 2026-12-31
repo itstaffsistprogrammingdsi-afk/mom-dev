@@ -27,6 +27,7 @@ use App\Services\MeetingCommentService;
 use App\Services\MeetingContentAnchorService;
 use App\Services\MeetingContentParser;
 use App\Services\MeetingDispatchService;
+use App\Services\MeetingDocumentMemberResolver;
 use App\Services\MeetingNumberGenerator;
 use App\Services\MeetingTagSynchronizer;
 use App\Services\MeetingTimelineService;
@@ -387,7 +388,7 @@ class MeetingController extends Controller
         $dispatchService = app(MeetingDispatchService::class);
         $communications = $dispatchService->threadsFor($meeting, $user);
         $branchHead = $dispatchService->branchHeadPayload($meeting);
-        $communicationMembers = app(\App\Services\MeetingDocumentMemberResolver::class)
+        $communicationMembers = app(MeetingDocumentMemberResolver::class)
             ->resolve($meeting, null)
             ->map(fn (User $member) => [
                 'id' => $member->id,

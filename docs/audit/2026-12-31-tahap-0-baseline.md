@@ -68,9 +68,21 @@ dengan fixture tes (`text` lalu `type`). Nilai data sama.
 - `resources/js/pages/auth/Login.vue:41:7` — `'showGoogleNotice' is assigned a
   value but never used` (`@typescript-eslint/no-unused-vars`).
 
+## Tindak lanjut
+
+Kegagalan baseline di atas sudah dibereskan di branch yang sama tanpa mengubah
+perilaku aplikasi:
+
+- Pint merapikan format 28 file.
+- `Login.vue` dibersihkan dari kode notice Google yang tidak terpakai.
+- Assertion `MeetingAutosaveTest` memeriksa nilai node teks per path, tidak lagi
+  bergantung pada urutan key JSON.
+
+Hasil ulang: `php artisan test` 437 passed (2228 assertions), `pint --test`
+lulus, `lint:check` lulus, `typecheck` lulus, `build` lulus.
+
 ## CI
 
 `.github/workflows/ci.yml` menjalankan kelima pemeriksaan pada push ke `main`,
 pull request, dan `workflow_dispatch`, memakai PostgreSQL 16 (`mom_test`) serta
-PHP 8.4 dan Node 22. Karena baseline di atas belum hijau, CI akan merah sampai
-temuan pra-ada tersebut diperbaiki pada tahap berikutnya.
+PHP 8.4 dan Node 22.

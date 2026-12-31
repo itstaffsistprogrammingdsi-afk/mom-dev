@@ -8,6 +8,8 @@ use App\Models\Meeting;
 use App\Models\MeetingComment;
 use App\Models\User;
 use App\Notifications\MeetingCommentNotification;
+use App\Services\Exports\TiptapHtmlRenderer;
+use App\Services\MeetingCommentService;
 use App\Services\MeetingContentAnchorService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -92,7 +94,7 @@ class MeetingCommentTest extends TestCase
         $this->assertArrayHasKey('doc_block:'.$this->firstAnchorId($meeting->content, 'heading'), $anchors);
         $this->assertNotEmpty(array_filter(array_keys($anchors), fn ($key) => str_starts_with($key, 'sheet_row:')));
 
-        $html = app(\App\Services\Exports\TiptapHtmlRenderer::class)->render($meeting->content);
+        $html = app(TiptapHtmlRenderer::class)->render($meeting->content);
         $this->assertStringContainsString('data-block-id="', $html);
     }
 
@@ -159,7 +161,7 @@ class MeetingCommentTest extends TestCase
         $this->assertSame($member->id, $reply->author_id);
         Notification::assertSentTo($notulis, MeetingCommentNotification::class);
 
-        $payload = app(\App\Services\MeetingCommentService::class)->payload($meeting->fresh());
+        $payload = app(MeetingCommentService::class)->payload($meeting->fresh());
         $this->assertCount(1, $payload['threads']);
         $this->assertCount(1, $payload['threads'][0]['replies']);
         $this->assertSame(2, $payload['counts'][$sheetKey]['total']);

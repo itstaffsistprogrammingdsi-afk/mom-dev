@@ -7,7 +7,6 @@ use App\Enums\Confidentiality;
 use App\Enums\MeetingStatus;
 use App\Models\DeviceToken;
 use App\Models\Meeting;
-use App\Models\MeetingApproval;
 use App\Models\User;
 use App\Notifications\MeetingApprovalNotification;
 use App\Notifications\MeetingSignatureNotification;

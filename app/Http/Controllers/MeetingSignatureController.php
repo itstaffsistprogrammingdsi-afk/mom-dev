@@ -12,6 +12,7 @@ use App\Services\SignatureImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MeetingSignatureController extends Controller
@@ -28,7 +29,7 @@ class MeetingSignatureController extends Controller
         $this->authorize($role === MeetingSignature::ROLE_CREATOR ? 'signCreator' : 'signApprover', $meeting);
 
         if ($meeting->isLocked()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'signature' => 'Tanda tangan tidak dapat diubah pada notulen yang terkunci.',
             ]);
         }
@@ -109,7 +110,7 @@ class MeetingSignatureController extends Controller
         $this->authorize($role === MeetingSignature::ROLE_CREATOR ? 'signCreator' : 'signApprover', $meeting);
 
         if ($meeting->isLocked()) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 'signature' => 'Tanda tangan tidak dapat diubah pada notulen yang terkunci.',
             ]);
         }

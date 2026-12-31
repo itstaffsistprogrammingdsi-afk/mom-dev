@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Confidentiality;
 use App\Models\AuditLog;
 use App\Models\Meeting;
 use App\Models\User;
@@ -49,7 +50,7 @@ class MeetingDeletionTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $meeting = Meeting::factory()->create([
             'created_by' => $admin->id,
-            'confidentiality' => \App\Enums\Confidentiality::Open->value,
+            'confidentiality' => Confidentiality::Open->value,
         ]);
 
         $this->actingAs($admin)

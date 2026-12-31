@@ -17,7 +17,7 @@ return new class extends Migration
             ['meetings_document_type_check', 'meetings', "document_type IN ('meeting', 'proposal', 'report', 'brochure', 'other')"],
             ['action_items_status_check', 'action_items', "status IN ('new', 'in_progress', 'done', 'cancelled')"],
             ['action_items_source_check', 'action_items', "source IN ('manual', 'ai')"],
-            ['action_items_response_hours_check', 'action_items', "response_hours IS NULL OR response_hours IN (1, 4, 24, 48)"],
+            ['action_items_response_hours_check', 'action_items', 'response_hours IS NULL OR response_hours IN (1, 4, 24, 48)'],
             ['meeting_participants_attendance_check', 'meeting_participants', "attendance IN ('invited', 'present', 'absent', 'excused')"],
             ['tags_type_check', 'tags', "type IN ('person', 'division', 'topic')"],
             ['ai_summaries_status_check', 'ai_summaries', "status IN ('draft', 'approved', 'rejected')"],

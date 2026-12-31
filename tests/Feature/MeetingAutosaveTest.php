@@ -4,11 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\AttendanceStatus;
 use App\Enums\Confidentiality;
-use App\Enums\MeetingStatus;
 use App\Enums\LocationType;
+use App\Enums\MeetingStatus;
+use App\Models\Division;
+use App\Models\Location;
 use App\Models\Meeting;
 use App\Models\MeetingTemplate;
-use App\Models\Location;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -112,8 +113,8 @@ class MeetingAutosaveTest extends TestCase
         $firstParticipant = User::factory()->create(['role' => 'member']);
         $secondParticipant = User::factory()->create(['role' => 'member']);
         $thirdParticipant = User::factory()->create(['role' => 'member']);
-        $initialDivision = \App\Models\Division::factory()->create();
-        $nextDivision = \App\Models\Division::factory()->create();
+        $initialDivision = Division::factory()->create();
+        $nextDivision = Division::factory()->create();
         $initialLocation = Location::query()->create([
             'name' => 'Lokasi Lama',
             'slug' => 'lokasi-lama',
@@ -302,7 +303,10 @@ class MeetingAutosaveTest extends TestCase
             ])
             ->assertStatus(409)
             ->assertJsonPath('current_revision', 2)
-            ->assertJsonPath('current_content', $currentContent);
+            ->assertJsonPath('current_content.type', 'doc')
+            ->assertJsonPath('current_content.content.0.type', 'paragraph')
+            ->assertJsonPath('current_content.content.0.content.0.type', 'text')
+            ->assertJsonPath('current_content.content.0.content.0.text', 'Versi server');
     }
 
     public function test_unrelated_user_cannot_autosave(): void

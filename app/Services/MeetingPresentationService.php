@@ -2,11 +2,9 @@
 
 namespace App\Services;
 
-use App\Enums\MeetingStatus;
 use App\Models\Decision;
 use App\Models\Meeting;
 use App\Services\Exports\TiptapHtmlRenderer;
-use Illuminate\Support\Collection;
 
 class MeetingPresentationService
 {
@@ -260,6 +258,7 @@ class MeetingPresentationService
                 $sectionIndex++;
                 $currentTitle = $this->nodeText($block) ?: 'Bagian '.$sectionIndex;
                 $currentId = 'section-'.($block['attrs']['blockId'] ?? $sectionIndex);
+
                 continue;
             }
 
@@ -272,6 +271,7 @@ class MeetingPresentationService
 
                 $currentTitle = 'Ringkasan';
                 $currentId = 'section-'.$sectionIndex;
+
                 continue;
             }
 

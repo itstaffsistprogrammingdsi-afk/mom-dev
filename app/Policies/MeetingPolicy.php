@@ -5,9 +5,9 @@ namespace App\Policies;
 use App\Enums\Confidentiality;
 use App\Enums\MeetingEditRequestStatus;
 use App\Enums\Permission;
+use App\Enums\UserRole;
 use App\Models\Meeting;
 use App\Models\User;
-use App\Enums\UserRole;
 
 class MeetingPolicy
 {

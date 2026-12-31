@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Confidentiality;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\CollabTokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -53,6 +54,6 @@ class CollabTokenTest extends TestCase
 
         $this->expectException(\RuntimeException::class);
 
-        app(\App\Services\CollabTokenService::class)->issue($meeting, $notulis);
+        app(CollabTokenService::class)->issue($meeting, $notulis);
     }
 }

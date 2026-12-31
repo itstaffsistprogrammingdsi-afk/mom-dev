@@ -113,7 +113,7 @@ class PageSmokeTest extends TestCase
         $response->assertRedirect(route('meetings.edit', $meeting));
         $this->assertSame(3, $meeting->tags()->count());
 
-        $expectedParticipants = \App\Models\User::query()
+        $expectedParticipants = User::query()
             ->where('division_id', $division->id)
             ->where('is_active', true)
             ->count();

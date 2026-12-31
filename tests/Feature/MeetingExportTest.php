@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Confidentiality;
+use App\Models\Division;
 use App\Models\Meeting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -151,7 +152,7 @@ class MeetingExportTest extends TestCase
     public function test_word_export_lists_only_present_attendees_grouped_by_division(): void
     {
         $notulis = User::factory()->create(['role' => 'notulis']);
-        $division = \App\Models\Division::factory()->create(['name' => 'Information Technology']);
+        $division = Division::factory()->create(['name' => 'Information Technology']);
         $present = User::factory()->create(['name' => 'Peserta Hadir', 'division_id' => $division->id]);
         $absent = User::factory()->create(['name' => 'Peserta Tidak Hadir', 'division_id' => $division->id]);
         $invited = User::factory()->create(['name' => 'Peserta Belum Diabsen', 'division_id' => $division->id]);

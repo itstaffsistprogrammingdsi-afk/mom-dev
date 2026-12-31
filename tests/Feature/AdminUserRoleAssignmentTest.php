@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Models\Branch;
+use App\Models\Division;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Tracko\TrackoClient;
@@ -109,8 +111,8 @@ class AdminUserRoleAssignmentTest extends TestCase
     public function test_super_admin_is_created_without_branch_or_division_scope(): void
     {
         $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
-        $branch = \App\Models\Branch::factory()->create();
-        $division = \App\Models\Division::factory()->create(['branch_id' => $branch->id]);
+        $branch = Branch::factory()->create();
+        $division = Division::factory()->create(['branch_id' => $branch->id]);
         $role = Role::forBase(UserRole::SuperAdmin);
 
         $this->actingAs($superAdmin)
@@ -132,8 +134,8 @@ class AdminUserRoleAssignmentTest extends TestCase
     public function test_promoting_a_user_to_super_admin_clears_branch_and_division_scope(): void
     {
         $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
-        $branch = \App\Models\Branch::factory()->create();
-        $division = \App\Models\Division::factory()->create(['branch_id' => $branch->id]);
+        $branch = Branch::factory()->create();
+        $division = Division::factory()->create(['branch_id' => $branch->id]);
         $user = User::factory()->create([
             'role' => UserRole::Member,
             'branch_id' => $branch->id,

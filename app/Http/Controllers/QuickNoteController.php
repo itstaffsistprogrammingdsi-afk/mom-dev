@@ -16,6 +16,7 @@ use App\Services\Exports\TiptapHtmlRenderer;
 use App\Services\MeetingContentParser;
 use App\Services\QuickNoteMentionSynchronizer;
 use App\Services\TipTapContentSanitizer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -195,7 +197,7 @@ class QuickNoteController extends Controller
         QuickNoteMentionSynchronizer $synchronizer,
         TipTapContentSanitizer $sanitizer,
         AuditLogger $audit,
-    ): \Illuminate\Http\JsonResponse {
+    ): JsonResponse {
         $this->authorize('update', $quickNote);
 
         $validated = $this->validatePayload($request);
@@ -305,7 +307,7 @@ class QuickNoteController extends Controller
         try {
             $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
+            throw ValidationException::withMessages([
                 $key => 'Format data tidak valid.',
             ]);
         }
